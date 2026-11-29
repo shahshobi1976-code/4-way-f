@@ -6,6 +6,7 @@ import { multiplayerClient } from '../network/multiplayerClient';
 import { CelebrationCanvas } from './CelebrationCanvas';
 import { U } from './kit';
 import * as sfx from '../game/sfx';
+import { preloadInterstitialAd, showInterstitialAd } from '../ads/adService';
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -26,6 +27,7 @@ export function WinnerOverlay() {
 
     useEffect(() => {
         if (!result || result.length === 0) return;
+        void preloadInterstitialAd('replay_restart');
         setCelebrating(true);
         const timer = window.setTimeout(() => {
             setCelebrating(false);
@@ -57,7 +59,7 @@ export function WinnerOverlay() {
         });
     };
 
-    const handleRematchClick = async () => {
+    const startRematchAfterAd = async () => {
         if (isMultiplayer) {
             await multiplayerClient.voteRematch();
         } else {
@@ -70,6 +72,21 @@ export function WinnerOverlay() {
                 localReactions: {},
             });
         }
+    };
+
+    const handleRematchClick = () => {
+        showInterstitialAd({
+            placement: 'replay_restart',
+            title: 'Preparing New Match',
+            rewardLabel: 'Next game starts immediately after this short break',
+            respectGracePeriod: true,
+            onAdComplete: () => {
+                void startRematchAfterAd();
+            },
+            onAdError: () => {
+                void startRematchAfterAd();
+            },
+        });
     };
 
     // Build all 4 player seats (0..3): active ranked seats first, remaining inactive seats after at 0%

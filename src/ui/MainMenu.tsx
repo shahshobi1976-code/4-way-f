@@ -1,6 +1,128 @@
+import { useEffect, useState } from 'react';
 import { store, useStore } from '../state/store';
 import { tr } from '../i18n';
-import { U } from './kit';
+import { preloadRewardedAd, showRewardedAd } from '../ads/adService';
+import {
+    BONUS_PROGRESS_GOAL,
+    CATEGORY_META,
+    canClaimDailyBonus,
+    claimDailyBonus,
+    getDailyCooldownMs,
+    getDailyRewardPreview,
+    recordBonusAdProgress,
+    useProgression,
+    type UnlockedRewardResult,
+} from '../state/progression';
+
+function formatCountdown(ms: number): string {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
+}
+
+function DailyRewardCard({ compact = false }: { compact?: boolean }) {
+    const prog = useProgression();
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    const [flashReward, setFlashReward] = useState<UnlockedRewardResult | null>(null);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+    const cooldownMs = getDailyCooldownMs(nowMs);
+    const ready = canClaimDailyBonus(nowMs);
+    const preview = getDailyRewardPreview();
+    const catMeta = CATEGORY_META[preview.category];
+    const dayNum = prog.dailyClaimCount + 1;
+
+    useEffect(() => {
+        void preloadRewardedAd('daily_bonus_progress');
+    }, []);
+
+    useEffect(() => {
+        if (ready) return;
+        const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+        return () => window.clearInterval(id);
+    }, [ready]);
+
+    const handleClaimDaily = () => {
+        setErrorMsg(null);
+        const res = claimDailyBonus(Date.now());
+        setNowMs(Date.now());
+        setFlashReward(res);
+        window.setTimeout(() => setFlashReward(null), 4500);
+    };
+
+    const handleWatchBonusAd = () => {
+        setErrorMsg(null);
+        showRewardedAd({
+            placement: 'daily_bonus_progress',
+            title: 'Bonus Unlock Progress',
+            rewardLabel: `Watch ad to advance bonus unlock (${prog.bonusProgress + 1}/${BONUS_PROGRESS_GOAL})`,
+            onAdComplete: () => {
+                const res = recordBonusAdProgress();
+                if (res.unlockedReward) {
+                    setFlashReward(res.unlockedReward);
+                    window.setTimeout(() => setFlashReward(null), 4500);
+                }
+            },
+            onAdError: (reason) => {
+                setErrorMsg(reason || 'Watch complete ad for bonus progress');
+                window.setTimeout(() => setErrorMsg(null), 3000);
+            },
+        });
+    };
+
+    return (
+        <div
+            id="daily-reward-card"
+            className={`w-full rounded-xl border border-amber-400/50 bg-gradient-to-r from-amber-950/60 via-slate-950/85 to-cyan-950/60 backdrop-blur-md shadow-lg ${
+                compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
+            }`}
+        >
+            <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-black text-amber-300 uppercase tracking-wide truncate">
+                        <span>🎡 Day {dayNum} Daily Spin</span>
+                        <span className="text-cyan-300">• {catMeta.icon} {catMeta.dayLabel}</span>
+                    </div>
+                    <div className="text-[10px] text-white/75 truncate font-semibold">
+                        {flashReward
+                            ? `Unlocked: ${flashReward.itemIcon} ${flashReward.itemName}!`
+                            : errorMsg
+                            ? errorMsg
+                            : preview.nextItem
+                            ? `Next: ${preview.nextItem.itemIcon} ${preview.nextItem.itemName}`
+                            : 'All 4 categories unlocked!'}
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        disabled={!ready}
+                        onClick={handleClaimDaily}
+                        className={`rounded-lg font-black text-[10px] sm:text-xs px-2.5 py-1 transition-all whitespace-nowrap ${
+                            ready
+                                ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow cursor-pointer hover:brightness-110 active:scale-95'
+                                : 'bg-white/10 text-cyan-200/80 border border-white/15 cursor-not-allowed font-mono'
+                        }`}
+                    >
+                        {ready ? '🎁 Claim' : `⏳ ${formatCountdown(cooldownMs)}`}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleWatchBonusAd}
+                        title="Watch Rewarded Ad for Bonus Unlock Progress"
+                        className="rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-200 font-black text-[10px] px-2 py-1 transition-all cursor-pointer whitespace-nowrap"
+                    >
+                        🎬 +{prog.bonusProgress}/{BONUS_PROGRESS_GOAL}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
 
 export function MainMenu() {
     const lang = useStore((s) => s.settings.lang);
@@ -76,8 +198,9 @@ export function MainMenu() {
                         </div>
                     </div>
 
-                    {/* Right Column: Menu Navigation Items (No Icons, Clean & Responsive) */}
+                    {/* Right Column: Daily Reward Card + Menu Navigation Items */}
                     <div className="col-span-7 flex flex-col justify-evenly gap-1.5 h-full max-h-[92dvh] overflow-hidden pr-0.5">
+                        <DailyRewardCard compact />
                         {items.map((it) => (
                             <button
                                 key={it.label}
@@ -168,6 +291,11 @@ export function MainMenu() {
                         ))}
                     </div>
                 </div>
+            </div>
+
+            {/* Compact Daily Reward Card (4-Category Cycle) + Menu Items */}
+            <div className="w-full max-w-[430px] mx-auto shrink-0 my-1">
+                <DailyRewardCard compact />
             </div>
 
             {/* Menu Items: Space removed between them, tightly grouped and centered, NO icons */}

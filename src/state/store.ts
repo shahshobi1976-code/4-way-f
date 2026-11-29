@@ -5,6 +5,7 @@ import type { AIPersonality, RivalryCalloutKind } from '../game/banter';
 import { createEmptyGrudges, type GrudgeEntry, type RivalryState } from '../game/rules';
 import { resolveBoardTheme, type BoardThemeId, type DiceStyleId } from '../game/themes';
 import { normalizeTokenStyleId, type HumanGenderMode, type TokenStyleId } from '../game/tokens';
+import { ensureEquippedUnlocked } from './progression';
 
 export type Phase = 'loading' | 'menu' | 'setup' | 'playing';
 export type ModalId =
@@ -89,6 +90,10 @@ export interface AppState {
     result: RankRow[] | null;
     wishNums: [number, number] | null;
     wishUsable: boolean;
+    wishRollsRemaining: number;
+    wishConsumedThisMatch: boolean;
+    pauseReason: 'manual' | 'ad' | null;
+    saveTokenPrompt: { seat: number; tokenIndex: number; attackerSeat: number; expiresAt: number } | null;
     fullscreen: boolean;
     landscape: boolean;
     turnSecondsLeft: number;
@@ -98,7 +103,7 @@ export interface AppState {
     gulPrompt: GulPrompt | null;
     activeSpeechBalloon: { idx: number; text: string } | null;
     captureNotice: string | null;
-    skipCapturePrompt: { message: string } | null;
+    skipCapturePrompt: { message: string; requireAd?: boolean; usesRemaining?: number } | null;
     rivalry: RivalryState | null;
     grudges: (GrudgeEntry | null)[];
     rivalryBanner: {
@@ -153,7 +158,7 @@ function loadSettings(): Settings {
         const raw = readLocal();
         if (raw) {
             const parsed = JSON.parse(raw);
-            return {
+            const loaded: Settings = {
                 ...DEFAULT_SETTINGS,
                 ...parsed,
                 boardTheme: resolveBoardTheme(parsed.boardTheme).id,
@@ -165,6 +170,13 @@ function loadSettings(): Settings {
                 bgmTrack: typeof parsed.bgmTrack === 'string' && parsed.bgmTrack ? parsed.bgmTrack : DEFAULT_SETTINGS.bgmTrack,
                 songName: null,
             };
+            ensureEquippedUnlocked({
+                tokenStyle: loaded.tokenStyle,
+                bg: loaded.bg,
+                boardTheme: loaded.boardTheme,
+                diceStyle: loaded.diceStyle,
+            });
+            return loaded;
         }
     } catch {
         /* unreadable/corrupt save: use defaults */
@@ -196,6 +208,10 @@ let state: AppState = {
     result: null,
     wishNums: null,
     wishUsable: false,
+    wishRollsRemaining: 0,
+    wishConsumedThisMatch: false,
+    pauseReason: null,
+    saveTokenPrompt: null,
     fullscreen: false,
     landscape: false,
     turnSecondsLeft: 90,
@@ -273,6 +289,12 @@ export async function hydrateSettings(): Promise<void> {
                 songName: state.settings.songName,
             },
         };
+        ensureEquippedUnlocked({
+            tokenStyle: state.settings.tokenStyle,
+            bg: state.settings.bg,
+            boardTheme: state.settings.boardTheme,
+            diceStyle: state.settings.diceStyle,
+        });
         listeners.forEach((l) => l());
     } catch {
         /* corrupt host save: keep what we already have */

@@ -312,6 +312,19 @@ class MultiplayerClient {
         this.socket.on('room_updated', (state: ClientRoomState) => {
             this.roomState = state;
             this.matchPlayer(state);
+            if (this.myPlayerIndex !== null && state.phase === 'playing') {
+                const me = state.players[this.myPlayerIndex];
+                if (me) {
+                    store.patchPlayer(this.myPlayerIndex, { wish: me.wish || null });
+                    const delay = typeof me.wishRollsRemaining === 'number' ? me.wishRollsRemaining : (me.wish ? 4 : 0);
+                    store.patch({
+                        wishNums: me.wish || null,
+                        wishConsumedThisMatch: !!me.wishUsed,
+                        wishRollsRemaining: delay,
+                        wishUsable: !!me.wish && !me.wishUsed && delay === 0 && store.get().isWaitingRoll && state.currentTurn === this.myPlayerIndex,
+                    });
+                }
+            }
             this.notify();
         });
 
@@ -322,10 +335,26 @@ class MultiplayerClient {
             this.notify();
         });
 
-        this.socket.on('dice_rolled', (data: { p: number; dice: [number, number]; lucky: boolean; movableTokens: { tok: number; die: number }[]; streakForfeited: boolean }) => {
+        this.socket.on('dice_rolled', (data: { p: number; dice: [number, number]; lucky: boolean; movableTokens: { tok: number; die: number }[]; streakForfeited: boolean; wish?: [number, number] | null; wishUsed?: boolean; wishRollsRemaining?: number }) => {
             if (this.roomState) {
                 this.roomState.dice = data.dice;
                 this.roomState.diceUsed = data.streakForfeited ? [true, true] : [false, false];
+                const rp = this.roomState.players[data.p];
+                if (rp) {
+                    if (data.wish !== undefined) rp.wish = data.wish;
+                    if (typeof data.wishUsed === 'boolean') rp.wishUsed = data.wishUsed;
+                    if (typeof data.wishRollsRemaining === 'number') rp.wishRollsRemaining = data.wishRollsRemaining;
+                }
+            }
+            if (data.p === this.myPlayerIndex) {
+                const rp = this.roomState?.players[data.p];
+                store.patchPlayer(data.p, { wish: rp?.wish || null });
+                store.patch({
+                    wishNums: rp?.wish || null,
+                    wishConsumedThisMatch: !!rp?.wishUsed,
+                    wishRollsRemaining: rp?.wishRollsRemaining ?? 0,
+                    wishUsable: false,
+                });
             }
             this.movableTokens = data.movableTokens || [];
             this.notify();
@@ -776,7 +805,9 @@ class MultiplayerClient {
             }
         });
 
-        const myWish = this.myPlayerIndex !== null && state.players[this.myPlayerIndex]?.wish;
+        const myP = this.myPlayerIndex !== null ? state.players[this.myPlayerIndex] : null;
+        const myWish = myP?.wish || null;
+        const myWishDelay = typeof myP?.wishRollsRemaining === 'number' ? myP.wishRollsRemaining : (myWish ? 4 : 0);
         store.patch({
             phase: 'playing',
             mode: 4,
@@ -789,8 +820,10 @@ class MultiplayerClient {
             grudges: createEmptyGrudges(),
             rivalryBanner: null,
             localReactions: {},
-            wishNums: myWish || store.get().wishNums || [6, 5],
-            wishUsable: true,
+            wishNums: myWish,
+            wishConsumedThisMatch: !!myP?.wishUsed,
+            wishRollsRemaining: myWishDelay,
+            wishUsable: !!myWish && !myP?.wishUsed && myWishDelay === 0 && state.currentTurn === this.myPlayerIndex,
         });
     }
 

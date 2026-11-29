@@ -8,18 +8,32 @@ import { multiplayerClient } from '../network/multiplayerClient';
 import { WinnerOverlay } from './WinnerOverlay';
 import * as sfx from '../game/sfx';
 import { UniversalAudioCapture, type AudioCaptureResult } from '../game/audioCapture';
+import {
+    getActiveAdSession,
+    preloadInterstitialAd,
+    preloadRewardedAd,
+    showInterstitialAd,
+    showRewardedAd,
+} from '../ads/adService';
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 const QUICK_EMOJIS = ['👍', '😂', '🎲', '😡', '🎯', '🔥', '👑', '👋'];
 const QUICK_PHRASES = ['Good move!', 'Unlucky!', 'Hurry up! ⏰', 'Nice roll! 🎲', 'GG! 🏆', 'Watch out! 👀'];
 
-/** Live Turn Timer matching the exact screenshot design */
+/** Live Turn Timer (tap-to-pause in Local / VS Bot modes) */
 function TurnTimer({ compact = false }: { compact?: boolean }) {
     const turnSecondsLeft = useStore((s) => s.turnSecondsLeft);
     const settings = useStore((s) => s.settings);
     const isMultiplayer = !!multiplayerClient.roomCode;
     const roomTurnTimeSec = multiplayerClient.roomState?.turnTimeSec;
+    const canPause = !isMultiplayer;
+
+    const handlePauseClick = () => {
+        if (!canPause) return;
+        sfx.tap();
+        store.patch({ paused: true, pauseReason: 'manual' });
+    };
 
     const timerEnabled = isMultiplayer
         ? (roomTurnTimeSec !== undefined ? roomTurnTimeSec > 0 : true)
@@ -27,19 +41,26 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
 
     if (!timerEnabled) {
         return (
-            <div
-                className="relative overflow-hidden rounded-full border border-cyan-400/40 bg-[#0a0d26]/85 shadow-lg backdrop-blur-md flex items-center justify-center text-xs font-bold text-cyan-200 select-none"
+            <button
+                type="button"
+                disabled={!canPause}
+                onClick={handlePauseClick}
+                title={canPause ? 'Tap to Pause Match' : 'Pause disabled in Online Match'}
+                className={`relative overflow-hidden rounded-full border border-cyan-400/40 bg-[#0a0d26]/85 shadow-lg backdrop-blur-md flex items-center justify-center text-xs font-bold text-cyan-200 select-none whitespace-nowrap ${
+                    canPause ? 'pointer-events-auto cursor-pointer hover:border-cyan-300 active:scale-95 transition-transform' : 'pointer-events-none'
+                }`}
                 style={{
-                    height: compact ? U(40) : U(38),
-                    minWidth: compact ? U(100) : U(120),
-                    padding: `0 ${U(12)}`,
+                    height: compact ? U(24) : U(38),
+                    minWidth: compact ? U(82) : U(120),
+                    padding: compact ? `0 ${U(8)}` : `0 ${U(12)}`,
                 }}
             >
-                <div className="flex items-center gap-1.5 font-bold tracking-wide text-cyan-200">
-                    <span style={{ fontSize: compact ? U(16) : U(18) }}>♾️</span>
-                    <span style={{ fontSize: compact ? U(14) : U(16) }}>No Timer</span>
+                <div className="flex items-center gap-1 font-bold tracking-wide text-cyan-200">
+                    <span style={{ fontSize: compact ? U(12) : U(18) }}>♾️</span>
+                    <span style={{ fontSize: compact ? U(11) : U(16) }}>No Timer</span>
+                    {canPause && <span className="opacity-80" style={{ fontSize: U(10) }}>⏸</span>}
                 </div>
-            </div>
+            </button>
         );
     }
 
@@ -59,16 +80,20 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
         : 'from-emerald-600 via-teal-500 to-emerald-400';
 
     return (
-        <div
+        <button
+            type="button"
+            disabled={!canPause}
+            onClick={handlePauseClick}
+            title={canPause ? 'Tap to Pause Match' : 'Pause disabled in Online Match'}
             className={`relative overflow-hidden rounded-full border-2 transition-all duration-300 shadow-xl backdrop-blur-md flex items-center justify-center select-none ${
                 isCritical
                     ? 'border-red-400/80 bg-red-950/80 shadow-red-500/30'
                     : 'border-emerald-400/60 bg-[#0a0d26]/90 shadow-emerald-500/20'
-            }`}
+            } ${canPause ? 'pointer-events-auto cursor-pointer hover:brightness-110 active:scale-95' : 'pointer-events-none'}`}
             style={{
                 height: U(20),
                 minWidth: compact ? U(72) : U(96),
-                maxWidth: compact ? U(110) : U(150),
+                maxWidth: compact ? U(114) : U(150),
                 padding: `0 ${U(8)}`,
             }}
         >
@@ -87,8 +112,9 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
                     {seconds}s
                 </span>
                 {!compact && <span className="text-[9px] text-white/60 font-semibold leading-none">/{total}s</span>}
+                {canPause && <span className="text-white/80 leading-none" style={{ fontSize: U(9) }}>⏸</span>}
             </div>
-        </div>
+        </button>
     );
 }
 
@@ -245,11 +271,38 @@ function LuckyWishButton({ compact = false }: { compact?: boolean }) {
 function LandscapeTopHud() {
     return (
         <>
-            {/* Top-Center Above Board: Royal Watch (Turn Timer) */}
+            {/* Vertical Heading Left of Board on Web / Landscape */}
+            <div
+                id="landscape-game-heading"
+                className="pointer-events-none select-none absolute -translate-x-1/2 z-20 flex items-center justify-center"
+                style={{
+                    left: 'calc(var(--land-board-left, 120px) / 2)',
+                    top: 'var(--land-board-top, 150px)',
+                    height: 'var(--land-board-h, 480px)',
+                }}
+            >
+                <h1
+                    className="font-black uppercase tracking-[0.22em] leading-none whitespace-nowrap drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
+                    style={{
+                        writingMode: 'vertical-rl',
+                        transform: 'rotate(180deg)',
+                        fontSize: 'clamp(13px, calc(var(--u) * 20), 28px)',
+                    }}
+                >
+                    <span className="glow-title text-amber-300">LUDO DETHRONED</span>{' '}
+                    <span className="text-cyan-300 tracking-[0.24em]">4 WAY</span>
+                </h1>
+            </div>
+
+            {/* Top-Left/Center Above Board Next to 4 Top-Left Icons: Royal Watch (Turn Timer) */}
             <div
                 id="turn-timer-container"
-                className="pointer-events-none absolute top-2.5 -translate-x-1/2 z-20 flex items-center"
-                style={{ left: 'var(--board-cx, 30%)' }}
+                className="pointer-events-none absolute -translate-x-1/2 z-20 flex items-center"
+                style={{
+                    top: U(10),
+                    height: U(48),
+                    left: 'max(var(--board-cx, 30%), calc(var(--u) * 290))',
+                }}
             >
                 <TurnTimer compact />
             </div>
@@ -725,15 +778,55 @@ export function Hud() {
     const activeSpeechBalloon = useStore((s) => s.activeSpeechBalloon);
     const captureNotice = useStore((s) => s.captureNotice);
     const skipCapturePrompt = useStore((s) => s.skipCapturePrompt);
+    const saveTokenPrompt = useStore((s) => s.saveTokenPrompt);
+    const paused = useStore((s) => s.paused);
+    const pauseReason = useStore((s) => s.pauseReason);
     const rivalryBanner = useStore((s) => s.rivalryBanner);
     const adBannerBound = useStore((s) => s.adBannerBound);
 
     const [, setNetTick] = useState(0);
+    const [saveSecLeft, setSaveSecLeft] = useState(12);
     const chatOpen = useStore((s) => s.chatOpen);
     const [copiedCode, setCopiedCode] = useState(false);
     const [customChat, setCustomChat] = useState('');
     const [whisperOpen, setWhisperOpen] = useState(false);
     const [whisperPreselect, setWhisperPreselect] = useState<number[]>([]);
+
+    useEffect(() => {
+        if (skipCapturePrompt?.requireAd) {
+            void preloadRewardedAd('penalty_save');
+        }
+    }, [skipCapturePrompt?.requireAd]);
+
+    useEffect(() => {
+        if (paused && pauseReason === 'manual') {
+            void preloadInterstitialAd('timer_resume');
+        }
+    }, [paused, pauseReason]);
+
+    useEffect(() => {
+        if (!saveTokenPrompt) return;
+        void preloadRewardedAd('save_token');
+        let leftMs = Math.max(1000, saveTokenPrompt.expiresAt - Date.now());
+        let lastTs = Date.now();
+        setSaveSecLeft(Math.ceil(leftMs / 1000));
+        const id = window.setInterval(() => {
+            const nowTs = Date.now();
+            if (getActiveAdSession()) {
+                lastTs = nowTs;
+                return;
+            }
+            leftMs = Math.max(0, leftMs - Math.max(0, nowTs - lastTs));
+            lastTs = nowTs;
+            const sec = Math.ceil(leftMs / 1000);
+            setSaveSecLeft(sec);
+            if (leftMs <= 0) {
+                window.clearInterval(id);
+                bus.onSaveTokenDecision?.('capture');
+            }
+        }, 250);
+        return () => window.clearInterval(id);
+    }, [saveTokenPrompt]);
 
     useEffect(() => {
         const unsub = multiplayerClient.subscribe(() => setNetTick((t) => t + 1));
@@ -815,29 +908,56 @@ export function Hud() {
 
     return (
         <>
-            {/* Top HUD (non-clickable #ai-judge-bar + #turn-timer-container) */}
+            {/* Top HUD (non-clickable #ai-judge-bar + #turn-timer-container alongside top-left controls) */}
             {landscape ? (
                 <LandscapeTopHud />
             ) : (
-                /* Vertical Top: Non-clickable 4-Player Progress bar + Centered Timer above the board */
-                <div className="pointer-events-none absolute top-2.5 inset-x-3 z-20 flex flex-col items-stretch gap-1">
-                    <div className="w-full">
-                        <JointPercentageBar />
+                <>
+                    {/* Vertical Top: Non-clickable 4-Player Progress bar + Heading cleanly below top #ad-banner */}
+                    <div
+                        className="pointer-events-none absolute inset-x-3 z-20 flex flex-col items-stretch"
+                        style={{
+                            top: adBannerBound && adBannerBound.visible ? `${adBannerBound.y + adBannerBound.h + 8}px` : '10px',
+                        }}
+                    >
+                        <div className="w-full">
+                            <JointPercentageBar />
+                        </div>
+                        <h1
+                            id="portrait-game-heading"
+                            className="pointer-events-none select-none text-center font-black uppercase tracking-wider leading-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]"
+                            style={{
+                                marginTop: U(6),
+                                fontSize: 'clamp(16px, calc(var(--u) * 20), 28px)',
+                            }}
+                        >
+                            <span className="glow-title text-amber-300">LUDO DETHRONED</span>{' '}
+                            <span className="text-cyan-300 tracking-[0.16em]">4 WAY</span>
+                        </h1>
                     </div>
-                    <div id="turn-timer-container" className="w-full flex items-center justify-center">
+
+                    {/* Vertical Above Board Centered Between Top Two Nameplates (>=160px clear below #ad-banner): Turn Timer */}
+                    <div
+                        id="turn-timer-container"
+                        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-20 flex items-center"
+                        style={{
+                            left: '50%',
+                            top: 'var(--portrait-timer-top, 280px)',
+                        }}
+                    >
                         <TurnTimer compact />
                     </div>
-                </div>
+                </>
             )}
 
-            {/* Policy-Compliant Ad Banner (#ad-banner) with >=150px separation and non-clickable buffer */}
+            {/* Policy-Compliant Ad Banner (#ad-banner) with >=160px Portrait / >=150px Landscape separation */}
             {adBannerBound && adBannerBound.visible && !modal && (
                 <div
                     id="ad-banner"
                     role="region"
                     aria-label="Sponsored advertisement"
                     className={`pointer-events-none absolute z-20 flex flex-col items-center justify-center border-cyan-400/35 bg-[#090f24]/85 backdrop-blur-sm shadow-[0_0_24px_rgba(0,0,0,0.45)] overflow-hidden select-none ${
-                        adBannerBound.w > adBannerBound.h ? 'border-y rounded-none' : 'border rounded-xl'
+                        adBannerBound.w > adBannerBound.h ? 'border-b rounded-none' : 'border rounded-xl'
                     }`}
                     style={{
                         left: adBannerBound.w > adBannerBound.h ? 0 : `${adBannerBound.x}px`,
@@ -903,7 +1023,11 @@ export function Hud() {
                     style={
                         landscape
                             ? { top: '20px', right: 'min(508px, 47vw)' }
-                            : { top: '72px', left: '50%', transform: 'translateX(-50%)' }
+                            : {
+                                  top: adBannerBound && adBannerBound.visible ? `${adBannerBound.y + adBannerBound.h + 88}px` : '88px',
+                                  left: '50%',
+                                  transform: 'translateX(-50%)',
+                              }
                     }
                 >
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
@@ -918,7 +1042,11 @@ export function Hud() {
                     style={
                         landscape
                             ? { top: '20px', right: 'min(508px, 47vw)' }
-                            : { top: '80px', left: '50%', transform: 'translateX(-50%)' }
+                            : {
+                                  bottom: U(64),
+                                  left: '50%',
+                                  transform: 'translateX(-50%)',
+                              }
                     }
                 >
                     <button
@@ -934,7 +1062,16 @@ export function Hud() {
 
             {/* Toast Notification (Mic silence / cooldown / whisper errors) */}
             {toastNotice && (
-                <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4">
+                <div
+                    className="absolute left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4"
+                    style={{
+                        top: landscape
+                            ? '56px'
+                            : adBannerBound && adBannerBound.visible
+                            ? `${adBannerBound.y + adBannerBound.h + 88}px`
+                            : '88px',
+                    }}
+                >
                     <div
                         className={`px-3.5 py-1.5 rounded-full text-xs font-black shadow-xl border backdrop-blur-md flex items-center gap-1.5 ${
                             toastNotice.kind === 'error'
@@ -952,8 +1089,17 @@ export function Hud() {
 
             {/* Offline / Reconnecting notice in multiplayer */}
             {isMultiplayer && offlineNotice && (
-                <div className="absolute top-16 left-0 right-0 z-20 flex flex-col items-center pointer-events-none px-4">
-                    <div className="pointer-events-auto mb-2 px-4 py-1.5 rounded-full bg-red-600/90 text-white font-extrabold text-xs sm:text-sm shadow-lg animate-pulse flex items-center gap-2">
+                <div
+                    className="absolute left-0 right-0 z-20 flex flex-col items-center pointer-events-none px-4"
+                    style={{
+                        top: landscape
+                            ? '64px'
+                            : adBannerBound && adBannerBound.visible
+                            ? `${adBannerBound.y + adBannerBound.h + 88}px`
+                            : '88px',
+                    }}
+                >
+                    <div className="pointer-events-none mb-2 px-4 py-1.5 rounded-full bg-red-600/90 text-white font-extrabold text-xs sm:text-sm shadow-lg animate-pulse flex items-center gap-2">
                         <span>⚠️</span> <span>{offlineNotice}</span>
                     </div>
                 </div>
@@ -983,7 +1129,11 @@ export function Hud() {
             {chatOpen && (
                 <div
                     className="absolute z-35 bg-slate-900/95 border border-cyan-500/40 rounded-2xl p-3 shadow-2xl backdrop-blur-md flex flex-col gap-2 w-[290px] sm:w-[330px] max-h-[75vh] pointer-events-auto"
-                    style={{ left: U(12), bottom: U(48) }}
+                    style={
+                        landscape
+                            ? { left: U(12), top: U(64) }
+                            : { right: U(8), bottom: U(60) }
+                    }
                 >
                     <div className="flex items-center justify-between pb-1 border-b border-slate-800">
                         <span className="text-xs font-black uppercase text-cyan-400">
@@ -1202,7 +1352,9 @@ export function Hud() {
                 <div
                     className="pointer-events-none absolute z-35 flex items-center justify-center transition-all"
                     style={{
-                        top: landscape ? U(36) : U(50),
+                        top: landscape
+                            ? U(36)
+                            : (adBannerBound && adBannerBound.visible ? `${adBannerBound.y + adBannerBound.h + 72}px` : U(50)),
                         left: '50%',
                         transform: 'translateX(-50%)',
                         width: 'max-content',
@@ -1234,7 +1386,9 @@ export function Hud() {
                 <div
                     className="pointer-events-none absolute z-35 flex items-center justify-center transition-all animate-fadeIn"
                     style={{
-                        top: landscape ? U(36) : U(50),
+                        top: landscape
+                            ? U(36)
+                            : (adBannerBound && adBannerBound.visible ? `${adBannerBound.y + adBannerBound.h + 72}px` : U(50)),
                         left: '50%',
                         transform: 'translateX(-50%)',
                         width: 'max-content',
@@ -1252,38 +1406,75 @@ export function Hud() {
                 </div>
             )}
 
-            {/* Confirmation: Move skips capture (First 3 matches only) */}
+            {/* Confirmation: Move skips capture (Free for first 3 matches; Watch Ad to Save 2x/match afterward) */}
             {skipCapturePrompt && !modal && (
                 <div className="fixed inset-0 z-45 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 select-none">
                     <div
-                        className="pop relative z-10 w-full rounded-3xl border-3 border-amber-400/80 text-center backdrop-blur-xl shadow-[0_0_55px_rgba(234,179,8,0.6)] bg-gradient-to-b from-[#1c121e]/98 via-[#130d1d]/98 to-[#090710]/98 select-none"
+                        className={`pop relative z-10 w-full rounded-3xl border-3 text-center backdrop-blur-xl select-none ${
+                            skipCapturePrompt.requireAd
+                                ? 'border-emerald-400/80 shadow-[0_0_55px_rgba(16,185,129,0.5)] bg-gradient-to-b from-[#0e2629]/98 via-[#0a1628]/98 to-[#050814]/98'
+                                : 'border-amber-400/80 shadow-[0_0_55px_rgba(234,179,8,0.6)] bg-gradient-to-b from-[#1c121e]/98 via-[#130d1d]/98 to-[#090710]/98'
+                        }`}
                         style={{
                             maxWidth: U(500),
                             padding: `${U(20)} ${U(24)}`,
                         }}
                     >
-                        <div className="flex items-center justify-center gap-2 font-black text-amber-300 drop-shadow-[0_0_12px_rgba(234,179,8,0.8)]" style={{ fontSize: U(26) }}>
-                            <span>⚠️</span>
-                            <span>MISSED CAPTURE WARNING</span>
-                            <span>⚠️</span>
+                        <div className="flex items-center justify-center gap-2 font-black text-amber-300 drop-shadow-[0_0_12px_rgba(234,179,8,0.8)]" style={{ fontSize: U(24) }}>
+                            <span>{skipCapturePrompt.requireAd ? '🛡️' : '⚠️'}</span>
+                            <span>{skipCapturePrompt.requireAd ? 'SAVE FROM PENALTY!' : 'MISSED CAPTURE WARNING'}</span>
+                            <span>{skipCapturePrompt.requireAd ? '🛡️' : '⚠️'}</span>
                         </div>
 
-                        <div className="text-white font-extrabold tracking-wide" style={{ fontSize: U(18), marginTop: U(12), lineHeight: 1.4 }}>
+                        {skipCapturePrompt.requireAd && typeof skipCapturePrompt.usesRemaining === 'number' && (
+                            <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 font-black text-xs">
+                                <span>Saves Left This Match: {skipCapturePrompt.usesRemaining} / 2</span>
+                            </div>
+                        )}
+
+                        <div className="text-white font-extrabold tracking-wide" style={{ fontSize: U(17), marginTop: U(10), lineHeight: 1.4 }}>
                             {skipCapturePrompt.message || "This move skips a capture. The token that could have captured will go back to base. Continue anyway?"}
                         </div>
 
                         <div className="flex flex-col sm:flex-row gap-3 justify-center items-stretch" style={{ marginTop: U(20) }}>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    bus.onSkipCaptureDecision?.('back');
-                                    store.patch({ skipCapturePrompt: null });
-                                }}
-                                className="flex-1 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(6,182,212,0.5)] cursor-pointer flex items-center justify-center transition-all"
-                                style={{ padding: `${U(12)} ${U(20)}`, fontSize: U(18) }}
-                            >
-                                ↩️ Go back
-                            </button>
+                            {skipCapturePrompt.requireAd ? (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        showRewardedAd({
+                                            placement: 'penalty_save',
+                                            title: 'Save Yourself From Penalty',
+                                            rewardLabel: 'Watch ad to save yourself from penalty and pick another token',
+                                            onAdComplete: () => {
+                                                bus.onSkipCaptureDecision?.('save_ad');
+                                                store.patch({ skipCapturePrompt: null });
+                                            },
+                                            onAdError: (reason) => {
+                                                multiplayerClient.showToast(
+                                                    reason || 'Watch full ad to save yourself from penalty',
+                                                    'warn',
+                                                );
+                                            },
+                                        });
+                                    }}
+                                    className="flex-1 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black shadow-[0_0_20px_rgba(16,185,129,0.5)] cursor-pointer flex items-center justify-center transition-all"
+                                    style={{ padding: `${U(12)} ${U(18)}`, fontSize: U(16) }}
+                                >
+                                    🎬 Watch Ad &amp; Save Yourself
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        bus.onSkipCaptureDecision?.('back');
+                                        store.patch({ skipCapturePrompt: null });
+                                    }}
+                                    className="flex-1 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(6,182,212,0.5)] cursor-pointer flex items-center justify-center transition-all"
+                                    style={{ padding: `${U(12)} ${U(20)}`, fontSize: U(18) }}
+                                >
+                                    ↩️ Go back
+                                </button>
+                            )}
 
                             <button
                                 type="button"
@@ -1292,9 +1483,9 @@ export function Hud() {
                                     store.patch({ skipCapturePrompt: null });
                                 }}
                                 className="flex-1 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(239,68,68,0.5)] cursor-pointer flex items-center justify-center transition-all"
-                                style={{ padding: `${U(12)} ${U(20)}`, fontSize: U(18) }}
+                                style={{ padding: `${U(12)} ${U(18)}`, fontSize: U(16) }}
                             >
-                                ⚠️ Continue
+                                {skipCapturePrompt.requireAd ? '⚠️ Accept Penalty' : '⚠️ Continue'}
                             </button>
                         </div>
                     </div>
@@ -1359,6 +1550,95 @@ export function Hud() {
                                 <span className="text-xs font-semibold text-slate-300 tracking-normal opacity-80">
                                     Pass turn (stay on path)
                                 </span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 1x per-Match Save Token Prompt (Local / VS Bot Only) */}
+            {!isMultiplayer && saveTokenPrompt && !modal && (
+                <div className="fixed inset-0 z-55 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 select-none">
+                    <div
+                        className="pop relative z-10 w-full rounded-3xl border-3 border-emerald-400/80 text-center shadow-[0_0_55px_rgba(16,185,129,0.5)] bg-gradient-to-b from-[#0e2629]/98 via-[#0a1628]/98 to-[#050814]/98"
+                        style={{ maxWidth: U(480), padding: `${U(20)} ${U(22)}` }}
+                    >
+                        <div className="text-3xl mb-1">🛡️</div>
+                        <div className="font-black text-emerald-300 text-lg sm:text-xl tracking-wide">
+                            SAVE YOUR TOKEN!
+                        </div>
+                        <p className="text-white/85 text-xs sm:text-sm font-semibold mt-1.5 leading-relaxed">
+                            <span className="font-black text-amber-300">{nm(saveTokenPrompt.attackerSeat)}</span> is about to capture{' '}
+                            <span className="font-black text-cyan-300">{nm(saveTokenPrompt.seat)}</span>&apos;s token! Watch a Rewarded Ad to save it once this match.
+                        </p>
+                        <div className="mt-2 text-[11px] font-mono font-bold text-amber-200">
+                            Auto-capture in {saveSecLeft}s
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-2.5 mt-4">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    showRewardedAd({
+                                        placement: 'save_token',
+                                        title: 'Shield Your Token',
+                                        rewardLabel: 'Complete video to protect this token (1x per match)',
+                                        onAdComplete: () => bus.onSaveTokenDecision?.('save'),
+                                        onAdError: () => bus.onSaveTokenDecision?.('capture'),
+                                    });
+                                }}
+                                className="flex-1 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black shadow-lg cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
+                            >
+                                🎬 Save Token (Watch Ad)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => bus.onSaveTokenDecision?.('capture')}
+                                className="flex-1 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
+                            >
+                                Accept Capture
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Local / VS Bot Pause Overlay (Resume plays Interstitial Ad respecting 35s grace period) */}
+            {!isMultiplayer && paused && pauseReason === 'manual' && !modal && (
+                <div className="fixed inset-0 z-55 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 select-none">
+                    <div
+                        className="pop relative z-10 w-full rounded-3xl border-2 border-cyan-400/75 text-center shadow-[0_0_55px_rgba(34,211,238,0.45)] bg-gradient-to-b from-[#131d42]/98 via-[#0b122b]/98 to-[#060916]/98"
+                        style={{ maxWidth: U(420), padding: `${U(24)} ${U(24)}` }}
+                    >
+                        <div className="text-4xl mb-2">⏸️</div>
+                        <div className="font-black text-cyan-200 text-xl sm:text-2xl tracking-wide">
+                            GAME PAUSED
+                        </div>
+                        <p className="text-white/70 text-xs sm:text-sm mt-1.5">
+                            Turn timer and board animations are paused.
+                        </p>
+                        <div className="flex flex-col gap-2.5 mt-5">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    showInterstitialAd({
+                                        placement: 'timer_resume',
+                                        title: 'Resuming Match',
+                                        rewardLabel: 'Your match resumes immediately after this brief break',
+                                        respectGracePeriod: true,
+                                        onAdComplete: () => store.patch({ paused: false, pauseReason: null }),
+                                        onAdError: () => store.patch({ paused: false, pauseReason: null }),
+                                    });
+                                }}
+                                className="w-full rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black py-3 px-4 text-sm shadow-lg cursor-pointer"
+                            >
+                                ▶ Resume Match
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => store.patch({ modal: 'settings' })}
+                                className="w-full rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold py-2.5 px-4 text-xs cursor-pointer"
+                            >
+                                ⚙️ Settings
                             </button>
                         </div>
                     </div>

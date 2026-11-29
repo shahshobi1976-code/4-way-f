@@ -23,6 +23,8 @@ export const bus: {
     chat?: (idx: number, text: string, opts?: { voice?: boolean }) => void;
     /** Use the current human player's pre-set lucky wish for this roll. */
     wish?: () => void;
+    /** Set or update a player's Wish in-game (resets 4-roll delay; allowed until 1x match use). */
+    setWishInGame?: (seat: number, wish: [number, number] | null) => void;
     /** Trigger dice roll for current player. */
     roll?: () => void;
     /** Remote player rolled dice event */
@@ -36,7 +38,9 @@ export const bus: {
     /** Player decision for Gul or Pass prompt */
     onGulDecision?: (decision: 'gul' | 'pass') => void;
     /** Player decision for Skip Capture confirmation prompt */
-    onSkipCaptureDecision?: (decision: 'continue' | 'back') => void;
+    onSkipCaptureDecision?: (decision: 'continue' | 'back' | 'save_ad') => void;
+    /** Player decision for 1x/match Save Token (Watch Ad) on capture */
+    onSaveTokenDecision?: (decision: 'save' | 'capture') => void;
     /** Remote game over event */
     onRemoteGameOver?: (winner: number, rankings: any[]) => void;
     /** Authoritative room state sync event (reconnect or recovery) */

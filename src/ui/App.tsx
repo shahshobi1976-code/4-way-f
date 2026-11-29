@@ -12,6 +12,7 @@ import { SetupScreen } from './SetupScreen';
 import { Hud } from './Hud';
 import { Modals } from './Modals';
 import { FloatingControls } from './FloatingControls';
+import { AdOverlayModal } from './AdOverlayModal';
 
 /** Phase router: loading -> menu -> setup -> playing. React owns screens; Pixi owns the board. */
 export function App() {
@@ -161,6 +162,7 @@ export function App() {
             {/* Floating controls (0.65x size) for menu & playing, excluded from setup screen */}
             {phase !== 'setup' && phase !== 'loading' && <FloatingControls />}
             <Modals />
+            <AdOverlayModal />
         </div>
     );
 }

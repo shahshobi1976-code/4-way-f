@@ -4,6 +4,7 @@ import { createPixiApp } from './pixiApp';
 import { createStage } from './stage';
 import { createLudoScene } from './ludoScene';
 import { store, useStore } from '../state/store';
+import { getActiveAdSession, subscribeAdService } from '../ads/adService';
 
 /** React <-> Pixi boundary. StrictMode-safe: a cancelled mount destroys what it created. */
 export function GameCanvas() {
@@ -68,10 +69,13 @@ export function GameCanvas() {
                 (screen.orientation as any)?.addEventListener?.('change', onOrient);
             } catch {}
 
-            const unsub = store.subscribe(() => {
-                if (store.get().paused) app.ticker.stop();
+            const syncTicker = () => {
+                if (cancelled || !app?.ticker) return;
+                if (store.get().paused || !!getActiveAdSession()) app.ticker.stop();
                 else if (!app.ticker.started) app.ticker.start();
-            });
+            };
+            const unsub = store.subscribe(syncTicker);
+            const unsubAd = subscribeAdService(syncTicker);
 
             cleanup = () => {
                 try { ro.disconnect(); } catch {}
@@ -82,6 +86,7 @@ export function GameCanvas() {
                     (screen.orientation as any)?.removeEventListener?.('change', onOrient);
                 } catch {}
                 try { unsub(); } catch {}
+                try { unsubAd(); } catch {}
                 try { scene.destroy(); } catch {}
                 try { stage.destroy(); } catch {}
                 try { app.destroy(true, { children: false }); } catch {}

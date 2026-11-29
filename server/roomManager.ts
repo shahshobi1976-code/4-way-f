@@ -77,6 +77,7 @@ export interface RoomPlayer {
     personality?: AIPersonality;
     wish?: [number, number] | null;
     wishUsed?: boolean;
+    wishRollsRemaining?: number;
     capturesMade: number;
     timesCaptured: number;
     penalties: number;
@@ -96,6 +97,8 @@ export interface ClientRoomPlayer {
     isAI: boolean;
     personality?: AIPersonality;
     wish?: [number, number] | null;
+    wishUsed?: boolean;
+    wishRollsRemaining?: number;
     capturesMade: number;
     timesCaptured: number;
     penalties: number;
@@ -459,6 +462,8 @@ class RoomManager {
                           isAI: p.isAI,
                           personality: p.personality || room.botPersonalities?.[seatIdx] || getPersonalityForSeat(seatIdx),
                           wish: p.wish || null,
+                          wishUsed: !!p.wishUsed,
+                          wishRollsRemaining: typeof p.wishRollsRemaining === 'number' ? p.wishRollsRemaining : (p.wish ? 4 : 0),
                           capturesMade: p.capturesMade || 0,
                           timesCaptured: p.timesCaptured || 0,
                           penalties: p.penalties || 0,
@@ -496,15 +501,19 @@ class RoomManager {
         const found = this.findPlayerByToken(room, sessionToken);
         if (!found) return false;
         const player = found.player;
+        if (player.wishUsed) return false;
         if (wish) {
             const [a, b] = wish;
             if (a >= 1 && a <= 6 && b >= 1 && b <= 6 && !(a === 6 && b === 6)) {
                 player.wish = [a, b];
+                player.wishRollsRemaining = 4;
             } else {
                 player.wish = null;
+                player.wishRollsRemaining = 0;
             }
         } else {
             player.wish = null;
+            player.wishRollsRemaining = 0;
         }
         this.broadcast(room.code, 'room_updated', this.getClientRoomState(room));
         return true;
@@ -1102,11 +1111,16 @@ class RoomManager {
         let d1 = randDie();
         let d2 = randDie();
 
-        // Check if player requested to use their Lucky Wish
-        if (useWish && curPlayer.wish && !curPlayer.wishUsed) {
+        // Check if player requested to use their ready Lucky Wish (only after 4-roll delay, 1x per match)
+        const curWishDelay = typeof curPlayer.wishRollsRemaining === 'number' ? curPlayer.wishRollsRemaining : (curPlayer.wish ? 4 : 0);
+        if (useWish && curPlayer.wish && !curPlayer.wishUsed && curWishDelay === 0) {
             d1 = curPlayer.wish[0];
             d2 = curPlayer.wish[1];
             curPlayer.wishUsed = true;
+            curPlayer.wish = null;
+            curPlayer.wishRollsRemaining = 0;
+        } else if (curPlayer.wish && !curPlayer.wishUsed && curWishDelay > 0) {
+            curPlayer.wishRollsRemaining = Math.max(0, curWishDelay - 1);
         }
 
         const lucky = isLuckySum(d1, d2) && luckySevenAllowed(room.tokens, room.currentTurn);
@@ -1140,6 +1154,9 @@ class RoomManager {
             lucky,
             movableTokens,
             streakForfeited,
+            wish: curPlayer.wish || null,
+            wishUsed: !!curPlayer.wishUsed,
+            wishRollsRemaining: curPlayer.wishRollsRemaining ?? 0,
         });
 
         if (curPlayer.isAI) {
@@ -1609,7 +1626,12 @@ class RoomManager {
             room.diceUsed = [false, false];
             room.rematchVotes.clear();
             room.currentTurn = 0;
-            for (const p of room.players) if (p) p.wishUsed = false;
+            for (const p of room.players) {
+                if (p) {
+                    p.wishUsed = false;
+                    p.wishRollsRemaining = p.wish ? 4 : 0;
+                }
+            }
             room.capturesMade = [0, 0, 0, 0];
             room.timesCaptured = [0, 0, 0, 0];
             room.penalties = [0, 0, 0, 0];

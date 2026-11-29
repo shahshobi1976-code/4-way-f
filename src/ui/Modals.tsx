@@ -11,6 +11,8 @@ import { Chip, Modal, Toggle, U } from './kit';
 import { MultiplayerLobbyModal } from './MultiplayerLobbyModal';
 import { TutorialModal } from './TutorialModal';
 import { multiplayerClient } from '../network/multiplayerClient';
+import { preloadRewardedAd, showRewardedAd } from '../ads/adService';
+import { unlockSpecificItem, useProgression, type UnlockCategory } from '../state/progression';
 import {
     UniversalAudioCapture,
     probeMicrophoneStatus,
@@ -60,10 +62,36 @@ function Settings() {
     const s = useStore((st) => st.settings);
     const phase = useStore((st) => st.phase);
     const landscape = useStore((st) => st.landscape);
+    const prog = useProgression();
     const activeBoardThemeId = resolveBoardTheme(s.boardTheme).id;
     const activeTokenStyleId = normalizeTokenStyleId(s.tokenStyle);
     const activeGenderMode = s.humanGenderMode || 'auto';
     const previewSeatRef = useRef(0);
+
+    useEffect(() => {
+        void preloadRewardedAd('settings_unlock_dice');
+    }, []);
+
+    const watchAdUnlock = (
+        category: UnlockCategory,
+        itemId: string | number,
+        itemLabel: string,
+        onUnlocked: () => void,
+    ) => {
+        showRewardedAd({
+            placement: `settings_unlock_${category}`,
+            title: `Unlock ${itemLabel}`,
+            rewardLabel: `Watch ad to unlock & equip ${itemLabel}`,
+            onAdComplete: () => {
+                unlockSpecificItem(category, itemId);
+                onUnlocked();
+                multiplayerClient.showToast(`Unlocked: ${itemLabel}!`, 'info');
+            },
+            onAdError: (reason) => {
+                multiplayerClient.showToast(reason || 'Watch full ad to unlock', 'warn');
+            },
+        });
+    };
 
     const classicTokens = TOKEN_STYLE_LIST.filter((t) => t.category === 'classic');
     const humanTokens = TOKEN_STYLE_LIST.filter((t) => t.category === 'human');
@@ -161,34 +189,78 @@ function Settings() {
                     />
 
                     <div className="flex flex-col gap-1">
-                        <span className="font-bold text-cyan-200 text-xs">Background Arena</span>
+                        <div className="flex items-center justify-between">
+                            <span className="font-bold text-cyan-200 text-xs">🖼️ Background Arena</span>
+                            <span className="text-[10px] font-bold text-amber-300/90">
+                                {prog.unlockedBgs.length}/{BG_NAMES.length}
+                            </span>
+                        </div>
                         <div className="grid grid-cols-2 gap-1">
-                            {BG_NAMES.map((n, i) => (
-                                <Chip key={n} active={s.bg === i} onClick={() => store.patchSettings({ bg: i })}>
-                                    {n}
-                                </Chip>
-                            ))}
+                            {BG_NAMES.map((n, i) => {
+                                const unlocked = prog.unlockedBgs.includes(i);
+                                return unlocked ? (
+                                    <Chip key={n} active={s.bg === i} onClick={() => store.patchSettings({ bg: i })}>
+                                        {n}
+                                    </Chip>
+                                ) : (
+                                    <button
+                                        key={n}
+                                        type="button"
+                                        onClick={() => watchAdUnlock('bg', i, n, () => store.patchSettings({ bg: i }))}
+                                        title={`Unlock ${n} (Watch Ad)`}
+                                        className="flex items-center justify-between gap-1 rounded-xl border border-white/15 bg-slate-900/80 hover:border-amber-400/60 px-2 py-1.5 text-left text-[11px] font-bold text-white/65 hover:text-amber-200 transition-all cursor-pointer"
+                                    >
+                                        <span className="truncate">🔒 {n}</span>
+                                        <span className="shrink-0 px-1 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[9px] font-black">AD</span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 
                     <div className="flex flex-col gap-1">
-                        <span className="font-bold text-cyan-200 text-xs">🏁 Board Theme</span>
+                        <div className="flex items-center justify-between">
+                            <span className="font-bold text-cyan-200 text-xs">🏁 Board Layout</span>
+                            <span className="text-[10px] font-bold text-amber-300/90">
+                                {prog.unlockedBoardThemes.length}/{BOARD_THEME_LIST.length}
+                            </span>
+                        </div>
                         <div className="grid grid-cols-2 gap-1">
-                            {BOARD_THEME_LIST.map((theme) => (
-                                <Chip
-                                    key={theme.id}
-                                    active={activeBoardThemeId === theme.id}
-                                    onClick={() => store.patchSettings({ boardTheme: theme.id })}
-                                >
-                                    {theme.icon} {theme.name}
-                                </Chip>
-                            ))}
+                            {BOARD_THEME_LIST.map((theme) => {
+                                const unlocked = prog.unlockedBoardThemes.includes(theme.id);
+                                return unlocked ? (
+                                    <Chip
+                                        key={theme.id}
+                                        active={activeBoardThemeId === theme.id}
+                                        onClick={() => store.patchSettings({ boardTheme: theme.id })}
+                                    >
+                                        {theme.icon} {theme.name}
+                                    </Chip>
+                                ) : (
+                                    <button
+                                        key={theme.id}
+                                        type="button"
+                                        onClick={() =>
+                                            watchAdUnlock('board', theme.id, theme.name, () =>
+                                                store.patchSettings({ boardTheme: theme.id }),
+                                            )
+                                        }
+                                        title={`Unlock ${theme.name} (Watch Ad)`}
+                                        className="flex items-center justify-between gap-1 rounded-xl border border-white/15 bg-slate-900/80 hover:border-amber-400/60 px-2 py-1.5 text-left text-[11px] font-bold text-white/65 hover:text-amber-200 transition-all cursor-pointer"
+                                    >
+                                        <span className="truncate">🔒 {theme.icon} {theme.name}</span>
+                                        <span className="shrink-0 px-1 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[9px] font-black">AD</span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 
                     <div className="flex flex-col gap-1.5 rounded-xl bg-white/5 border border-white/10 p-2">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-cyan-200 text-xs">🎭 Token Style</span>
+                            <span className="font-bold text-cyan-200 text-xs">
+                                🎭 Token Style <span className="text-amber-300/90 text-[10px]">({prog.unlockedTokens.length}/{TOKEN_STYLE_LIST.length})</span>
+                            </span>
                             <button
                                 type="button"
                                 onClick={() => {
@@ -231,43 +303,104 @@ function Settings() {
 
                         <div className="text-[10px] font-bold text-white/60">Human 3D Characters</div>
                         <div className="grid grid-cols-2 gap-1">
-                            {humanTokens.map((tk) => (
-                                <Chip
-                                    key={tk.id}
-                                    active={activeTokenStyleId === tk.id}
-                                    onClick={() => store.patchSettings({ tokenStyle: tk.id })}
-                                >
-                                    {tk.icon} {tk.name}
-                                </Chip>
-                            ))}
+                            {humanTokens.map((tk) => {
+                                const unlocked = prog.unlockedTokens.includes(tk.id);
+                                return unlocked ? (
+                                    <Chip
+                                        key={tk.id}
+                                        active={activeTokenStyleId === tk.id}
+                                        onClick={() => store.patchSettings({ tokenStyle: tk.id })}
+                                    >
+                                        {tk.icon} {tk.name}
+                                    </Chip>
+                                ) : (
+                                    <button
+                                        key={tk.id}
+                                        type="button"
+                                        onClick={() =>
+                                            watchAdUnlock('token', tk.id, tk.name, () =>
+                                                store.patchSettings({ tokenStyle: tk.id }),
+                                            )
+                                        }
+                                        title={`Unlock ${tk.name} (Watch Ad)`}
+                                        className="flex items-center justify-between gap-1 rounded-xl border border-white/15 bg-slate-900/80 hover:border-amber-400/60 px-2 py-1.5 text-left text-[11px] font-bold text-white/65 hover:text-amber-200 transition-all cursor-pointer"
+                                    >
+                                        <span className="truncate">🔒 {tk.icon} {tk.name}</span>
+                                        <span className="shrink-0 px-1 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[9px] font-black">AD</span>
+                                    </button>
+                                );
+                            })}
                         </div>
 
                         <div className="text-[10px] font-bold text-white/60 pt-0.5">Articulated 3D Animals</div>
                         <div className="grid grid-cols-2 gap-1">
-                            {animalTokens.map((tk) => (
-                                <Chip
-                                    key={tk.id}
-                                    active={activeTokenStyleId === tk.id}
-                                    onClick={() => store.patchSettings({ tokenStyle: tk.id })}
-                                >
-                                    {tk.icon} {tk.name}
-                                </Chip>
-                            ))}
+                            {animalTokens.map((tk) => {
+                                const unlocked = prog.unlockedTokens.includes(tk.id);
+                                return unlocked ? (
+                                    <Chip
+                                        key={tk.id}
+                                        active={activeTokenStyleId === tk.id}
+                                        onClick={() => store.patchSettings({ tokenStyle: tk.id })}
+                                    >
+                                        {tk.icon} {tk.name}
+                                    </Chip>
+                                ) : (
+                                    <button
+                                        key={tk.id}
+                                        type="button"
+                                        onClick={() =>
+                                            watchAdUnlock('token', tk.id, tk.name, () =>
+                                                store.patchSettings({ tokenStyle: tk.id }),
+                                            )
+                                        }
+                                        title={`Unlock ${tk.name} (Watch Ad)`}
+                                        className="flex items-center justify-between gap-1 rounded-xl border border-white/15 bg-slate-900/80 hover:border-amber-400/60 px-2 py-1.5 text-left text-[11px] font-bold text-white/65 hover:text-amber-200 transition-all cursor-pointer"
+                                    >
+                                        <span className="truncate">🔒 {tk.icon} {tk.name}</span>
+                                        <span className="shrink-0 px-1 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[9px] font-black">AD</span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 
                     <div className="flex flex-col gap-1">
-                        <span className="font-bold text-cyan-200 text-xs">🎲 Dice Style</span>
+                        <div className="flex items-center justify-between">
+                            <span className="font-bold text-cyan-200 text-xs">🎲 Dice Layout / Skins</span>
+                            <span className="text-[10px] font-bold text-amber-300/90">
+                                {prog.unlockedDiceStyles.length}/{DICE_STYLE_LIST.length}
+                            </span>
+                        </div>
                         <div className="grid grid-cols-2 gap-1">
-                            {DICE_STYLE_LIST.map((ds) => (
-                                <Chip
-                                    key={ds.id}
-                                    active={(s.diceStyle || 'classic') === ds.id}
-                                    onClick={() => store.patchSettings({ diceStyle: ds.id })}
-                                >
-                                    {ds.name}
-                                </Chip>
-                            ))}
+                            {DICE_STYLE_LIST.map((ds) => {
+                                const unlocked = prog.unlockedDiceStyles.includes(ds.id);
+                                return unlocked ? (
+                                    <Chip
+                                        key={ds.id}
+                                        active={(s.diceStyle || 'classic') === ds.id}
+                                        onClick={() => store.patchSettings({ diceStyle: ds.id })}
+                                    >
+                                        🎲 {ds.name}
+                                    </Chip>
+                                ) : (
+                                    <button
+                                        key={ds.id}
+                                        type="button"
+                                        onClick={() =>
+                                            watchAdUnlock('dice', ds.id, ds.name, () =>
+                                                store.patchSettings({ diceStyle: ds.id }),
+                                            )
+                                        }
+                                        title={`Unlock ${ds.name} now by watching a Rewarded Ad`}
+                                        className="flex items-center justify-between gap-1 rounded-xl border border-amber-400/25 bg-slate-900/85 hover:border-amber-400/75 px-2 py-1.5 text-left text-[11px] font-bold text-white/70 hover:text-amber-200 transition-all cursor-pointer"
+                                    >
+                                        <span className="truncate">🔒 {ds.name}</span>
+                                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[9px] font-black whitespace-nowrap">
+                                            Unlock (Ad)
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 
@@ -349,8 +482,9 @@ function Tournament() {
 
 function Wish({ idx }: { idx: number }) {
     const players = useStore((s) => s.players);
+    const phase = useStore((s) => s.phase);
     const lang = useStore((s) => s.settings.lang);
-    const cur = players[idx].wish;
+    const cur = players[idx]?.wish;
     const [a, setA] = useState(cur ? cur[0] : 6);
     const [b, setB] = useState(cur ? cur[1] : 5);
     const bad = a === 6 && b === 6;
@@ -359,15 +493,27 @@ function Wish({ idx }: { idx: number }) {
             {[1, 2, 3, 4, 5, 6].map((n) => <Chip key={n} active={v === n} onClick={() => on(n)} style={{ width: U(58), fontSize: U(28) }}>{n}</Chip>)}
         </div>
     );
+    const applyWish = (val: [number, number] | null) => {
+        if (phase === 'playing' && bus.setWishInGame) {
+            bus.setWishInGame(idx, val);
+        } else {
+            store.patchPlayer(idx, { wish: val });
+        }
+        close();
+    };
     return (
         <Modal title={`✨ ${colorName(lang, idx)} – ${tr(lang, 'wishSet')}`} onClose={close}>
-            <p className="text-white/70">Pick the two dice numbers. You can use it once in the game (any pair except 6 & 6) and cannot change it after the match starts.</p>
+            <p className="text-white/75 text-xs sm:text-sm">
+                Pick two dice numbers (any pair except 6 &amp; 6). Setting or changing your Wish enters a <strong>4-roll countdown</strong>. Watch an Ad to roll your Wish — once rolled, there is <strong>no more Wish</strong> for the rest of the match.
+            </p>
             <div style={{ margin: `${U(14)} 0 ${U(6)}` }}>Die 1</div><Sel v={a} on={setA} />
             <div style={{ margin: `${U(14)} 0 ${U(6)}` }}>Die 2</div><Sel v={b} on={setB} />
-            {bad && <div className="font-bold text-red-300" style={{ marginTop: U(10) }}>6 & 6 is not allowed.</div>}
+            {bad && <div className="font-bold text-red-300" style={{ marginTop: U(10) }}>6 &amp; 6 is not allowed.</div>}
             <div className="flex" style={{ gap: U(10), marginTop: U(18) }}>
-                <button disabled={bad} onClick={() => { store.patchPlayer(idx, { wish: [a, b] }); close(); }} className={`flex-1 rounded-xl font-black ${bad ? 'bg-gray-600 text-gray-400' : 'bg-amber-400 text-black'}`} style={{ padding: U(12) }}>Save ({a}, {b})</button>
-                <button onClick={() => { store.patchPlayer(idx, { wish: null }); close(); }} className="flex-1 rounded-xl bg-white/15 font-bold" style={{ padding: U(12) }}>No wish</button>
+                <button disabled={bad} onClick={() => applyWish([a, b])} className={`flex-1 rounded-xl font-black cursor-pointer ${bad ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-amber-400 text-black'}`} style={{ padding: U(12) }}>
+                    Save ({a}, {b}) • 4 Rolls
+                </button>
+                <button onClick={() => applyWish(null)} className="flex-1 rounded-xl bg-white/15 font-bold cursor-pointer" style={{ padding: U(12) }}>Clear Wish</button>
             </div>
         </Modal>
     );

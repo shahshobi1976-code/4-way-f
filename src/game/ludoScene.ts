@@ -5,6 +5,7 @@ import type { Stage } from './stage';
 import { DEFAULT_PLAYERS, store, shouldShowCaptureWarning, type PlayerCfg } from '../state/store';
 import { multiplayerClient } from '../network/multiplayerClient';
 import { recordMatchStarted } from '../state/persist';
+import { getActiveAdSession, preloadRewardedAd } from '../ads/adService';
 import { bus, type NameplateBound } from './bus';
 import { tr, colorName } from '../i18n';
 import {
@@ -165,10 +166,14 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     const capturesMade = [0, 0, 0, 0];
     const penalties = [0, 0, 0, 0];
     const wishUsed = [false, false, false, false];
+    const wishRollsRemaining: number[] = cfgs.map((c) => (c?.wish ? 4 : 0));
+    const saveTokenUsed = [false, false, false, false];
+    const penaltySaveUsed = [0, 0, 0, 0];
 
     // Track matches played locally for Newcomers (first 3 matches) vs Always/Off setting
     const matchCount = recordMatchStarted();
     const captureWarningActive = () => shouldShowCaptureWarning(store.get().settings.captureWarningMode, matchCount);
+    if (matchCount > 3) void preloadRewardedAd('penalty_save');
     let turnCapturePromise = 0;
     let turnCapturesTaken = 0;
     let turnObligation: CaptureObligation | null = null;
@@ -372,19 +377,27 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
 
         const minGap150 = Math.ceil(150 / u);
 
+        let portraitTimerTopPx = 280;
+        let wishTopPx = Math.round(sh - 140);
+        let landBoardLeftPx = 120;
+        let landBoardTopPx = 150;
+        let landBoardHPx = 480;
+
         if (stage.landscape()) {
-            const bw = Math.min(W * 0.56, 800);
-            // Board pushed down generously so top color name plates and HUD bars have clear spacing
-            boardRect = { x: 24, y: 136, w: bw, h: H - 136 - 56 };
-            colX = 24 + bw + 32;
+            const cssU = Math.max(0.65, Math.min(sh / 680, sw / 960));
+            const cssToDesign = cssU / u;
+            const minLeftGutter = Math.round(52 * cssToDesign);
+            const bx = Math.max(minLeftGutter, 58);
+            const bw = Math.min(W * 0.54, 760);
+            // Board pushed right for left vertical heading & down generously for top nameplates + top-left HUD icons
+            boardRect = { x: bx, y: 136, w: bw, h: H - 136 - 56 };
+            colX = bx + bw + 32;
             colW = W - colX - 24;
 
             fitBoard(1.0);
 
-            // 1. Right-side FloatingControls footprint mapped into design units; anchor 0.75x dice cleanly to its LEFT
-            const cssU = Math.max(0.65, Math.min(sh / 680, sw / 960));
-            const cssToDesign = cssU / u;
-            const rightIconsLeftX = W - 66 * cssToDesign;
+            // 1. Bottom-Right single-row [Music (48)] [Settings (48)] footprint (~118U); anchor 0.75x dice cleanly to its LEFT
+            const rightIconsLeftX = W - 122 * cssToDesign;
             const trayGapFromIcons = 14;
             const trayRightEdge = rightIconsLeftX - trayGapFromIcons;
             const availW = Math.max(150, trayRightEdge - colX);
@@ -394,14 +407,25 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             const trayW = diceSize * 4.64;
             const trayCenterX = Math.round(trayRightEdge - trayW / 2);
 
-            diceCY = Math.round(H - 14 * cssToDesign - Math.max(diceSize * 0.9, 27 * cssToDesign));
+            diceCY = Math.round(H - 14 * cssToDesign - Math.max(diceSize * 0.9, 38 * cssToDesign));
             diceCX = [trayCenterX - diceSize * 1.22, trayCenterX + diceSize * 1.22];
 
             // 2. Roll hint / turn text positioned cleanly above the bottom-right dice
             turnY = Math.round(diceCY - diceSize * 0.9 - 14);
             chatY = turnY - 26;
 
-            // 3. Policy-compliant Ad Banner on upper-right beneath non-clickable #ai-judge-bar (>=150px clearance from board, nameplates, dice, roll hint, and music/settings buttons)
+            // 3. Measure actual rendered board bounds for left vertical heading & bottom Wish pill alignment
+            const c0 = P(0, 0), c1 = P(15, 0), c2 = P(15, 15), c3 = P(0, 15);
+            const actualLeft = Math.min(c0.x, c1.x, c2.x, c3.x);
+            const actualRight = Math.max(c0.x, c1.x, c2.x, c3.x);
+            const actualTop = Math.min(c0.y, c1.y, c2.y, c3.y);
+            const rawBottom = Math.max(P(0, 15, -0.7).y, P(15, 15, -0.7).y, c0.y, c1.y, c2.y, c3.y);
+            landBoardLeftPx = Math.round(actualLeft * u);
+            landBoardTopPx = Math.round(actualTop * u);
+            landBoardHPx = Math.max(120, Math.round((rawBottom - actualTop) * u));
+            wishTopPx = Math.min(Math.round(sh - 6 - 12 * cssU), Math.round((rawBottom + 28) * u));
+
+            // 4. Policy-compliant Ad Banner on upper-right beneath non-clickable #ai-judge-bar (>=150px clearance from board, nameplates, dice, roll hint, and music/settings buttons)
             const isCompactLand = sh <= 540;
             const targetAdW = isCompactLand ? 176 : 184;
             const targetAdH = isCompactLand ? 328 : 358;
@@ -409,76 +433,90 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             const adTop = Math.max(56, topBarBottomDesign);
             const maxAdBottom = Math.round(turnY - 12 - minGap150);
             const adH = Math.max(0, Math.min(targetAdH, maxAdBottom - adTop));
-            const boardSafeRight = boardRect.x + boardRect.w + 26 + minGap150;
+            const plateRight = Math.min(W - 80, boardRect.x + boardRect.w / 2 + 4.5 * S) + 66;
+            const boardSafeRight = Math.max(actualRight + 10, plateRight) + minGap150;
             const availAdW = Math.floor(W - 20 - boardSafeRight);
             const adW = Math.min(targetAdW, Math.max(0, availAdW));
             const adX = W - 20 - adW;
             adRect = { x: adX, y: adTop, w: adW, h: adH };
             adVisible = adW >= 120 && adH >= 120;
         } else {
-            // Vertical mobile & tablet: full playable board + 0.75x dice & click zone at bottom center in icon line + 90px full-width ad banner (>=150px clear)
+            // Vertical mobile & tablet:
+            // - Top 80px edge-to-edge #ad-banner
+            // - Non-clickable #ai-judge-bar directly below banner
+            // - >=160px clear gap to clickable top nameplates & Timer centered between top two nameplates
+            // - Expanded Board filling full mobile width & freed vertical space
+            // - Wish pill centered between the bottom two nameplates
+            // - Bottom row: 3 icons left (size 38) + Click-to-roll & Dice center + 3 icons right (size 38)
             const frameW = sw;
             const cssU = Math.max(0.65, Math.min(frameW / 420, sh / 740));
             const cssToDesign = cssU / u;
-            const centerFreeW = Math.max(150, W - 264 * cssToDesign);
+            const sideMarginDesign = 136 * cssToDesign; // 8U + 3*38U + 2*4U = 130U per side + margin
+            const centerFreeW = Math.max(150, W - 2 * sideMarginDesign);
             portraitCenterMaxW = Math.max(140, centerFreeW - 8);
 
-            // 1. 0.75x dice in the bottom-center icon row
-            diceSize = Math.max(40, Math.min(Math.round(72 * 0.75), Math.round(36 * cssToDesign), Math.floor(centerFreeW / 4.2)));
-            const diceSep = Math.round(diceSize * 1.32);
-            diceCY = Math.round(H - 26 * cssToDesign);
+            // 1. Dice centered vertically alongside left/right 38U icons (14U + 19U = 33U from bottom)
+            diceSize = Math.max(36, Math.min(Math.round(68 * 0.75), Math.round(36 * cssToDesign), Math.floor(centerFreeW / 4.2)));
+            const diceSep = Math.round(diceSize * 1.28);
+            diceCY = Math.round(H - 33 * cssToDesign);
             diceCX = [Math.round(W / 2 - diceSep), Math.round(W / 2 + diceSep)];
 
             // 2. Clickable roll hint / turn text positioned cleanly right above the bottom-center dice
-            turnY = Math.round(diceCY - diceSize * 0.5 - 15);
+            turnY = Math.round(diceCY - diceSize * 0.5 - 14);
             chatY = Math.round(turnY - 24);
 
-            // 3. Size board robustly up to full width (never crush the playable board on shorter portrait viewports)
-            const bottomCtrlTop = H - 38 * cssToDesign;
-            const bottomClickableTop = Math.min(bottomCtrlTop, diceCY - Math.round(diceSize * 0.75), turnY - 12);
+            // 3. Top 80px edge-to-edge ad banner (y=0) -> >=160px clear to top nameplates & non-clickable #ai-judge-bar above them
             const adH = Math.round(80 / u);
-            const topHudBotDesign = Math.ceil((10 + 30 * cssU + 4 + 20 * cssU) / u);
-            const boardTop = Math.max(topHudBotDesign + 42, Math.min(150, Math.round(H * 0.12)));
+            const adW = W;
+            const adBottomPx = Math.round(adH * u);
+            const minGap160 = Math.ceil(160 / u);
+            const topHudBarBotDesign = Math.ceil((adBottomPx + 8 + 30 * cssU + 6) / u);
+            const minBoardTopFromAd = adH + minGap160 + 42;
+            const minBoardTopFromHud = topHudBarBotDesign + 44;
+            const baseBoardTop = Math.max(minBoardTopFromAd, minBoardTopFromHud);
 
-            const isTabletPortrait = sw >= 760 && sh >= 950;
-            const mobileScale = isTabletPortrait ? 1.0 : 0.8;
-            const boardW = Math.round(Math.min(W - 20, 740) * mobileScale);
-            const rawMaxH = Math.min(boardW * 0.86, Math.round((H - boardTop) * 0.56 * mobileScale));
-            const availWithAd = Math.floor(bottomClickableTop - 2 * minGap150 - adH - 46 - boardTop);
-            const minPlayableH = isTabletPortrait
-                ? Math.round(boardW * 0.48)
-                : Math.round(boardW * 0.56);
-            const maxBoardH = availWithAd >= minPlayableH ? Math.min(rawMaxH, availWithAd) : rawMaxH;
-            boardRect = { x: Math.round((W - boardW) / 2), y: boardTop, w: boardW, h: maxBoardH };
+            const bottomCtrlTop = H - (14 + 38) * cssToDesign;
+            const bottomClickableTop = Math.min(bottomCtrlTop, diceCY - Math.round(diceSize * 0.72), turnY - 12);
+            const availBoardH = Math.max(200, Math.floor(bottomClickableTop - 50 - baseBoardTop));
+
+            // Bigger board across vertical mobile & tablet
+            const boardW = Math.min(W - 10, 740);
+            const maxBoardH = Math.min(Math.round(boardW * 0.96), availBoardH);
+            boardRect = { x: Math.round((W - boardW) / 2), y: baseBoardTop, w: boardW, h: maxBoardH };
             colX = 16;
             colW = W - 32;
 
             fitBoard(1.0);
 
-            // Calculate exact bottom coordinate of rendered board & bottom nameplates
+            // Center board nicely within available vertical space while preserving clean bottom & >=160px top clearances
             const c0 = P(0, 0), c1 = P(15, 0), c2 = P(15, 15), c3 = P(0, 15);
-            const actualBottom = Math.max(P(0, 15, -0.7).y, P(15, 15, -0.7).y, c0.y, c1.y, c2.y, c3.y);
-
-            // 4. Policy-compliant 90px edge-to-edge Portrait Ad Banner (stick to left and right, >=150px clear above and below)
-            const safeAboveBottom = actualBottom + 46;
-            const adW = W;
-            const minSafeY = Math.round(safeAboveBottom + minGap150);
-            const maxSafeY = Math.round(bottomClickableTop - minGap150 - adH);
-            const preferredY = Math.round((minSafeY + maxSafeY) / 2);
-            if (minSafeY <= maxSafeY) {
-                const adY = Math.max(minSafeY, Math.min(maxSafeY, preferredY));
-                adRect = { x: 0, y: adY, w: adW, h: adH };
-                adVisible = true;
-            } else {
-                const fallbackY = Math.round((safeAboveBottom + (bottomClickableTop - adH)) / 2);
-                adRect = { x: 0, y: fallbackY, w: adW, h: adH };
-                adVisible = false;
+            const rawBottom = Math.max(P(0, 15, -0.7).y, P(15, 15, -0.7).y, c0.y, c1.y, c2.y, c3.y);
+            const extraVert = Math.max(0, bottomClickableTop - 50 - rawBottom);
+            if (extraVert > 16) {
+                const shiftY = Math.round(extraVert * 0.40);
+                boardRect.y = baseBoardTop + shiftY;
+                fitBoard(1.0);
             }
+
+            // Compute exact final top/bottom nameplate vertical centers for Timer (above board) & Wish (below board)
+            const f0 = P(0, 0), f1 = P(15, 0), f2 = P(15, 15), f3 = P(0, 15);
+            const finalTop = Math.min(f0.y, f1.y, f2.y, f3.y);
+            const finalBottom = Math.max(P(0, 15, -0.7).y, P(15, 15, -0.7).y, f0.y, f1.y, f2.y, f3.y);
+            portraitTimerTopPx = Math.round((finalTop - 22) * u);
+            wishTopPx = Math.round((finalBottom + 28) * u);
+
+            adRect = { x: 0, y: 0, w: adW, h: adH };
+            adVisible = (bottomClickableTop - (baseBoardTop + 48)) >= 180;
         }
         const frameEl = document.getElementById('app-frame');
         frameEl?.style.setProperty('--colx', String(colX));
         frameEl?.style.setProperty('--colw', String(colW));
         frameEl?.style.setProperty('--board-cx', `${Math.round((boardRect.x + boardRect.w / 2) * u)}px`);
+        frameEl?.style.setProperty('--land-board-left', `${landBoardLeftPx}px`);
+        frameEl?.style.setProperty('--land-board-top', `${landBoardTopPx}px`);
+        frameEl?.style.setProperty('--land-board-h', `${landBoardHPx}px`);
+        frameEl?.style.setProperty('--portrait-timer-top', `${portraitTimerTopPx}px`);
+        frameEl?.style.setProperty('--wish-top', `${wishTopPx}px`);
         store.patch({
             adBannerBound: {
                 x: Math.round(adRect.x * u),
@@ -2471,9 +2509,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             if (r) r(m);
         };
 
-        // Respect configurable captureWarningMode ('first3' | 'always' | 'off') in both local Play & online pre-move checks
-        const wouldSkipCapture = (() => {
-            if (!captureWarningActive() || !turnObligation || turnObligation.required <= 0) return false;
+        const wouldSkipCaptureMove = (() => {
+            if (!turnObligation || turnObligation.required <= 0) return false;
             if (turnCapturesTaken >= turnObligation.required) return false;
             const afterCaps = turnCapturesTaken + (m.captures.length > 0 ? 1 : 0);
             if (afterCaps >= turnObligation.required) return false;
@@ -2508,21 +2545,43 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             return afterCaps + remOb.required < turnObligation.required;
         })();
 
-        if (wouldSkipCapture) {
-            sfx.heartbeat();
-            store.patch({
-                skipCapturePrompt: {
-                    message: 'This move leaves your capture requirement unmet. Every token with a capture option that did not capture will go back to base. Continue anyway?',
-                },
-            });
-            bus.onSkipCaptureDecision = (decision: 'continue' | 'back') => {
-                bus.onSkipCaptureDecision = undefined;
-                sfx.stopHeartbeat();
-                if (decision === 'continue') {
-                    proceedWithMove();
-                }
-            };
-            return;
+        if (wouldSkipCaptureMove) {
+            const isFreeWarning = captureWarningActive();
+            const activeHumanCount = [0, 1, 2, 3].filter((s) => active[s] && !isAI(s)).length;
+            const isSoloVsAiOrOnline = isOnline()
+                ? multiplayerClient.myPlayerIndex === current
+                : activeHumanCount === 1 && !isAI(current);
+            const isAdPenaltySave =
+                !isFreeWarning &&
+                store.get().settings.captureWarningMode !== 'off' &&
+                matchCount > 3 &&
+                penaltySaveUsed[current] < 2 &&
+                isSoloVsAiOrOnline;
+
+            if (isFreeWarning || isAdPenaltySave) {
+                sfx.heartbeat();
+                store.patch({
+                    skipCapturePrompt: {
+                        requireAd: isAdPenaltySave,
+                        usesRemaining: isAdPenaltySave ? 2 - penaltySaveUsed[current] : undefined,
+                        message: isAdPenaltySave
+                            ? 'A missed-capture penalty is unavoidable if you move this token! Watch an Ad to save yourself from penalty and pick another token.'
+                            : 'This move leaves your capture requirement unmet. Every token with a capture option that did not capture will go back to base. Continue anyway?',
+                    },
+                });
+                bus.onSkipCaptureDecision = (decision: 'continue' | 'back' | 'save_ad') => {
+                    bus.onSkipCaptureDecision = undefined;
+                    sfx.stopHeartbeat();
+                    if (decision === 'save_ad') {
+                        penaltySaveUsed[current] = Math.min(2, penaltySaveUsed[current] + 1);
+                        return;
+                    }
+                    if (decision === 'continue') {
+                        proceedWithMove();
+                    }
+                };
+                return;
+            }
         }
 
         proceedWithMove();
@@ -2630,15 +2689,31 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         dieFlash = 900;
         sfx.tap();
     }
+    bus.setWishInGame = (seat: number, wish: [number, number] | null) => {
+        if (seat < 0 || seat > 3 || wishUsed[seat]) return;
+        const cleanWish: [number, number] | null =
+            wish && wish[0] >= 1 && wish[0] <= 6 && wish[1] >= 1 && wish[1] <= 6 && !(wish[0] === 6 && wish[1] === 6)
+                ? [wish[0], wish[1]]
+                : null;
+        cfgs[seat] = { ...cfgs[seat], wish: cleanWish };
+        wishRollsRemaining[seat] = cleanWish ? 4 : 0;
+        store.patchPlayer(seat, { wish: cleanWish });
+        if (isOnline()) {
+            multiplayerClient.setWish(cleanWish);
+        }
+        syncWish();
+    };
     bus.wish = () => {
         if (!waitRoll || isAI(current)) return;
         const w = cfgs[current]?.wish;
-        if (!w || wishUsed[current]) return;
+        if (!w || wishUsed[current] || wishRollsRemaining[current] > 0) return;
         if (isOnline()) {
             const myIdx = multiplayerClient.myPlayerIndex;
             if (myIdx !== current) return;
             const wishEpoch = turnEpoch;
             wishUsed[current] = true;
+            wishRollsRemaining[current] = 0;
+            cfgs[current] = { ...cfgs[current], wish: null };
             const currentWaitRoll = waitRoll;
             let wishResolved = false;
             const resolveWish = (val?: [number, number]) => {
@@ -2673,6 +2748,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 } else {
                     turnAbortCallbacks.delete(abortWish);
                     wishUsed[current] = false;
+                    cfgs[current] = { ...cfgs[current], wish: w };
+                    wishRollsRemaining[current] = 0;
                     if (!wishResolved) {
                         waitRoll = currentWaitRoll;
                         syncWish();
@@ -2682,17 +2759,43 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             return;
         }
         wishUsed[current] = true;
+        wishRollsRemaining[current] = 0;
+        cfgs[current] = { ...cfgs[current], wish: null };
+        store.patchPlayer(current, { wish: null });
         const r = waitRoll;
         waitRoll = null;
         syncWish();
         r([w[0], w[1]]);
     };
     function syncWish() {
-        const w = cfgs[current]?.wish || null;
-        const usable = !!w && !isAI(current) && !wishUsed[current];
+        const viewSeat = isOnline()
+            ? (multiplayerClient.myPlayerIndex ?? current)
+            : !isAI(current)
+            ? current
+            : Math.max(0, [0, 1, 2, 3].find((s) => active[s] && !isAI(s)) ?? current);
+
+        if (isOnline() && multiplayerClient.roomState?.players[viewSeat]) {
+            const rp = multiplayerClient.roomState.players[viewSeat]!;
+            if (typeof rp.wishUsed === 'boolean') wishUsed[viewSeat] = rp.wishUsed;
+            if (rp.wish !== undefined) cfgs[viewSeat] = { ...cfgs[viewSeat], wish: rp.wish };
+            if (typeof rp.wishRollsRemaining === 'number') wishRollsRemaining[viewSeat] = rp.wishRollsRemaining;
+        }
+
+        const consumed = !!wishUsed[viewSeat];
+        const w = consumed ? null : (cfgs[viewSeat]?.wish || null);
+        const rollsLeft = w ? Math.max(0, wishRollsRemaining[viewSeat] || 0) : 0;
+        const usable =
+            !consumed &&
+            !!w &&
+            rollsLeft === 0 &&
+            viewSeat === current &&
+            !isAI(current) &&
+            !!waitRoll;
         store.patch({
-            wishNums: usable ? w : null,
-            wishUsable: usable && !!waitRoll,
+            wishNums: w,
+            wishUsable: usable,
+            wishRollsRemaining: rollsLeft,
+            wishConsumedThisMatch: consumed,
             isWaitingRoll: !!waitRoll && (isOnline() ? multiplayerClient.myPlayerIndex === current : !isAI(current)),
         });
     }
@@ -2721,6 +2824,10 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     // ---------------------------------------------------------------- the game flow
     async function rollDice(p: number, forced?: [number, number], expectedEpoch?: number): Promise<{ a: number; b: number; lucky: boolean }> {
         clearPendingTap();
+        if (!isOnline() && !forced && cfgs[p]?.wish && !wishUsed[p] && wishRollsRemaining[p] > 0) {
+            wishRollsRemaining[p] = Math.max(0, wishRollsRemaining[p] - 1);
+            syncWish();
+        }
         let a = forced ? forced[0] : randDie();
         let b = forced ? forced[1] : randDie();
         const lucky = luckySevenAllowed(tokens, p) && isLuckySum(a, b) && !(a === 6 && b === 6);
@@ -2830,12 +2937,52 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         let leaderVictim = -1;
         let revengeVictim = -1;
         const kind = seatTokenKind(p);
-        if (m.captures.length > 0) {
+        const savedCaptureIndices = new Set<number>();
+
+        if (!isOnline() && m.captures.length > 0) {
+            for (let ci = 0; ci < m.captures.length; ci++) {
+                const c = m.captures[ci];
+                if (!isAI(c.p) && !saveTokenUsed[c.p]) {
+                    const decision = await new Promise<'save' | 'capture'>((res) => {
+                        let settled = false;
+                        const finish = (ans: 'save' | 'capture') => {
+                            if (settled) return;
+                            settled = true;
+                            bus.onSaveTokenDecision = undefined;
+                            store.patch({ saveTokenPrompt: null });
+                            res(ans);
+                        };
+                        bus.onSaveTokenDecision = finish;
+                        store.patch({
+                            saveTokenPrompt: {
+                                seat: c.p,
+                                tokenIndex: c.t,
+                                attackerSeat: p,
+                                expiresAt: Date.now() + 12000,
+                            },
+                        });
+                    });
+                    if (dead) return { captured: false, home: m.reachesHome };
+                    if (decision === 'save') {
+                        saveTokenUsed[c.p] = true;
+                        savedCaptureIndices.add(ci);
+                        views[c.p][c.t].flash = 1200;
+                        sfx.fanfare();
+                        popup('lucky', '🛡️ TOKEN SAVED!', `${nameOf(c.p)} protected a token with Save Ad!`, 2400);
+                    }
+                }
+            }
+        }
+
+        const effectiveCaptureCount = m.captures.length - savedCaptureIndices.size;
+        if (effectiveCaptureCount > 0) {
             sfx.capture();
             views[p][m.tok].celebrateUntil = now + 1100;
             sfx.playTokenEventSfx(kind, 'capture');
         }
-        for (const c of m.captures) {
+        for (let ci = 0; ci < m.captures.length; ci++) {
+            if (savedCaptureIndices.has(ci)) continue;
+            const c = m.captures[ci];
             // re-check: the victim is still on that square after landing
             captured = true;
             capturesMade[p] += 1;
@@ -2968,7 +3115,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             // Online multiplayer: timer is authoritative from server & multiplayerClient
             turnTimerInterval = null;
         } else if (timerEnabled) {
-            const turnDeadline = Date.now() + timerSec * 1000;
+            let remainingMs = timerSec * 1000;
+            let lastCheckAt = Date.now();
             store.patch({
                 turnSecondsLeft: timerSec,
                 turnTotalSec: timerSec,
@@ -2978,7 +3126,19 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             let lastTickedSecond: number = timerSec;
             turnTimerInterval = setInterval(() => {
                 if (dead) return;
-                const left = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+                const nowMs = Date.now();
+                if (
+                    store.get().paused ||
+                    !!store.get().saveTokenPrompt ||
+                    !!store.get().skipCapturePrompt ||
+                    !!getActiveAdSession()
+                ) {
+                    lastCheckAt = nowMs;
+                    return;
+                }
+                remainingMs = Math.max(0, remainingMs - Math.max(0, nowMs - lastCheckAt));
+                lastCheckAt = nowMs;
+                const left = Math.max(0, Math.ceil(remainingMs / 1000));
                 store.patch({ turnSecondsLeft: left });
                 if (left > 0 && left <= 5 && left !== lastTickedSecond) {
                     lastTickedSecond = left;
@@ -3128,12 +3288,12 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 sfx.heartbeat();
             }
 
-            const recordMoveCaptureAndUpgrade = (moveChosen: Move) => {
+            const recordMoveCaptureAndUpgrade = (moveChosen: Move, actuallyCaptured = moveChosen.captures.length > 0) => {
                 const destKey =
                     moveChosen.to >= 0 && moveChosen.to <= LAST_TRACK
                         ? String(globalIdx(p, moveChosen.to))
                         : null;
-                if (moveChosen.captures.length > 0) {
+                if (moveChosen.captures.length > 0 && actuallyCaptured) {
                     capturesTaken += 1;
                     turnCapturesTaken = capturesTaken;
                     turnTokensCaptured.add(moveChosen.tok);
@@ -3300,7 +3460,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     else diceUsed[autoMove.die] = true;
                     const res = await applyMove(p, autoMove, myTurnEpoch);
                     if (turnAborted()) break;
-                    recordMoveCaptureAndUpgrade(autoMove);
+                    recordMoveCaptureAndUpgrade(autoMove, res.captured);
                     if (res.captured || res.home) extra = true;
                     if (hasWon(tokens, p)) {
                         winner = p;
@@ -3348,7 +3508,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 }
                 const res = await applyMove(p, chosen, myTurnEpoch);
                 if (turnAborted()) break;
-                recordMoveCaptureAndUpgrade(chosen);
+                recordMoveCaptureAndUpgrade(chosen, res.captured);
                 if (res.captured || res.home) extra = true;
                 if (hasWon(tokens, p)) {
                     winner = p;
@@ -3566,6 +3726,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             app.ticker.remove(tick);
             bus.chat = undefined;
             bus.wish = undefined;
+            bus.setWishInGame = undefined;
             bus.roll = undefined;
             bus.onRemoteDiceRolled = undefined;
             bus.onRemotePawnMoved = undefined;
@@ -3575,6 +3736,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             bus.onRoomStateSynced = undefined;
             bus.onGulDecision = undefined;
             bus.onSkipCaptureDecision = undefined;
+            bus.onSaveTokenDecision = undefined;
             bus.onRemoteAiBanter = undefined;
             bus.onRemoteRivalryEvent = undefined;
             if (rivalryBannerTimer) {
@@ -3599,6 +3761,11 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             store.patch({
                 wishNums: null,
                 wishUsable: false,
+                wishRollsRemaining: 0,
+                wishConsumedThisMatch: false,
+                paused: false,
+                pauseReason: null,
+                saveTokenPrompt: null,
                 isWaitingRoll: false,
                 gulPrompt: null,
                 captureNotice: null,
