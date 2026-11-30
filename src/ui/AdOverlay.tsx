@@ -3,9 +3,9 @@ import {
     dismissActiveAd,
     getActiveAdSession,
     subscribeAdService,
-} from '../ads/adService';
+} from '../sdk/adService';
 
-export function AdOverlayModal() {
+export function AdOverlay() {
     const session = useSyncExternalStore(
         subscribeAdService,
         getActiveAdSession,

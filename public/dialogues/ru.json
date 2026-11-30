@@ -1,1 +1,146 @@
-{"turn":["Ха-ха-ха! Смотрите и учитесь, сейчас будет чистая магия! 😂✨","С дороги! Мой ход, и пощады никому не будет! 😡🔥","Мой ход настал! Нужен крупный бросок, чтобы захватить лидерство! 🎉🚀","Вот мой коронный ход! Держитесь крепче! 😏🎲","Судьба в руках кубиков! Посмотрим, что нам выпадет! ⚡🎲"],"roll":["Ха-ха-ха! Выходи, любимая шестёрочка, я так тебя ждал! 😂🎲","Если сейчас не выпадет шесть, я просто взорвусь от злости! 😡💥","Бросаю кости! Пусть выпадет самый огромный номер! 🎉✨","Смотрите внимательно на этот бросок, вы будете в шоке! 😏🔥","Решающий бросок! Это изменит вообще всё на доске! ⚡🎲"],"lucky_roll":["Ха-ха-ха! Двойная шестёрка! Невероятная пруха! 😂💥","Бум! Две шестёрки! Готовьтесь к полному разгрому! 😡⚔️","Да! Шестёрка на доске и ещё один ход для меня! Ура! 🎉🔥","Пусть завидуют молча, кубики обожают только лучших! 😏🚀","Королевский бросок! Числа, достойные короны императора! 👑⚡"],"capture":["Ха-ха-ха! Отправил твою фишку прямиком на базу! Пока-пока! 😂👋","Посмел встать у меня на пути? Получай нокаут! 😡💥","Цель захвачена и уничтожена! Назад на старт! 🎉🔥","Ничего личного, просто суровые правила Лудо! Повезёт в другой раз! 😏🎯","Хрясь! Фишка сбита с доски! Можешь поплакать в уголке! ⚡💀"],"captured":["Да ладно вам! Кто меня так коварно сбивает! 😂💔","Как ты посмел тронуть мою фишку! Ты горько пожалеешь! 😡🔥","Моя месть будет беспощадной, запомни мои слова! ⚔️👿","Радуйся пока можешь! Мой контрудар будет сокрушительным! 😏🚀","Какая досада! Прямо у самых дверей дома сбили! 😭⚡"],"lucky7":["Ха-ха-ха! Правило Семёрки меня спасло! Двойная шестёрка! 😂🎲","Думали, я в ловушке? Счастливая семёрка обрушит гнев! 😡⚡","Чистая магия счастливой семёрки! Чудо на доске! 🎉✨","Против судьбы не попрёшь! Семёрка всегда со мной! 😏🔥","Взрыв эмоций! Семёрка полностью перевернула исход матча! 💥🚀"],"home_stretch":["Ха-ха-ха! Посмотрите на мою красную дорожку к победе! Разойдись! 😂🚀","Даже не думайте трогать мою фишку здесь! Назад! 😡🔥","Финишная прямая! До триумфа остался всего один шаг! 🏁✨","Вы все отстали так безнадёжно! Увидимся на пьедестале! 😏👑","Сердце бешено колотится! Ещё одна цифра и я чемпион! 💓🎲"],"pawn_home":["Ха-ха-ха! Фишка надёжно в домике! Попробуй достань! 😂💪","Есть! Одна фишка спасена, теперь разнесу остальных! 😡🔥","В целости и сохранности! Ещё одна фишка дома! 🎉🏠","Идеальная точность! Вход с королевским достоинством! 😏👑","Какое облегчение! Главный кубок уже совсем рядом! ✨🎯"],"win":["Ха-ха-ха! Я абсолютный Император Лудо! Преклонитесь! 😂🎉","Я же говорил, что никто не сможет со мной сравниться! Победа! 🔥🥇","Чемпионы празднуют! Золотая корона принадлежит мне! 👑🏆","Уже проиграли? Идите тренироваться к следующей игре! 😏🚀","Исторический мастер-класс! Полное превосходство на доске! 💥⭐"],"loss":["Ха-ха-ха! Отличная игра! Даже императоры иногда отдыхают! 😂🎲","Наслаждайтесь победой пока что! Реванш будет беспощадным! 😡⚔️","Потрясающая битва! Мои искренние поздравления победителю! 👏🤝","Чистая случайность новичка! Сыграем ещё раз, если не боитесь! 😏🔥","Кубики подвели в самый последний момент! Эпическая битва! 💔⚡"],"banter":["Обожаю этот хаос, но признайтесь честно: играю лучше всех я! 😂🎲","Играйте аккуратно! Одна ошибка — и вы вылетаете! 😡🔥","Энергия Императора Лудо! Напряжение просто зашкаливает! 🚀👑","Почему вы так долго думаете? Бросайте уже кубик! 😏⏳","Сюжет закручивается всё сильнее! Выиграть может любой! ⚡✨"]}
+{
+  "turn": [
+    { "text": "Так, мой ход—смотрите, как надо играть.", "male": "Так, мой ход—я готов разнести этот стол!", "female": "Так, мой ход—я готова разнести этот стол!", "roman": "Tak, moy khod—ya gotov raznesti etot stol!" },
+    { "text": "Расступитесь, сейчас переверну всю доску!", "roman": "Rasstupites, seychas perevernu vsyu dosku!" },
+    { "text": "Давайте кубики, пора закрывать должки.", "roman": "Davayte kubiki, pora zakryvat dolzhki." },
+    { "text": "Разминка закончилась, пошла настоящая жара!", "roman": "Razminka zakonchilas, poshla nastoyashchaya zhara!" },
+    { "text": "Чувствую, сейчас выпадет что-то дикое.", "roman": "Chuvstvuyu, seychas vypadet chto-to dikoye." },
+    { "text": "Не моргайте, этот ход будет жёстким.", "roman": "Ne morgayte, etot khod budet zhyostkim." },
+    { "text": "Я на полном фокусе, прячьте фишки.", "male": "Я полностью заряжен, прячьте фишки!", "female": "Я полностью заряжена, прячьте фишки!", "roman": "Ya polnostyu zaryazhen, pryachte fishki!" },
+    { "text": "Посмотрим, кто сейчас поедет обратно на базу.", "roman": "Posmotrim, kto seychas poyedet obratno na bazu." },
+    { "text": "Тишина за столом, слово за кубиками.", "roman": "Tishina za stolom, slovo za kubikami." },
+    { "text": "Никакой пощады на этом ходу, погнали!", "roman": "Nikakoy poshchady na etom khodu, pognali!" }
+  ],
+  "roll": [
+    { "text": "Давай двойную шестёрку, не подводи сейчас!", "roman": "Davay dvoynuyu shestyorku, ne podvodi seychas!" },
+    { "text": "Только крупные числа, мелочь не нужна!", "roman": "Tolko krupnye chisla, meloch ne nuzhna!" },
+    { "text": "Ну же, кубики, выдайте красоту!", "roman": "Nu zhe, kubiki, vydayte krasotu!" },
+    { "text": "Одну шестёрку сейчас—и весь стол в панике.", "roman": "Odnu shestyorku seychas—i ves stol v panike." },
+    { "text": "Бросаю без страха, как пойдёт, так пойдёт!", "roman": "Brosayu bez strakha!" },
+    { "text": "Нужно одно чёткое число, чтобы вырваться.", "roman": "Nuzhno odno chyotkoye chislo." },
+    { "text": "Глаза на кубики, сейчас будет грязь!", "roman": "Glaza na kubiki, seychas budet gryaz!" },
+    { "text": "Не заскамить меня, родные кубики!", "roman": "Ne zaskamit menya, rodnye kubiki!" },
+    { "text": "Всё или ничего на этом броске!", "roman": "Vsyo ili nichego na etom broske!" },
+    { "text": "Дай шестёрку и просто наблюдай дальше.", "roman": "Day shestyorku i prosto nablyuday dalshe." }
+  ],
+  "lucky_roll": [
+    { "text": "Двойная шестёрка! Это вообще законно?!", "roman": "Dvoynaya shestyorka! Eto voobshche zakonno?!" },
+    { "text": "Бум! Шестёрка за шестёркой! Держите свои фишки!", "roman": "Bum! Shestyorka za shestyorkoy!" },
+    { "text": "Кубики сегодня явно на моей зарплате!", "roman": "Kubiki segodnya yavno na moyey zarplate!" },
+    { "text": "Бесплатный дополнительный ход! Кайф!", "roman": "Besplatny dopolnitelny khod! Kayf!" },
+    { "text": "С таким заносом меня уже не остановить.", "roman": "S takim zanosom menya uzhe ne ostanovit." },
+    { "text": "Доска горит! Все с дороги!", "roman": "Doska gorit! Vse s dorogi!" },
+    { "text": "Вот это бросок, срочно в нарезку!", "roman": "Vot eto brosok, srochno v narezku!" },
+    { "text": "Турборежим включён, тормозов нет!", "roman": "Turborezhim vklyuchyon, tormozov net!" },
+    { "text": "Две шестёрки в самый нужный момент, топ!", "roman": "Dve shestyorki v samy nuzhny moment, top!" },
+    { "text": "Этот бросок только что сломал всю игру!", "roman": "Etot brosok tolko chto slomal vsyu igru!" }
+  ],
+  "lucky7": [
+    { "text": "Счастливая семёрка! Спасла в последнюю секунду!", "roman": "Schastlivaya semyorka! Spasla v poslednyuyu sekundu!" },
+    { "text": "Семь на кубиках—моментально две шестёрки!", "roman": "Sem na kubikakh—momentalno dve shestyorki!" },
+    { "text": "Думали, я в тупике? Семёрка сказала нет!", "male": "Думали, я застрял? Семёрка меня вытащила!", "female": "Думали, я застряла? Семёрка меня вытащила!", "roman": "Dumali, ya zastryal? Semyorka menya vytashchila!" },
+    { "text": "Правило семёрки—лучшая фишка в этом Лудо!", "roman": "Pravilo semyorki—luchshaya fishka!" },
+    { "text": "Из обычной семёрки сразу в гиперпрыжок!", "roman": "Iz obychnoy semyorki srazu v giperpryzhok!" },
+    { "text": "Спасибо магии семёрки, пошёл камбэк!", "roman": "Spasibo magii semyorki, poshyol kambek!" },
+    { "text": "Вот это сюжетный поворот!", "roman": "Vot eto syuzhetny povorot!" },
+    { "text": "Две шестёрки из воздуха, погнали!", "roman": "Dve shestyorki iz vozdukha, pognali!" },
+    { "text": "Был в засаде, а теперь лечу вперёд!", "male": "Я вырвался из засады и лечу вперёд!", "female": "Я вырвалась из засады и лечу вперёд!", "roman": "Ya vyrvalsya iz zasady!" },
+    { "text": "Эта семёрка перевернула таблицу лидеров!", "roman": "Eta semyorka perevernula tablitsu liderov!" }
+  ],
+  "capture": [
+    { "text": "Собирай чемоданы и дуй обратно на базу!", "roman": "Sobiray chemodany i duy obratno na bazu!" },
+    { "text": "Чистая зачистка! Посиди ещё на старте.", "roman": "Chistaya zachistka! Posidi eshchyo na starte." },
+    { "text": "Надо было на звезде стоять, ошибка новичка!", "roman": "Nado bylo na zvezde stoyat!" },
+    { "text": "Ничего личного, {n}, просто фишка подставилась.", "roman": "Nichego lichnogo, {n}!" },
+    { "text": "Бум! Билет в один конец домой, {n}!", "roman": "Bum! Bilet v odin konets domoy, {n}!" },
+    { "text": "Оставил дверь открытой—ну я и зашёл!", "roman": "Ostavil dver otkrytoy—nu ya i zashyol!" },
+    { "text": "Снайперский выстрел! Сохраните этот момент!", "roman": "Snaypersky vystrel!" },
+    { "text": "Без обид, мне очень нужен был бонусный ход.", "roman": "Bez obid, mne ochen nuzhen byl bonusny khod." },
+    { "text": "Пока-пока, иди снова шестёрку лови!", "roman": "Poka-poka, idi snova shestyorku lovi!" },
+    { "text": "Дорога чиста! Как же приятно срубить фишку.", "roman": "Doroga chista!" }
+  ],
+  "captured": [
+    { "text": "Серьёзно?! Столько фишек вокруг, а ты выбрал мою?!", "roman": "Seryozno?! Stolko fishek vokrug, a ty vybral moyu?!" },
+    { "text": "Прямо перед самым домом?! Вот это обидно!", "roman": "Pryamo pered samym domom?! Vot eto obidno!" },
+    { "text": "Радуйся пока, ответка прилетит жёсткая.", "male": "Радуйся пока, я точно ещё отыграюсь!", "female": "Радуйся пока, я точно ещё отыграюсь!", "roman": "Raduysya poka, ya tochno otygrayus!" },
+    { "text": "Ты только что разбудил зверя, держись.", "roman": "Ty tolko chto razbudil zverya!" },
+    { "text": "Красивый выстрел, не спорю, но я запомнил!", "male": "Красивый удар, но я это запомнил!", "female": "Красивый удар, но я это запомнила!", "roman": "Krasivy udar, no ya eto zapomnil!" },
+    { "text": "Вернулся на базу попить кофе, скоро буду!", "male": "Вернулся на базу за чаем, скоро буду!", "female": "Вернулась на базу за чаем, скоро буду!", "roman": "Vernulsya na bazu za chaem!" },
+    { "text": "Сбили на самом финише, жесть!", "roman": "Sbili na samom finishe, zhest!" },
+    { "text": "Пожалеешь ещё, что тронул мою фишку!", "roman": "Pozhaleyesh eshchyo!" },
+    { "text": "Ничего, самый громкий камбэк только начинается.", "roman": "Nichego, samy gromkiy kambek nachinayetsya." },
+    { "text": "Мелочный мув, но игра ещё не закончена!", "roman": "Melochny muv, no igra ne zakonchena!" }
+  ],
+  "pawn_home": [
+    { "text": "Закрыто! Эту фишку уже никто не достанет!", "roman": "Zakryto! Etu fishku nikto ne dostanet!" },
+    { "text": "Билет бизнес-классом прямо в центр!", "roman": "Bilet biznes-klassom pryamo v tsentr!" },
+    { "text": "Гол! Одна фишка дома в полной безопасности!", "roman": "Gol! Odna fishka doma!" },
+    { "text": "Минус одна! Остальные уже на подходе!", "roman": "Minus odna! Ostalnye na podkhode!" },
+    { "text": "Какое облегчение, наконец-то в домике!", "roman": "Kakoye oblegcheniye!" },
+    { "text": "Неприкосновенна! Давление на вас растёт.", "roman": "Neprikosnovenna! Davleniye rastyot." },
+    { "text": "Ещё один шаг к короне!", "roman": "Eshchyo odin shag k korone!" },
+    { "text": "Идеальный заход, вообще без нервов!", "roman": "Idealny zakhod!" },
+    { "text": "Зафиксировано, переходим к следующей!", "roman": "Zafiksirovano!" },
+    { "text": "Тут уже конкретно пахнет победой!", "roman": "Tut uzhe pakhnet pobedoy!" }
+  ],
+  "home_stretch": [
+    { "text": "Зашёл в свою цветную линию, руки прочь!", "male": "Я зашёл в свою линию, руки прочь!", "female": "Я зашла в свою линию, руки прочь!", "roman": "Ya zashyol v svoyu liniyu!" },
+    { "text": "На финишной прямой, увидимся на короне!", "roman": "Na finishnoy pryamoy!" },
+    { "text": "VIP-зона! Здесь меня уже не срубить!", "roman": "VIP-zona! Zdes menya ne srubit!" },
+    { "text": "Последний коридор, нужно точное число.", "roman": "Posledny koridor, nuzhno tochnoye chislo." },
+    { "text": "Деритесь там сзади, а я почти дома!", "roman": "Derites tam szadi, a ya pochti doma!" },
+    { "text": "Пульс зашкаливает, не подведи кубик!", "roman": "Puls zashkalivayet!" },
+    { "text": "Вне зоны риска, прямо к центру!", "roman": "Vne zony riska!" },
+    { "text": "Финальный круг на полном газу!", "roman": "Finalny krug na polnom gazu!" },
+    { "text": "Так близко, что уже слышу фанфары!", "roman": "Tak blizko!" },
+    { "text": "Остался один точный бросок и победа!", "roman": "Ostalsya odin tochny brosok!" }
+  ],
+  "penalty": [
+    { "text": "Что?! Пропустил взятие и получил штраф?!", "male": "Прозевал взятие и поймал штраф—жесть!", "female": "Прозевала взятие и поймала штраф—жесть!", "roman": "Prozeval vzyatiye i poymal shtraf!" },
+    { "text": "Судья сегодня вообще ничего не прощает!", "roman": "Sudya segodnya nichego ne proshchayet!" },
+    { "text": "Глупейшая ошибка, не проверил оба кубика.", "roman": "Glupeyshaya oshibka!" },
+    { "text": "Ай, наказан за свою невнимательность!", "male": "Ай, сам себя наказал по рассеянности!", "female": "Ай, сама себя наказала по рассеянности!", "roman": "Ay, sam sebya nakazal!" },
+    { "text": "Жёсткие правила, ладно, перезагружаемся.", "roman": "Zhyostkiye pravila!" },
+    { "text": "Попался на спешке, обидный откат назад!", "male": "Поторопился и сразу попал под штраф!", "female": "Поторопилась и сразу попала под штраф!", "roman": "Potoropilsya i popal pod shtraf!" },
+    { "text": "Налог на слепоту уплачен, больше не повторится.", "roman": "Nalog na slepotu uplachen!" },
+    { "text": "Вообще не увидел угол атаки до хода!", "roman": "Ne uvidel ugol ataki!" },
+    { "text": "Больно, конечно, но я всё ещё в игре!", "roman": "Bolno, no ya vsyo eshchyo v igre!" },
+    { "text": "Выдыхаю и проверяю все варианты сначала.", "roman": "Vydykhayu i proveryayu varianty." }
+  ],
+  "win": [
+    { "text": "ГГ, народ! Корона остаётся у меня!", "male": "ГГ, народ! Король забрал кубок, всем спасибо!", "female": "ГГ, народ! Королева забрала кубок, всем спасибо!", "roman": "GG, narod! Korona moya!" },
+    { "text": "С самого начала говорил—этот темп не догнать!", "male": "Я сразу сказал—вы меня не догоните!", "female": "Я сразу сказала—вы меня не догоните!", "roman": "Ya srazu skazal—ne dogonite!" },
+    { "text": "Чистейшая победа! Сохраняйте запись!", "roman": "Chisteyshaya pobeda!" },
+    { "text": "Полная доминация от старта до финиша!", "roman": "Polnaya dominatsiya!" },
+    { "text": "Вот это камбэк, настоящее кино!", "roman": "Vot eto kambek!" },
+    { "text": "Вышел с нуля и зачистил весь стол!", "male": "Вышел с нуля и забрал всю катку!", "female": "Вышла с нуля и забрала всю катку!", "roman": "Vyshel s nulya i zabral katku!" },
+    { "text": "Слишком красиво! Реванш в любое время.", "roman": "Slishkom krasivo!" },
+    { "text": "Кубики сегодня уважают мастерство!", "roman": "Kubiki uvazhayut masterstvo!" },
+    { "text": "Свет гаснет, шоу окончено—чемпион уходит!", "roman": "Svet gasnet, shou okoncheno!" },
+    { "text": "Ни одной ошибки в концовке, заслуженно!", "roman": "Ni odnoy oshibki v kontsovke!" }
+  ],
+  "loss": [
+    { "text": "Мощно сыграно, реально заслужил! ГГ!", "roman": "Moshchno sygrano! GG!" },
+    { "text": "Без отговорок, концовка была топовая.", "roman": "Bez otgovorov, kontsovka topovaya." },
+    { "text": "Мои кубики просто уснули в конце, жесть!", "roman": "Moi kubiki usnuli v kontse!" },
+    { "text": "Радуйся сейчас, но реванш обязателен!", "roman": "Raduysya seychas, no revansh obyazatelen!" },
+    { "text": "Я был в шаге от того, чтобы украсть победу!", "male": "Я был в шаге от победы, обидно!", "female": "Я была в шаге от победы, обидно!", "roman": "Ya byl v shage ot pobedy!" },
+    { "text": "Респект победителю, круто закрыл игру.", "roman": "Respekt pobeditelyu!" },
+    { "text": "Сегодня удача свернула не туда, бывает.", "roman": "Segodnya udacha svernula ne tuda." },
+    { "text": "Безумная катка! Го сразу следующую!", "roman": "Bezumnaya katka! Go sleduyushchuyu!" },
+    { "text": "Одного мелкого числа не хватило до финиша!", "roman": "Odnogo chisla ne khvatilo!" },
+    { "text": "Эта твоя, но следующая точно за мной!", "roman": "Eta tvoya, sleduyushchaya za mnoy!" }
+  ],
+  "banter": [
+    { "text": "Что все по звёздам попрятались? Выходите биться!", "roman": "Chto vse po zvyozdam popryatalis?" },
+    { "text": "Следите за лидером, пока он в дом не убежал!", "roman": "Sledite za liderom!" },
+    { "text": "Бросай уже, бро, мы тут состаримся!", "roman": "Brosay uzhe, bro!" },
+    { "text": "На доске полный хаос, несите попкорн!", "roman": "Na doske polny khaos!" },
+    { "text": "Мы серьёзно дадим лидеру спокойно дойти?!", "roman": "My seryozno dadim lideru doyti?!" },
+    { "text": "Никакого перемирия, здесь каждый под прицелом!", "roman": "Nikakogo peremiriya!" },
+    { "text": "Оставьте фишку без защиты—сами увидите!", "roman": "Ostavte fishku bez zashchity!" },
+    { "text": "Напряжение в этой катке просто запредельное!", "roman": "Napryazheniye zapredelnoye!" },
+    { "text": "Одна двойная шестёрка сейчас всё перевернёт.", "roman": "Odna dvoynaya shestyorka vsyo perevernyot." },
+    { "text": "Кто-нибудь уже остановите лидера!", "roman": "Kto-nibud ostanovite lidera!" }
+  ]
+}

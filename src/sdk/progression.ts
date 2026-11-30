@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { safeStorage } from './storage';
+import { safeStorage } from '../state/storage';
 import { BG_NAMES } from '../game/draw';
 import {
     BOARD_THEME_LIST,

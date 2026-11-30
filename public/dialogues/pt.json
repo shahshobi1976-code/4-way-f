@@ -1,1 +1,146 @@
-{"turn":["Hahaha! Olhem e aprendam, vem pura mágica por aí! 😂✨","Saiam da minha frente! É a minha vez e ninguém está a salvo! 😡🔥","Minha vez! Hora de tirar um número alto e liderar! 🎉🚀","Lá vem a minha jogada de mestre! Segurem-se! 😏🎲","O destino está nos dados! Vamos ver o que acontece! ⚡🎲"],"roll":["Hahaha! Vem cá meu seis querido, estou te chamando! 😂🎲","Se não sair um seis agora eu vou explodir de raiva! 😡💥","Dados rolando com fé! Que venha um número gigante! 🎉✨","Prestem atenção nesta rolagem! Vocês não estão prontos! 😏🔥","Jogada decisiva! Isso vai mudar o jogo todo! ⚡🎲"],"lucky_roll":["Hahaha! Seis duplo! Sorte imbatível e espetacular! 😂💥","Bum! Seis duplo! Preparem-se para a destruição total! 😡⚔️","Sim! Seis no tabuleiro e mais uma vez para mim! 🎉🔥","Deixem falar, os dados só amam quem joga de verdade! 😏🚀","Rolagem real! Números dignos de uma coroa! 👑⚡"],"capture":["Hahaha! Mandei você direto para casa! Tchauzinho! 😂👋","Ousou cruzar meu caminho? Pague o preço! Nocaute! 😡💥","Alvo eliminado com sucesso! De volta para a base! 🎉🔥","Nada pessoal, são apenas negócios no Ludo! Mais sorte depois! 😏🎯","Pá! Peça eliminada! Pode chorar à vontade! ⚡💀"],"captured":["Ah não brinca! Quem me ataca com tanta maldade assim! 😂💔","Como você ousa tocar na minha peça! Você vai pagar caro! 😡🔥","Minha vingança será implacável, guarde minhas palavras! ⚔️👿","Aproveite enquanto dura! Meu contra-ataque será feroz! 😏🚀","Que azar terrível! Logo na porta de casa! 😭⚡"],"lucky7":["Hahaha! A Regra do 7 me salvou a vida! Incrível! 😂🎲","Pensaram que eu estava preso? O Sete da Sorte traz a fúria! 😡⚡","Mágica do Sete da Sorte! Seis duplo milagroso! 🎉✨","Ninguém vence o destino! O Sete sempre comanda! 😏🔥","Explosão total! O Sete da Sorte virou o tabuleiro inteiro! 💥🚀"],"home_stretch":["Hahaha! Olhem o meu tapete vermelho para a vitória! Abram caminho! 😂🚀","Nem pensem em encostar na minha peça aqui! Para trás! 😡🔥","Reta final! Apenas a poucos centímetros do triunfo! 🏁✨","Vocês ficaram tão para trás! Vejo vocês no pódio! 😏👑","O coração está acelerado! Só mais um número para vencer! 💓🎲"],"pawn_home":["Hahaha! Peça guardada no ninho! Tente tocar agora! 😂💪","Isso aí! Uma peça garantida, agora vou varrer o resto! 😡🔥","Sã e salva em casa! Mais uma peça no objetivo! 🎉🏠","Precisão milimétrica! Entrada triunfal como realeza! 😏👑","Que alívio imenso! O troféu está quase nas minhas mãos! ✨🎯"],"win":["Hahaha! Eu sou o Imperador Supremo do Ludo! Curvemse! 😂🎉","Eu avisei que ninguém tinha nível para me vencer! Vitória! 🔥🥇","Os campeões celebram! A coroa de ouro é minha! 👑🏆","Já perderam? Vão treinando para a próxima partida! 😏🚀","Aula histórica de jogo! Domínio absoluto no tabuleiro! 💥⭐"],"loss":["Hahaha! Muito bem jogado! Até os imperadores tiram férias! 😂🎲","Aproveitem a vitória por enquanto! A revanche será dura! 😡⚔️","Partida sensacional e eletrizante! Parabéns ao vencedor! 👏🤝","Pura sorte de iniciante! Vamos jogar outra se tiverem coragem! 😏🔥","Os dados me traíram no finalzinho! Que grande batalha! 💔⚡"],"banter":["Adoro essa bagunça, mas convenhamos: quem manda sou eu! 😂🎲","Joguem com atenção! Um erro e mando vocês para fora! 😡🔥","Energia do Ludo Dethroned! O clima está pegando fogo! 🚀👑","Por que tanta demora? Joguem os dados logo! 😏⏳","A emoção só aumenta! Qualquer um ainda pode surpreender! ⚡✨"]}
+{
+  "turn": [
+    { "text": "Beleza, minha vez—olha bem essa jogada." },
+    { "text": "Dá licença que agora eu viro esse tabuleiro.", "male": "Dá licença que eu tô pronto pra amassar!", "female": "Dá licença que eu tô pronta pra amassar!" },
+    { "text": "Passa os dados aí, tenho uma conta pra acertar." },
+    { "text": "Acabou o aquecimento, agora é jogo de verdade." },
+    { "text": "Tô sentindo que vem jogada pesada agora." },
+    { "text": "Não pisca não, porque esse turno vai doer." },
+    { "text": "Foco total na mesa, ninguém tá seguro." },
+    { "text": "Vamos ver quem vai voltar pro quintal hoje." },
+    { "text": "Segura a emoção que o dado vai cantar." },
+    { "text": "Modo sério ligado, bora pra cima!" }
+  ],
+  "roll": [
+    { "text": "Vem seis duplo, não me abandona agora!" },
+    { "text": "Só número alto por favor, nada de migalha." },
+    { "text": "Bora dado, ajuda o pai aqui!", "male": "Bora dado, ajuda o pai aqui!", "female": "Bora dado, ajuda a mãe aqui!" },
+    { "text": "Um seis agora e eu bagunço a partida inteira." },
+    { "text": "Jogando na fé e sem medo de ser feliz." },
+    { "text": "Preciso só de um número bom pra disparar." },
+    { "text": "Olho no dado que vem coisa boa!" },
+    { "text": "Capricha nessa rolagem, meu consagrado!" },
+    { "text": "Tudo ou nada nesse lance agora!" },
+    { "text": "Manda um número forte e deixa o resto comigo." }
+  ],
+  "lucky_roll": [
+    { "text": "Seis duplo! Que absurdo, tô impossível hoje!" },
+    { "text": "Bum! Seis atrás de seis! Segura seus peões!" },
+    { "text": "Hoje o dado tá totalmente do meu lado." },
+    { "text": "Turno extra de graça! Que delícia!" },
+    { "text": "Com essa sorte ninguém me alcança nem de foguete." },
+    { "text": "Tabuleiro pegando fogo! Sai da frente!" },
+    { "text": "Que rolagem absurda, vai virar clipe!" },
+    { "text": "Modo turbo ligado, sem freio nenhum!" },
+    { "text": "Seis duplo na hora H, coisa linda!" },
+    { "text": "Essa jogada acabou de quebrar a mesa!" }
+  ],
+  "lucky7": [
+    { "text": "Sete da sorte! Me salvou no segundo exato!" },
+    { "text": "Sete nos dados vira seis duplo na hora!" },
+    { "text": "Achou que eu tava preso? O sete resolveu!", "male": "Achou que eu tava travado? O sete me soltou!", "female": "Achou que eu tava travada? O sete me soltou!" },
+    { "text": "Regra do sete é a melhor coisa desse Ludo!" },
+    { "text": "De um sete comum pro caos total num piscar!" },
+    { "text": "Valeu sete mágico, agora começa a virada!" },
+    { "text": "Que reviravolta maluca com esse sete!" },
+    { "text": "Dois seis do nada, bora amassar!" },
+    { "text": "Tava cercado e saí voando!" },
+    { "text": "Esse sete mudou o líder da partida!" }
+  ],
+  "capture": [
+    { "text": "Faz as malas e volta direto pra base!" },
+    { "text": "Limpeza feita! Senta lá no quintal de novo." },
+    { "text": "Dormiu fora da estrela, deu mole!" },
+    { "text": "Nada pessoal, {n}, mas tava pedindo!" },
+    { "text": "Pum! Passagem só de ida pra casa, {n}!" },
+    { "text": "Deixou a porta aberta, eu entrei mesmo!" },
+    { "text": "Captura limpa demais, merece replay!" },
+    { "text": "Zero remorso, eu precisava desse bônus." },
+    { "text": "Tchau peãozinho, vai tirar outro seis!" },
+    { "text": "Caminho livre! Que sensação boa comer peça." }
+  ],
+  "captured": [
+    { "text": "Sério isso?! Tanta peça na mesa e escolheu a minha?!" },
+    { "text": "Bem na porta de casa?! Essa doeu na alma!" },
+    { "text": "Aproveita agora, que o troco vem dobrado.", "male": "Aproveita agora, tô ligado que vou dar o troco.", "female": "Aproveita agora, tô ligada que vou dar o troco." },
+    { "text": "Você acabou de cutucar a onça com vara curta." },
+    { "text": "Belo tiro, confesso, mas já tá anotado!" },
+    { "text": "Voltei pra base tomar um café, já volto!" },
+    { "text": "Me pegou bem na curva final, que raiva!" },
+    { "text": "Vai se arrepender de ter encostado no meu peão!" },
+    { "text": "Tranquilo, a minha virada vai ser épica.", "male": "Tranquilo, fiquei ainda mais focado pra ganhar.", "female": "Tranquilo, fiquei ainda mais focada pra ganhar." },
+    { "text": "Jogada suja hein, mas o jogo não acabou!" }
+  ],
+  "pawn_home": [
+    { "text": "Trancado! Esse aqui ninguém tira mais!" },
+    { "text": "Passagem VIP direto pro triângulo central!" },
+    { "text": "Golaço! Um peão salvo na meta!" },
+    { "text": "Menos um! E os outros vêm correndo atrás!" },
+    { "text": "Que alívio, finalmente fora de perigo!" },
+    { "text": "Intocável! Agora a pressão aumenta!" },
+    { "text": "Mais um passo rumo ao troféu!" },
+    { "text": "Chegada limpa, sem drama nenhum!" },
+    { "text": "Assinado e guardado, bora pro próximo!" },
+    { "text": "Já tô sentindo o cheiro do título!" }
+  ],
+  "home_stretch": [
+    { "text": "Entrei na minha pista privada, nem tenta!" },
+    { "text": "Na reta final, te vejo lá na chegada!" },
+    { "text": "Área VIP liberada! Impossível me comer aqui!" },
+    { "text": "Último corredor, só falta um número exato." },
+    { "text": "Podem brigar aí atrás, já tô quase lá!" },
+    { "text": "Coração a mil, não trava agora dado!" },
+    { "text": "Fora de risco, rumo ao centro!" },
+    { "text": "Última volta no talo, sem tirar o pé!" },
+    { "text": "Tão perto que já dá pra ouvir a torcida!" },
+    { "text": "Só mais um passinho pra fechar com chave de ouro!" }
+  ],
+  "penalty": [
+    { "text": "Que?! Perdi uma captura e levei punição?!" },
+    { "text": "O juiz tá de olho em tudo hoje, sem chance!" },
+    { "text": "Vacilei nos dois dados e paguei caro." },
+    { "text": "Ai, punido por distração pura!", "male": "Ai, fui punido por distração pura!", "female": "Ai, fui punida por distração pura!" },
+    { "text": "Regra rígida demais, bora recomeçar!" },
+    { "text": "Caí na armadilha da pressa, que vacilo!" },
+    { "text": "Taxa de desatenção paga, não acontece de novo." },
+    { "text": "Não vi o ângulo da captura antes de mover!" },
+    { "text": "Tropeço feio, mas continuo vivo no jogo!", "male": "Tropeço feio, mas tô vivo demais no jogo!", "female": "Tropeço feio, mas tô viva demais no jogo!" },
+    { "text": "Respirar fundo e olhar cada peça antes!" }
+  ],
+  "win": [
+    { "text": "GG galera! A coroa fica comigo hoje!", "male": "GG galera! O rei chegou e o troféu é meu!", "female": "GG galera! A rainha chegou e o troféu é meu!" },
+    { "text": "Avisei desde o começo, ninguém segura esse ritmo!" },
+    { "text": "Vitória limpa! Salva o replay dessa aula." },
+    { "text": "Domínio total do início ao fim, bom jogo!" },
+    { "text": "Que virada absurda, isso é cinema!" },
+    { "text": "Saí da base e limpei a mesa inteira!" },
+    { "text": "Fácil demais, manda revanche quando quiser!" },
+    { "text": "Os dados respeitaram quem joga sério!" },
+    { "text": "Fim de show, obrigado pela presença pessoal!", "male": "Fim de show, obrigado por jogarem comigo!", "female": "Fim de show, obrigada por jogarem comigo!" },
+    { "text": "Zero erros na reta final, campeão na área!" }
+  ],
+  "loss": [
+    { "text": "Boa partida, jogou muito mesmo! GG!" },
+    { "text": "Sem desculpa, teu final foi sinistro!" },
+    { "text": "Meus dados tiraram soneca na reta final, que azar!" },
+    { "text": "Curte a vitória, mas quero revanche agora!" },
+    { "text": "Fiquei a um triz de roubar o troféu!", "male": "Fiquei muito perto, mas tô pronto pra próxima!", "female": "Fiquei muito perto, mas tô pronta pra próxima!" },
+    { "text": "Respeito ao vencedor, mandou bem demais." },
+    { "text": "Hoje a sorte não sorriu pra mim, faz parte." },
+    { "text": "Jogaço maluco! Bora puxar outra partida!" },
+    { "text": "Faltou só um número pequeno pra eu fechar!" },
+    { "text": "Essa foi sua, a próxima eu garanto que é minha!" }
+  ],
+  "banter": [
+    { "text": "Por que todo mundo acampa nas estrelas? Saiam daí!" },
+    { "text": "Olho no líder antes que ele entre em casa!" },
+    { "text": "Rola logo esse dado, mano, tamo esperando!" },
+    { "text": "Esse tabuleiro tá puro caos, traz a pipoca!" },
+    { "text": "Vão mesmo deixar o líder correr sozinho?!" },
+    { "text": "Sem trégua na mesa, todo mundo é alvo aqui." },
+    { "text": "Deixa peão solto na pista pra ver o que acontece!" },
+    { "text": "A tensão tá lá no teto agora!" },
+    { "text": "Um seis duplo aqui muda tudo na hora." },
+    { "text": "Alguém para o líder antes que seja tarde!" }
+  ]
+}

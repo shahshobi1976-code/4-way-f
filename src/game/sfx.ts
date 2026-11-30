@@ -1,4 +1,5 @@
 import { store } from '../state/store';
+import { bus } from './bus';
 import { removeHahahaOnly } from './banter';
 import { binaryPayloadToAudioUrl, binaryPayloadToUint8Array, revokeAudioUrl } from './audioCapture';
 
@@ -443,6 +444,208 @@ export function fanfare() {
     });
 }
 
+function getSfxVolume(): number {
+    const st = store.get().settings as unknown as { sound?: boolean; sfxVolume?: number };
+    if (st?.sound === false) return 0;
+    const v = typeof st?.sfxVolume === 'number' ? st.sfxVolume : 1;
+    return Math.max(0, Math.min(1, v));
+}
+
+let lastVictoryCelebrationAt = 0;
+let lastFireworkBurstAt = 0;
+
+/**
+ * Synchronized match victory audio (debounced ~2500ms, respects sfxVolume):
+ * - Opening confetti cannon pop at t = 0
+ * - Triumphant ascending fanfare with sustained harmony chord
+ * - High-register sparkle bells
+ */
+export function playVictoryCelebration(force = false): void {
+    const vol = getSfxVolume();
+    if (vol <= 0.005) return;
+    const nowMs = Date.now();
+    if (!force && nowMs - lastVictoryCelebrationAt < 2500) return;
+    lastVictoryCelebrationAt = nowMs;
+
+    const a = audio();
+    if (!a) return;
+    try {
+        const { c, out } = a;
+        const t0 = c.currentTime;
+
+        // 1. Opening confetti cannon pop at t=0
+        const cannonOsc = c.createOscillator();
+        const cannonGain = c.createGain();
+        cannonOsc.type = 'sine';
+        cannonOsc.frequency.setValueAtTime(165, t0);
+        cannonOsc.frequency.exponentialRampToValueAtTime(44, t0 + 0.14);
+        cannonGain.gain.setValueAtTime(0.45 * vol, t0);
+        cannonGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+        cannonOsc.connect(cannonGain).connect(out);
+        cannonOsc.start(t0);
+        cannonOsc.stop(t0 + 0.18);
+
+        const popNoise = c.createBufferSource();
+        popNoise.buffer = noiseBuffer(c, 0.14);
+        const popBp = c.createBiquadFilter();
+        popBp.type = 'bandpass';
+        popBp.frequency.setValueAtTime(2100, t0);
+        popBp.frequency.exponentialRampToValueAtTime(650, t0 + 0.12);
+        popBp.Q.value = 1.3;
+        const popNg = c.createGain();
+        popNg.gain.setValueAtTime(0.32 * vol, t0);
+        popNg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.13);
+        popNoise.connect(popBp).connect(popNg).connect(out);
+        popNoise.start(t0);
+
+        // 2. Triumphant ascending fanfare melody (C5 -> E5 -> G5 -> C6 -> G5 -> C6 -> E6)
+        const melody: { f: number; off: number; dur: number; amp: number }[] = [
+            { f: 523.25, off: 0.04, dur: 0.14, amp: 0.24 },
+            { f: 659.25, off: 0.15, dur: 0.14, amp: 0.25 },
+            { f: 783.99, off: 0.26, dur: 0.15, amp: 0.27 },
+            { f: 1046.5, off: 0.38, dur: 0.24, amp: 0.3 },
+            { f: 783.99, off: 0.56, dur: 0.14, amp: 0.23 },
+            { f: 1046.5, off: 0.69, dur: 0.28, amp: 0.31 },
+            { f: 1318.51, off: 0.9, dur: 0.72, amp: 0.32 },
+        ];
+        for (const n of melody) {
+            const nt = t0 + n.off;
+            const osc = c.createOscillator();
+            const lp = c.createBiquadFilter();
+            const g = c.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(n.f, nt);
+            lp.type = 'lowpass';
+            lp.frequency.value = 3800;
+            g.gain.setValueAtTime(0.0001, nt);
+            g.gain.linearRampToValueAtTime(n.amp * vol, nt + 0.018);
+            g.gain.exponentialRampToValueAtTime(0.001, nt + n.dur);
+            osc.connect(lp).connect(g).connect(out);
+            osc.start(nt);
+            osc.stop(nt + n.dur + 0.03);
+        }
+
+        // Sustained C-major harmony chord underneath climax
+        const chordStart = t0 + 0.88;
+        const chordFreqs = [261.63, 392.0, 523.25, 659.25];
+        for (const cf of chordFreqs) {
+            const osc = c.createOscillator();
+            const g = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(cf, chordStart);
+            g.gain.setValueAtTime(0.0001, chordStart);
+            g.gain.linearRampToValueAtTime(0.11 * vol, chordStart + 0.06);
+            g.gain.exponentialRampToValueAtTime(0.0008, chordStart + 1.35);
+            osc.connect(g).connect(out);
+            osc.start(chordStart);
+            osc.stop(chordStart + 1.4);
+        }
+
+        // 3. High-register sparkle bells
+        const bells = [
+            { f: 1567.98, off: 0.52 },
+            { f: 2093.0, off: 0.68 },
+            { f: 2637.02, off: 0.86 },
+            { f: 3135.96, off: 1.04 },
+            { f: 2093.0, off: 1.24 },
+        ];
+        for (const b of bells) {
+            const bt = t0 + b.off;
+            const osc = c.createOscillator();
+            const g = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(b.f, bt);
+            g.gain.setValueAtTime(0.0001, bt);
+            g.gain.linearRampToValueAtTime(0.13 * vol, bt + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0008, bt + 0.48);
+            osc.connect(g).connect(out);
+            osc.start(bt);
+            osc.stop(bt + 0.5);
+        }
+    } catch {
+        // Ignore restricted Web Audio contexts
+    }
+}
+
+/**
+ * Aerial firework shell audio (debounced ~110ms, respects sfxVolume):
+ * - Deep aerial shell thump
+ * - Filtered burst crackle
+ * - High sparkle fizz
+ */
+export function playFireworkBurst(scale = 1): void {
+    const vol = getSfxVolume();
+    if (vol <= 0.005) return;
+    const nowMs = Date.now();
+    if (nowMs - lastFireworkBurstAt < 110) return;
+    lastFireworkBurstAt = nowMs;
+
+    const a = audio();
+    if (!a) return;
+    try {
+        const { c, out } = a;
+        const t0 = c.currentTime;
+        const s = Math.max(0.5, Math.min(1.4, scale)) * vol;
+
+        // 1. Deep aerial shell thump
+        const thump = c.createOscillator();
+        const thumpGain = c.createGain();
+        thump.type = 'sine';
+        thump.frequency.setValueAtTime(132, t0);
+        thump.frequency.exponentialRampToValueAtTime(36, t0 + 0.18);
+        thumpGain.gain.setValueAtTime(0.28 * s, t0);
+        thumpGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.2);
+        thump.connect(thumpGain).connect(out);
+        thump.start(t0);
+        thump.stop(t0 + 0.22);
+
+        // 2. Filtered burst crackle
+        const burstSrc = c.createBufferSource();
+        burstSrc.buffer = noiseBuffer(c, 0.24);
+        const burstBp = c.createBiquadFilter();
+        burstBp.type = 'bandpass';
+        burstBp.frequency.setValueAtTime(2400, t0);
+        burstBp.frequency.exponentialRampToValueAtTime(620, t0 + 0.22);
+        burstBp.Q.value = 1.4;
+        const burstGain = c.createGain();
+        burstGain.gain.setValueAtTime(0.22 * s, t0);
+        burstGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.23);
+        burstSrc.connect(burstBp).connect(burstGain).connect(out);
+        burstSrc.start(t0);
+
+        // Staggered micro-crackle pops
+        for (let k = 0; k < 3; k++) {
+            const pt = t0 + 0.045 + k * 0.045;
+            const popSrc = c.createBufferSource();
+            popSrc.buffer = noiseBuffer(c, 0.035);
+            const popBp = c.createBiquadFilter();
+            popBp.type = 'bandpass';
+            popBp.frequency.value = 2600 + k * 700;
+            popBp.Q.value = 2.5;
+            const popG = c.createGain();
+            popG.gain.setValueAtTime(0.11 * s, pt);
+            popG.gain.exponentialRampToValueAtTime(0.001, pt + 0.03);
+            popSrc.connect(popBp).connect(popG).connect(out);
+            popSrc.start(pt);
+        }
+
+        // 3. High sparkle fizz
+        const fizzSrc = c.createBufferSource();
+        fizzSrc.buffer = noiseBuffer(c, 0.28);
+        const fizzHp = c.createBiquadFilter();
+        fizzHp.type = 'highpass';
+        fizzHp.frequency.value = 4200;
+        const fizzGain = c.createGain();
+        fizzGain.gain.setValueAtTime(0.0001, t0 + 0.02);
+        fizzGain.gain.linearRampToValueAtTime(0.09 * s, t0 + 0.06);
+        fizzGain.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.28);
+        fizzSrc.connect(fizzHp).connect(fizzGain).connect(out);
+        fizzSrc.start(t0 + 0.02);
+    } catch {
+        // Ignore restricted Web Audio contexts
+    }
+}
+
 export function buzzer() {
     if (!soundOn()) return;
     const a = audio();
@@ -597,8 +800,8 @@ const OTHER_FEMALE_VOICE: { pitch: number; rate: number }[] = [
     { pitch: 1.16, rate: 0.90 },
 ];
 
-const FEMALE_VOICE_RE = /female|woman|girl|samantha|victoria|karen|moira|tessa|fiona|veena|lekha|heera|kalpana|zira|hazel|susan|aria|jenny|natasha|sonia|neerja|swara|meera|kyoko|mei|ting|yuna|sora|claire|amelie|alice|paulina|monica|helene|lucia|fatima|salma|laila|zahra/i;
-const MALE_VOICE_RE = /male|man|boy|daniel|alex|fred|jorge|thomas|oliver|george|ryan|arthur|david|mark|rishi|prabhat|madhur|otoya|hattori|luca|paolo|diego|carlos|maged|tarik|naayf/i;
+const FEMALE_VOICE_RE = /female|woman|girl|samantha|victoria|karen|moira|tessa|fiona|veena|lekha|heera|kalpana|zira|hazel|susan|aria|jenny|natasha|sonia|neerja|swara|meera|kyoko|mei|ting|yuna|sora|claire|amelie|alice|paulina|monica|helene|lucia|fatima|salma|laila|zahra|ava|emma|libby|xiaoxiao|xiaoyi|dalia|elvira|ximena|elena|denise|vivienne|eloise|zariyah|rana|nabanita|tanishaa|francisca|thalita|raquel|svetlana|uzma|gul|gadis|tanja|ingrid|leni|nanami|emel|hoaimy|sunhi|elsa|isabella|dilara|pallavi|venba|shruti/i;
+const MALE_VOICE_RE = /male|man|boy|daniel|alex|fred|jorge|thomas|oliver|george|ryan|arthur|david|mark|rishi|prabhat|madhur|otoya|hattori|luca|paolo|diego|carlos|maged|tarik|naayf|andrew|brian|guy|yunxi|yunjian|yunxia|alvaro|tomas|gonzalo|henri|remy|jean|shakir|hamed|bassel|pradeep|bashkar|antonio|duarte|dmitry|asad|salman|ardi|christoph|jonas|jan|keita|ahmet|namminh|injoon|hyunsu|giuseppe|farid|valluvar|anbu|mohan/i;
 
 function resolveSpeakerGender(playerIdx: number, explicit?: 'male' | 'female'): 'male' | 'female' {
     if (explicit === 'male' || explicit === 'female') return explicit;
@@ -634,7 +837,7 @@ function pickVoiceForGender(
     vs: SpeechSynthesisVoice[],
     gender: 'male' | 'female',
     player: number,
-    lang: string,
+    _lang: string,
 ): SpeechSynthesisVoice | undefined {
     if (!vs.length) return undefined;
     const matched = vs.filter((v) =>
@@ -643,7 +846,7 @@ function pickVoiceForGender(
             : MALE_VOICE_RE.test(v.name) && !FEMALE_VOICE_RE.test(v.name),
     );
     const pool = matched.length > 0 ? matched : vs;
-    return pool[Math.min(pool.length - 1, player % Math.max(1, lang === 'en' ? pool.length : 1))];
+    return pool[Math.abs(player) % pool.length];
 }
 
 export function hasVoice(lang: string): boolean {
@@ -663,18 +866,114 @@ export interface SpeakOpts {
 }
 
 function clean(text: string, lang: string): string {
-    let t = text.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').replace(/\s+/g, ' ').trim();
+    let t = text.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim();
     if (lang !== 'en') t = t.replace(/[…—–]+/g, ', ').replace(/\.\.\./g, ', ');
     return t;
 }
 
 const TTS_LANG: Record<string, string> = {
-    zh: 'zh-CN', hi: 'hi', es: 'es', fr: 'fr', ar: 'ar', bn: 'bn', pt: 'pt', ru: 'ru', ur: 'ur',
+    en: 'en', zh: 'zh-CN', hi: 'hi', es: 'es', fr: 'fr', ar: 'ar', bn: 'bn', pt: 'pt', ru: 'ru', ur: 'ur',
     id: 'id', de: 'de', ja: 'ja', tr: 'tr', vi: 'vi', ko: 'ko', it: 'it', fa: 'fa', ta: 'ta', te: 'te',
 };
 
+let activeNeuralAbort: AbortController | null = null;
+let activeNeuralAudio: HTMLAudioElement | null = null;
+let activeNeuralResolve: (() => void) | null = null;
+
+function stopActiveNeuralTts() {
+    if (activeNeuralAbort) {
+        try { activeNeuralAbort.abort(); } catch {}
+        activeNeuralAbort = null;
+    }
+    if (activeNeuralAudio) {
+        try {
+            activeNeuralAudio.pause();
+            activeNeuralAudio.currentTime = 0;
+        } catch {}
+        activeNeuralAudio = null;
+    }
+    if (activeNeuralResolve) {
+        const done = activeNeuralResolve;
+        activeNeuralResolve = null;
+        try { done(); } catch {}
+    }
+}
+
+async function playNeuralApiTts(
+    text: string,
+    lang: string,
+    gender: 'male' | 'female',
+    player: number,
+    slow?: boolean,
+): Promise<boolean> {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined' || typeof fetch === 'undefined') {
+        return false;
+    }
+    stopActiveNeuralTts();
+
+    const seat = ((player % 4) + 4) % 4;
+    const baseLang = (lang || 'en').toLowerCase().trim().split(/[-_]/)[0] || 'en';
+    const url = `/api/tts?text=${encodeURIComponent(text)}&lang=${encodeURIComponent(baseLang)}&gender=${encodeURIComponent(gender)}&seat=${seat}`;
+
+    const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    activeNeuralAbort = abortCtrl;
+    const fetchTimer = window.setTimeout(() => {
+        try { abortCtrl?.abort(); } catch {}
+    }, 9000);
+
+    let objUrl = '';
+    try {
+        const resp = await fetch(url, abortCtrl ? { signal: abortCtrl.signal } : undefined);
+        window.clearTimeout(fetchTimer);
+        if (!resp.ok) return false;
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('audio/')) return false;
+        const blob = await resp.blob();
+        if (!blob || blob.size < 64) return false;
+        if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
+        objUrl = URL.createObjectURL(blob);
+    } catch {
+        window.clearTimeout(fetchTimer);
+        return false;
+    } finally {
+        if (activeNeuralAbort === abortCtrl) activeNeuralAbort = null;
+    }
+
+    return new Promise<boolean>((resolve) => {
+        const au = new Audio(objUrl);
+        au.playbackRate = slow ? 0.92 : 1.0;
+        au.volume = 1;
+        activeNeuralAudio = au;
+        let settled = false;
+        const finish = (ok: boolean) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(guard);
+            if (activeNeuralAudio === au) activeNeuralAudio = null;
+            if (activeNeuralResolve) activeNeuralResolve = null;
+            if (objUrl) {
+                try { URL.revokeObjectURL(objUrl); } catch {}
+            }
+            resolve(ok);
+        };
+        activeNeuralResolve = () => finish(false);
+        const guard = window.setTimeout(() => finish(true), 14000);
+        au.onended = () => finish(true);
+        au.onerror = () => finish(false);
+        try {
+            const p = au.play();
+            if (p && typeof p.catch === 'function') {
+                p.catch(() => finish(false));
+            }
+        } catch {
+            finish(false);
+        }
+    });
+}
+
 /** Unofficial online text-to-speech fallback (Google Translate voice). May be blocked or stop working. */
 async function onlineSpeak(text: string, lang: string, player: number, gender: 'male' | 'female' = 'male'): Promise<boolean> {
+    if (typeof Audio === 'undefined') return false;
     const tl = TTS_LANG[lang];
     if (!tl) return false;
     const parts = (text.match(/[^.!?,;।۔]+[.!?,;।۔]*/g) || [text]).map((x) => x.trim()).filter(Boolean);
@@ -701,14 +1000,31 @@ async function onlineSpeak(text: string, lang: string, player: number, gender: '
 }
 
 /** Raw speech synthesizer for an individual sentence. Resolves when audio ends. */
-function rawSpeak(o: SpeakOpts): Promise<void> {
-    return new Promise<void>((resolve) => {
-        const fallbackMs = Math.min(4200, 900 + o.text.length * 55);
-        if (!soundOn() || store.get().settings.aiMute) {
-            resolve();
-            return;
-        }
-        const speakerGender = resolveSpeakerGender(o.player, o.gender);
+async function rawSpeak(o: SpeakOpts): Promise<void> {
+    const fallbackMs = Math.min(4200, 900 + o.text.length * 55);
+    if (!soundOn() || store.get().settings.aiMute) {
+        return;
+    }
+
+    const speakerGender = resolveSpeakerGender(o.player, o.gender);
+    const primaryText = removeHahahaOnly(clean(o.text, o.lang));
+    if (!primaryText) {
+        return;
+    }
+
+    if (o.cancelCurrent) {
+        stopActiveNeuralTts();
+        try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+    }
+
+    // 1. Primary path: Human Neural Male & Female voices via /api/tts
+    if (typeof Audio !== 'undefined') {
+        const neuralPlayed = await playNeuralApiTts(primaryText, o.lang, speakerGender, o.player, o.slow);
+        if (neuralPlayed) return;
+    }
+
+    // 2. Fallback: Browser speechSynthesis or Google Translate TTS or talkBleep
+    await new Promise<void>((resolve) => {
         const synth = (() => {
             try { return window.speechSynthesis; } catch { return undefined; }
         })();
@@ -718,22 +1034,13 @@ function rawSpeak(o: SpeakOpts): Promise<void> {
             return;
         }
         let lang = o.lang;
-        let text = o.text;
+        let text = primaryText;
         if (!hasVoice(lang) && o.altText && o.altLang && hasVoice(o.altLang)) {
             lang = o.altLang;
-            text = o.altText;
-        }
-        text = removeHahahaOnly(clean(text, lang));
-        if (!text) {
-            resolve();
-            return;
-        }
-        if (o.cancelCurrent) {
-            try { synth.cancel(); } catch { /* ignore */ }
+            text = removeHahahaOnly(clean(o.altText, lang)) || primaryText;
         }
         const vs = findVoices(lang);
         if (!vs.length && lang !== 'en') {
-            // this device has no voice for the language: use an online voice instead (needs internet)
             void onlineSpeak(text, lang, o.player, speakerGender).then((ok) => {
                 if (!ok) talkBleep(fallbackMs);
                 resolve();
@@ -789,7 +1096,7 @@ export function _removeAllSpeechBalloons() {
     } catch {
         /* ignore */
     }
-    store.patch({ activeSpeechBalloon: null });
+    store.patch({ activeSpeechBalloon: null, speakingSeat: null });
 }
 
 // Global speech state and atomic single-speaker lock
@@ -811,6 +1118,15 @@ async function processSpeechQueue() {
         const item: SpeechQueueItem = (window as any)._aiSpeechQueue.shift();
         if (!item) break;
 
+        if (
+            store.get().settings.aiMute ||
+            store.get().mutedSeats.includes(item.player) ||
+            (seatMuteChecker && seatMuteChecker(item.player))
+        ) {
+            item.onComplete?.();
+            continue;
+        }
+
         // Enforce atomic lock: strict single-speaker turn-taking
         (window as any)._isSpeaking = true;
         (window as any)._currentSpeakerIdx = item.player;
@@ -826,7 +1142,10 @@ async function processSpeechQueue() {
                     idx: item.player,
                     text: cleanedText,
                 },
+                speakingSeat: item.player,
             });
+            const estDurationMs = Math.max(2400, Math.min(5400, 1100 + cleanedText.length * 65));
+            bus.onSpeechStart?.(item.player, cleanedText, estDurationMs);
         }
 
         // Perform speech synthesis for active speaker
@@ -837,6 +1156,7 @@ async function processSpeechQueue() {
         });
 
         // Clear speech balloon immediately when sentence completes
+        bus.onSpeechEnd?.(item.player);
         _removeAllSpeechBalloons();
 
         // Release atomic lock
@@ -1057,6 +1377,7 @@ export function speak(o: SpeakOpts): Promise<void> {
         if (
             typeof window === 'undefined' ||
             store.get().settings.aiMute ||
+            store.get().mutedSeats.includes(o.player) ||
             (seatMuteChecker && seatMuteChecker(o.player)) ||
             activeHumanClipCount > 0
         ) {
@@ -1078,6 +1399,7 @@ export function speak(o: SpeakOpts): Promise<void> {
 }
 
 export function stopSpeech() {
+    stopActiveNeuralTts();
     try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
     if (typeof window !== 'undefined') {
         (window as any)._isSpeaking = false;
@@ -1086,6 +1408,7 @@ export function stopSpeech() {
             (window as any)._aiSpeechQueue.length = 0;
         }
     }
+    bus.onSpeechEnd?.(-1);
     _removeAllSpeechBalloons();
 }
 

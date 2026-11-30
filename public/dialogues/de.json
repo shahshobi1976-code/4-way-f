@@ -1,1 +1,146 @@
-{"turn":["Hahaha! Schaut her und staunt, jetzt kommt echte Magie! 😂✨","Aus dem Weg! Jetzt bin ich dran und niemand ist sicher! 😡🔥","Mein Zug! Jetzt brauche ich eine hohe Zahl für die Führung! 🎉🚀","Hier kommt mein genialer Spielzug! Haltet euch fest! 😏🎲","Das Schicksal liegt in den Würfeln! Mal sehen, was passiert! ⚡🎲"],"roll":["Hahaha! Komm zur Sechs, mein lieber Würfel, ich brauche dich! 😂🎲","Wenn jetzt keine Sechs kommt, raste ich komplett aus! 😡💥","Die Würfel rollen! Ich wünsche mir eine riesige Zahl! 🎉✨","Passt genau auf diesen Wurf auf! Ihr werdet staunen! 😏🔥","Ein entscheidender Wurf! Das könnte alles auf den Kopf stellen! ⚡🎲"],"lucky_roll":["Hahaha! Doppel-Sechs! Unaufhaltsames Glück! 😂💥","Bumm! Doppel-Sechs! Macht euch auf totale Zerstörung gefasst! 😡⚔️","Jawohl! Eine Sechs auf dem Brett und noch ein Zug für mich! 🎉🔥","Lasst die Neider reden, die Würfel lieben nur Gewinner! 😏🚀","Königlicher Wurf! Zahlen, die einer Krone würdig sind! 👑⚡"],"capture":["Hahaha! Deine Figur geht schnurstracks nach Hause! Tschüss! 😂👋","Du hast es gewagt, mir im Weg zu stehen? Bezahle den Preis! K.O.! 😡💥","Ziel anvisiert und eliminiert! Zurück zur Basis mit dir! 🎉🔥","Nichts Persönliches, das ist das Gesetz von Ludo! 😏🎯","Rumms! Figur vom Brett gefegt! Geh leise weinen! ⚡💀"],"captured":["Och nee! Wer greift mich denn so hinterhältig an! 😂💔","Wie kannst du es wagen, meine Figur zu schlagen! Du wirst büßen! 😡🔥","Meine Rache wird grausam sein, merke dir meine Worte! ⚔️👿","Genieße deinen kurzen Triumph! Mein Gegenschlag kommt bald! 😏🚀","Das darf doch nicht wahr sein! Direkt vor dem Zielhaus! 😭⚡"],"lucky7":["Hahaha! Die Siebener-Regel hat mich gerettet! Unglaublich! 😂🎲","Dachtet ihr, ich sitze fest? Glückszahl Sieben schlägt zurück! 😡⚡","Magie der Glücklichen Sieben! Doppel-Sechs aus dem Nichts! 🎉✨","Gegen mein Schicksal kommt niemand an! Sieben siegt immer! 😏🔥","Riesiger Knalleffekt! Die Sieben dreht das gesamte Spiel! 💥🚀"],"home_stretch":["Hahaha! Seht euch meinen roten Teppich zum Sieg an! Bahn frei! 😂🚀","Wagt es nicht, meiner Figur hier zu nahe zu kommen! Zurück! 😡🔥","Zielgerade! Nur noch wenige Zentimeter bis zum glorreichen Sieg! 🏁✨","Ihr seid alle so weit hinten! Wir sehen uns auf dem Podest! 😏👑","Das Herz pocht wie verrückt! Nur noch eine Zahl zum Triumph! 💓🎲"],"pawn_home":["Hahaha! Figur sicher im Heimathafen! Fass das mal an! 😂💪","Jawoll! Eine Figur im Kasten, jetzt hole ich den Gesamtsieg! 😡🔥","Sicher im Ziel! Eine weitere Figur glücklich zu Hause! 🎉🏠","Präzision wie ein Uhrwerk! Einzug wie ein echter Kaiser! 😏👑","Große Erleichterung! Der Meistertitel ist greifbar nah! ✨🎯"],"win":["Hahaha! Ich bin der unangefochtene Ludo-Imperator! Verbeugt euch! 😂🎉","Ich habe euch gewarnt, niemand kann mir das Wasser reichen! 🔥🥇","Die Champions feiern! Die goldene Krone gehört mir! 👑🏆","Schon verloren? Ihr solltet für das nächste Mal fleißig üben! 😏🚀","Historische Meisterklasse! Totale Herrschaft auf dem Spielfeld! 💥⭐"],"loss":["Hahaha! Gut gespielt! Auch Kaiser müssen mal Urlaub machen! 😂🎲","Genießt euren Sieg vorerst! Die Revanche wird gnadenlos! 😡⚔️","Was für ein packendes Match! Herzlichen Glückwunsch an den Sieger! 👏🤝","Reines Anfängerglück! Lasst uns sofort noch eine Runde spielen! 😏🔥","Die Würfel haben mich am Ende im Stich gelassen! Ein Riesenspiel! 💔⚡"],"banter":["Ich liebe dieses Chaos, aber seien wir ehrlich: Ich habe die Kontrolle! 😂🎲","Spielt vorsichtig! Ein einziger Fehler und ihr seid draußen! 😡🔥","Ludo Dethroned Energie! Die Spannung ist elektrisierend! 🚀👑","Warum dauert das so lange? Würfelt endlich mal! 😏⏳","Die Spannung steigt ins Unermessliche! Jeder kann noch siegen! ⚡✨"]}
+{
+  "turn": [
+    { "text": "Okay, ich bin dran—passt auf diesen Zug auf." },
+    { "text": "Platz machen, jetzt übernehme ich das Brett.", "male": "Platz machen, der King ist am Zug!", "female": "Platz machen, die Queen ist am Zug!" },
+    { "text": "Gib die Würfel her, hier gibt es was zu klären." },
+    { "text": "Warmmachen vorbei, ab jetzt wird ernst gemacht." },
+    { "text": "Ich spüre, da kommt gleich ein wilder Wurf." },
+    { "text": "Nicht blinzeln, dieser Zug wird richtig wehtun." },
+    { "text": "Volle Konzentration, niemand ist mehr sicher." },
+    { "text": "Mal schauen, wer gleich zurück ins Haus fliegt." },
+    { "text": "Ruhe am Tisch, die Würfel entscheiden jetzt." },
+    { "text": "Kein Erbarmen in dieser Runde, macht euch bereit!" }
+  ],
+  "roll": [
+    { "text": "Komm schon Sechser-Pasch, lass mich nicht hängen!" },
+    { "text": "Nur hohe Zahlen bitte, keine Mini-Würfe." },
+    { "text": "Los Würfel, gönnt mir mal was Krasses!" },
+    { "text": "Eine Sechs jetzt und hier bricht Panik aus." },
+    { "text": "Volles Risiko auf diesen Wurf, los geht's!" },
+    { "text": "Nur eine saubere Zahl, dann bin ich weg." },
+    { "text": "Augen auf den Würfel, gleich knallt es!" },
+    { "text": "Seid nett zu mir, Würfel, heute zählt es." },
+    { "text": "Alles oder nichts bei diesem Wurf!" },
+    { "text": "Gib mir die Sechs und schau einfach zu." }
+  ],
+  "lucky_roll": [
+    { "text": "Doppel-Sechs! Komplett unfair, wie gut das läuft!" },
+    { "text": "Bumm! Sechs nach Sechs! Versteckt eure Figuren!" },
+    { "text": "Heute hören die Würfel aufs Wort, krass!" },
+    { "text": "Gratis Extrazug! So schmeckt das richtig!" },
+    { "text": "Mit dem Lauf holt mich keiner mehr ein." },
+    { "text": "Das Brett brennt! Macht sofort den Weg frei!" },
+    { "text": "Was für ein kranker Wurf, ab in die Highlights!" },
+    { "text": "Turbomodus an, hier gibt es keine Bremse!" },
+    { "text": "Doppel-Sechs im perfekten Moment, einfach stark!" },
+    { "text": "Dieser Wurf hat die Runde komplett gedreht!" }
+  ],
+  "lucky7": [
+    { "text": "Glückssieben! In letzter Sekunde gerettet!" },
+    { "text": "Sieben gewürfelt gleich Doppel-Sechs sofort!" },
+    { "text": "Dachtet ihr, ich hänge fest? Die Sieben sagt nein!", "male": "Dachtet ihr, ich sitze fest? Die Sieben macht mich frei!", "female": "Dachtet ihr, ich sitze fest? Die Sieben macht mich frei!" },
+    { "text": "Die Siebener-Regel ist das Beste an diesem Spiel!" },
+    { "text": "Aus einer normalen Sieben wird pures Chaos!" },
+    { "text": "Danke magische Sieben, jetzt startet das Comeback!" },
+    { "text": "Was für ein verrückter Plottwist mit dieser Sieben!" },
+    { "text": "Zwei Sechsen aus dem Nichts, los geht's!" },
+    { "text": "Eben noch eingeklemmt, jetzt auf der Überholspur!" },
+    { "text": "Diese Sieben hat gerade alles auf den Kopf gestellt!" }
+  ],
+  "capture": [
+    { "text": "Koffer packen und ab zurück in die Basis!" },
+    { "text": "Sauber abgeräumt! Setz dich wieder an den Start." },
+    { "text": "Hättest auf dem Stern bleiben sollen, Anfängerfehler!" },
+    { "text": "Nichts Persönliches, {n}, aber die Figur war frei." },
+    { "text": "Bumm! Einmal Rückfahrkarte ohne Zwischenstopp, {n}!" },
+    { "text": "Tür weit offengelassen, da musste ich durch!" },
+    { "text": "Was für ein sauberer Treffer, speichert den Clip!" },
+    { "text": "Null Reue, den Bonuszug habe ich gebraucht." },
+    { "text": "Tschüss Figur, würfel dir erstmal eine neue Sechs!" },
+    { "text": "Bahn frei! Schlagen fühlt sich immer gut an." }
+  ],
+  "captured": [
+    { "text": "Echt jetzt?! Bei so vielen Figuren schnappst du mich?!" },
+    { "text": "Direkt vor meiner eigenen Tür?! Das tat echt weh!" },
+    { "text": "Genieß den Moment, die Rache kommt eiskalt." },
+    { "text": "Du hast gerade den Bären geweckt, mach dich bereit." },
+    { "text": "Starker Zug, gebe ich zu, aber das merke ich mir!" },
+    { "text": "Zurück zum Start für einen Kaffee, bin gleich wieder da!" },
+    { "text": "Kurz vorm Ziel rausgeworfen, wie bitter!" },
+    { "text": "Das wirst du noch bereuen, mein Wort drauf!" },
+    { "text": "Kein Problem, das Comeback wird legendär.", "male": "Kein Problem, als Kämpfer komme ich stärker zurück!", "female": "Kein Problem, als Kämpferin komme ich stärker zurück!" },
+    { "text": "Fies gespielt, aber die Runde ist noch lange nicht aus!" }
+  ],
+  "pawn_home": [
+    { "text": "Eingeloggt! An die Figur kommt niemand mehr ran!" },
+    { "text": "Erste-Klasse-Ticket direkt in die Mitte!" },
+    { "text": "Treffer! Sicher geparkt im Zielfeld!" },
+    { "text": "Eine ist drin, die anderen sprinten hinterher!" },
+    { "text": "Was für eine Erleichterung, endlich sicher im Ziel!" },
+    { "text": "Unantastbar! Jetzt steigt der Druck für euch." },
+    { "text": "Wieder ein Schritt näher an der Krone!" },
+    { "text": "Ganz sauber abgeschlossen, null Stress!" },
+    { "text": "Abgehakt und gesichert, weiter mit der nächsten!" },
+    { "text": "Hier riecht es langsam richtig nach Pokal!" }
+  ],
+  "home_stretch": [
+    { "text": "Eigene Zielgerade betreten, Finger weg!" },
+    { "text": "Auf der Zielspur, wir sehen uns ganz vorne." },
+    { "text": "VIP-Bereich! Hier kann mich keiner mehr schlagen!" },
+    { "text": "Letzter Korridor, nur noch die passende Zahl." },
+    { "text": "Kämpft ihr ruhig hinten, ich bin fast durch!" },
+    { "text": "Puls auf hundertachtzig, jetzt keinen Mist würfeln!" },
+    { "text": "Aus der Gefahrenzone, ab in die goldene Mitte!" },
+    { "text": "Schlussrunde mit Vollgas, ohne zu bremsen!" },
+    { "text": "So nah dran, ich hör schon die Fanfare!" },
+    { "text": "Noch ein einziger Treffer und das Ding ist durch!" }
+  ],
+  "penalty": [
+    { "text": "Was?! Schlagpflicht übersehen und direkt Strafe?!" },
+    { "text": "Der Schiedsrichter sieht heute echt alles!" },
+    { "text": "Dummer Fehler, habe nicht beide Würfel geprüft." },
+    { "text": "Autsch, voll bestraft für meine Unachtsamkeit!" },
+    { "text": "Gnadenlose Regeln hier, okay, Neustart im Kopf!" },
+    { "text": "Zu schnell gezogen und sofort erwischt worden!" },
+    { "text": "Strafsteuer bezahlt, passiert mir kein zweites Mal." },
+    { "text": "Den Schlagwinkel habe ich komplett übersehen!" },
+    { "text": "Harter Rückschlag, aber ich bleibe voll im Rennen." },
+    { "text": "Tief durchatmen und beim nächsten Zug genau schauen!" }
+  ],
+  "win": [
+    { "text": "GG Leute! Die Krone bleibt genau hier bei mir!", "male": "GG Leute! Der König hat abgeliefert, Sieg ist mein!", "female": "GG Leute! Die Königin hat abgeliefert, Sieg ist mein!" },
+    { "text": "Hab es euch von Anfang an gesagt, zu starkes Tempo!" },
+    { "text": "Blitzsauberer Sieg! Clippt dieses Finale!" },
+    { "text": "Komplette Kontrolle von Start bis Ziel, stark!" },
+    { "text": "Was für ein Comeback, absolutes Kino!" },
+    { "text": "Ganz unten gestartet und den ganzen Tisch abgeräumt!" },
+    { "text": "Viel zu clean! Rückrunde jederzeit, wenn ihr euch traut." },
+    { "text": "Die Würfel haben heute echte Klasse belohnt!" },
+    { "text": "Licht aus, Show vorbei—der Champion verabschiedet sich!", "male": "Licht aus, Show vorbei—der Sieger geht!", "female": "Licht aus, Show vorbei—die Siegerin geht!" },
+    { "text": "Null Fehler am Ende, verdienter Titel!" }
+  ],
+  "loss": [
+    { "text": "Stark gespielt, ehrlich verdient! GG!" },
+    { "text": "Keine Ausreden, dein Endspurt war brutal gut." },
+    { "text": "Meine Würfel sind am Ende komplett eingeschlafen!" },
+    { "text": "Genieß den Sieg jetzt, die Revanche steht fest!" },
+    { "text": "Ich war nur einen Wurf vom Diebstahl entfernt!" },
+    { "text": "Respekt an den Gewinner, stark zu Ende gebracht." },
+    { "text": "Heute hatte das Glück eine andere Adresse, egal." },
+    { "text": "Krankes Match! Sofort noch eine Runde hinterher!" },
+    { "text": "Mir hat eine winzige Zahl zum Sieg gefehlt!" },
+    { "text": "Diesmal geht der Punkt an dich, nächstes Mal an mich!" }
+  ],
+  "banter": [
+    { "text": "Warum campen alle auf den Sternen? Kommt raus!" },
+    { "text": "Passt auf den Ersten auf, bevor er ins Ziel rennt!" },
+    { "text": "Würfel endlich, Bro, wir werden hier alt!" },
+    { "text": "Auf dem Brett herrscht totales Chaos, holt Popcorn!" },
+    { "text": "Lassen wir den Führenden echt einfach durchlaufen?!" },
+    { "text": "Keine Gnade an diesem Tisch, jeder ist ein Ziel." },
+    { "text": "Lasst ruhig Figuren offen stehen, ihr werdet sehen!" },
+    { "text": "Die Spannung in dieser Partie ist gerade wild!" },
+    { "text": "Ein Doppel-Sechs jetzt dreht das ganze Spiel!" },
+    { "text": "Haltet endlich den Spitzenreiter auf, bevor es zu spät ist!" }
+  ]
+}

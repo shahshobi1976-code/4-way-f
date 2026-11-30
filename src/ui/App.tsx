@@ -12,11 +12,17 @@ import { SetupScreen } from './SetupScreen';
 import { Hud } from './Hud';
 import { Modals } from './Modals';
 import { FloatingControls } from './FloatingControls';
-import { AdOverlayModal } from './AdOverlayModal';
+import { AdOverlay } from './AdOverlay';
 
 /** Phase router: loading -> menu -> setup -> playing. React owns screens; Pixi owns the board. */
 export function App() {
     const phase = useStore((s) => s.phase);
+    const matchOver = useStore((s) => s.matchOver);
+    const winner = useStore((s) => s.winner);
+    const paused = useStore((s) => s.paused);
+    const aiVoiceMuted = useStore((s) => s.settings.aiMute);
+    const mutedSeats = useStore((s) => s.mutedSeats);
+    const speakingSeat = useStore((s) => s.speakingSeat);
     const bgIdx = useStore((s) => s.settings.bg);
     const lang = useStore((s) => s.settings.lang);
     const currentBgHex = `#${(BG_BASE[bgIdx] ?? 0x0a0d26).toString(16).padStart(6, '0')}`;
@@ -155,14 +161,23 @@ export function App() {
             {phase === 'setup' && <SetupScreen />}
             {phase === 'playing' && (
                 <>
-                    <GameCanvas />
+                    <GameCanvas
+                        matchOver={matchOver}
+                        winner={winner}
+                        paused={paused}
+                        gameStarted={phase === 'playing'}
+                        aiVoiceMuted={aiVoiceMuted}
+                        mutedSeats={mutedSeats}
+                        speakingSeat={speakingSeat}
+                        onWinAnimationComplete={() => store.setWinAnimationCompleted(true)}
+                    />
                     <Hud />
                 </>
             )}
             {/* Floating controls (0.65x size) for menu & playing, excluded from setup screen */}
             {phase !== 'setup' && phase !== 'loading' && <FloatingControls />}
             <Modals />
-            <AdOverlayModal />
+            <AdOverlay />
         </div>
     );
 }

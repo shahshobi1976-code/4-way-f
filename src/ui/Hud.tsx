@@ -5,16 +5,14 @@ import { tr, colorName } from '../i18n';
 import { COLORS } from '../game/rules';
 import { U } from './kit';
 import { multiplayerClient } from '../network/multiplayerClient';
-import { WinnerOverlay } from './WinnerOverlay';
+import { VictoryCelebrationModal } from './VictoryCelebrationModal';
 import * as sfx from '../game/sfx';
 import { UniversalAudioCapture, type AudioCaptureResult } from '../game/audioCapture';
 import {
     getActiveAdSession,
     preloadInterstitialAd,
     preloadRewardedAd,
-    showInterstitialAd,
-    showRewardedAd,
-} from '../ads/adService';
+} from '../sdk/adService';
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -32,7 +30,7 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
     const handlePauseClick = () => {
         if (!canPause) return;
         sfx.tap();
-        store.patch({ paused: true, pauseReason: 'manual' });
+        store.pauseLocalMatch();
     };
 
     const timerEnabled = isMultiplayer
@@ -330,14 +328,14 @@ function NameplateOverlays() {
     const bounds = useStore((s) => s.nameplateBounds);
     const modal = useStore((s) => s.modal);
     const landscape = useStore((s) => s.landscape);
+    const speakingSeat = useStore((s) => s.speakingSeat);
+    const mutedSeats = useStore((s) => s.mutedSeats);
     const containerRef = useRef<HTMLDivElement>(null);
     const isMultiplayer = !!multiplayerClient.roomCode;
     const mySeat = multiplayerClient.myPlayerIndex;
     const roomPlayers = multiplayerClient.roomState?.players;
     const activeVoiceSeat = multiplayerClient.activeVoiceSeat;
     const activeWhisperBadge = multiplayerClient.activeWhisperBadge;
-    const activeReactions = multiplayerClient.activeReactions;
-    const localReactions = useStore((s) => s.localReactions);
     const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const didLongPressRef = useRef(false);
 
@@ -350,13 +348,14 @@ function NameplateOverlays() {
     return (
         <div ref={containerRef} className="pointer-events-none absolute inset-0 z-[25] overflow-hidden">
             {bounds.map((nb) => {
-                const isVoice = isMultiplayer && activeVoiceSeat === nb.seatIdx;
+                const isVoice = (isMultiplayer && activeVoiceSeat === nb.seatIdx) || speakingSeat === nb.seatIdx;
                 const isWhisper =
                     isMultiplayer &&
                     !!activeWhisperBadge &&
                     (activeWhisperBadge.fromSeat === nb.seatIdx || activeWhisperBadge.toSeats.includes(nb.seatIdx));
-                const isMuted = isMultiplayer && multiplayerClient.isSeatMuted(nb.seatIdx);
-                const reaction = isMultiplayer ? activeReactions[nb.seatIdx] : localReactions[nb.seatIdx];
+                const isMuted = isMultiplayer
+                    ? multiplayerClient.isSeatMuted(nb.seatIdx)
+                    : mutedSeats.includes(nb.seatIdx);
                 const roomPlayer = roomPlayers?.[nb.seatIdx];
                 const canWhisperTarget =
                     isMultiplayer &&
@@ -391,18 +390,6 @@ function NameplateOverlays() {
                             transformOrigin: 'center center',
                         }}
                     >
-                        {/* Floating emoji reaction bubble above (or below if near top) nameplate */}
-                        {reaction && (
-                            <div
-                                key={reaction.key}
-                                className={`pointer-events-none absolute ${
-                                    nb.y < 52 ? '-bottom-8' : '-top-9'
-                                } left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-950/90 border border-amber-300/60 shadow-lg text-xl animate-bounce`}
-                            >
-                                {reaction.emoji}
-                            </div>
-                        )}
-
                         {/* Transparent interactive nameplate hit target (tap = Profile, long-press/double-click = Private Whisper) */}
                         <button
                             type="button"
@@ -822,7 +809,7 @@ export function Hud() {
             setSaveSecLeft(sec);
             if (leftMs <= 0) {
                 window.clearInterval(id);
-                bus.onSaveTokenDecision?.('capture');
+                store.resolveSaveToken('capture');
             }
         }, 250);
         return () => window.clearInterval(id);
@@ -880,6 +867,8 @@ export function Hud() {
     const sendQuickEmoji = (emoji: string) => {
         if (isMultiplayer) {
             void multiplayerClient.sendReaction(emoji);
+        } else if (bus.react) {
+            bus.react(myIdx, emoji);
         } else if (bus.chat) {
             bus.chat(myIdx, emoji, { voice: false });
         }
@@ -1440,23 +1429,7 @@ export function Hud() {
                             {skipCapturePrompt.requireAd ? (
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        showRewardedAd({
-                                            placement: 'penalty_save',
-                                            title: 'Save Yourself From Penalty',
-                                            rewardLabel: 'Watch ad to save yourself from penalty and pick another token',
-                                            onAdComplete: () => {
-                                                bus.onSkipCaptureDecision?.('save_ad');
-                                                store.patch({ skipCapturePrompt: null });
-                                            },
-                                            onAdError: (reason) => {
-                                                multiplayerClient.showToast(
-                                                    reason || 'Watch full ad to save yourself from penalty',
-                                                    'warn',
-                                                );
-                                            },
-                                        });
-                                    }}
+                                    onClick={() => store.resolvePenaltySave('save_ad')}
                                     className="flex-1 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black shadow-[0_0_20px_rgba(16,185,129,0.5)] cursor-pointer flex items-center justify-center transition-all"
                                     style={{ padding: `${U(12)} ${U(18)}`, fontSize: U(16) }}
                                 >
@@ -1465,10 +1438,7 @@ export function Hud() {
                             ) : (
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        bus.onSkipCaptureDecision?.('back');
-                                        store.patch({ skipCapturePrompt: null });
-                                    }}
+                                    onClick={() => store.resolvePenaltySave('back')}
                                     className="flex-1 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(6,182,212,0.5)] cursor-pointer flex items-center justify-center transition-all"
                                     style={{ padding: `${U(12)} ${U(20)}`, fontSize: U(18) }}
                                 >
@@ -1478,10 +1448,7 @@ export function Hud() {
 
                             <button
                                 type="button"
-                                onClick={() => {
-                                    bus.onSkipCaptureDecision?.('continue');
-                                    store.patch({ skipCapturePrompt: null });
-                                }}
+                                onClick={() => store.resolvePenaltySave('continue')}
                                 className="flex-1 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(239,68,68,0.5)] cursor-pointer flex items-center justify-center transition-all"
                                 style={{ padding: `${U(12)} ${U(18)}`, fontSize: U(16) }}
                             >
@@ -1521,10 +1488,7 @@ export function Hud() {
 
                         <div className="flex flex-col sm:flex-row gap-3 justify-center items-stretch" style={{ marginTop: U(18) }}>
                             <button
-                                onClick={() => {
-                                    bus.onGulDecision?.('gul');
-                                    store.patch({ gulPrompt: null });
-                                }}
+                                onClick={() => store.confirmGulChoice('gul')}
                                 className="flex-1 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:brightness-110 active:scale-95 text-slate-950 font-black shadow-[0_0_20px_rgba(250,204,21,0.6)] cursor-pointer flex flex-col items-center justify-center transition-all"
                                 style={{ padding: `${U(12)} ${U(20)}` }}
                             >
@@ -1537,10 +1501,7 @@ export function Hud() {
                             </button>
 
                             <button
-                                onClick={() => {
-                                    bus.onGulDecision?.('pass');
-                                    store.patch({ gulPrompt: null });
-                                }}
+                                onClick={() => store.confirmGulChoice('pass')}
                                 className="flex-1 rounded-2xl bg-white/10 hover:bg-white/20 border-2 border-white/30 active:scale-95 text-white font-black cursor-pointer flex flex-col items-center justify-center transition-all"
                                 style={{ padding: `${U(12)} ${U(20)}` }}
                             >
@@ -1577,22 +1538,14 @@ export function Hud() {
                         <div className="flex flex-col sm:flex-row gap-2.5 mt-4">
                             <button
                                 type="button"
-                                onClick={() => {
-                                    showRewardedAd({
-                                        placement: 'save_token',
-                                        title: 'Shield Your Token',
-                                        rewardLabel: 'Complete video to protect this token (1x per match)',
-                                        onAdComplete: () => bus.onSaveTokenDecision?.('save'),
-                                        onAdError: () => bus.onSaveTokenDecision?.('capture'),
-                                    });
-                                }}
+                                onClick={() => store.watchSaveTokenAd()}
                                 className="flex-1 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black shadow-lg cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
                             >
                                 🎬 Save Token (Watch Ad)
                             </button>
                             <button
                                 type="button"
-                                onClick={() => bus.onSaveTokenDecision?.('capture')}
+                                onClick={() => store.resolveSaveToken('capture')}
                                 className="flex-1 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
                             >
                                 Accept Capture
@@ -1619,16 +1572,7 @@ export function Hud() {
                         <div className="flex flex-col gap-2.5 mt-5">
                             <button
                                 type="button"
-                                onClick={() => {
-                                    showInterstitialAd({
-                                        placement: 'timer_resume',
-                                        title: 'Resuming Match',
-                                        rewardLabel: 'Your match resumes immediately after this brief break',
-                                        respectGracePeriod: true,
-                                        onAdComplete: () => store.patch({ paused: false, pauseReason: null }),
-                                        onAdError: () => store.patch({ paused: false, pauseReason: null }),
-                                    });
-                                }}
+                                onClick={() => store.resumeLocalMatch()}
                                 className="w-full rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black py-3 px-4 text-sm shadow-lg cursor-pointer"
                             >
                                 ▶ Resume Match
@@ -1646,7 +1590,7 @@ export function Hud() {
             )}
 
             {/* Dedicated Winner Celebration & All-4-Players Percentage Overlay */}
-            <WinnerOverlay />
+            <VictoryCelebrationModal />
         </>
     );
 }

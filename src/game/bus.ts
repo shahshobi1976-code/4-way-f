@@ -55,6 +55,14 @@ export const bus: {
         lineIdx: number;
         vars?: Record<string, string>;
     }) => void;
+    /** Trigger floating emoji reaction burst on a player's nameplate. */
+    react?: (idx: number, emoji: string) => void;
+    /** Remote emoji reaction received from multiplayer server. */
+    onRemoteReaction?: (idx: number, emoji: string) => void;
+    /** Speech playback started for a seat (used to sync nameplate speech bubble). */
+    onSpeechStart?: (idx: number, text: string, durationMs?: number) => void;
+    /** Speech playback ended or cancelled. */
+    onSpeechEnd?: (idx: number) => void;
     /** Authoritative server-synced rivalry event (dethrone alert, leader hit, or grudge hit) */
     onRemoteRivalryEvent?: (data: {
         kind: RivalryCalloutKind;

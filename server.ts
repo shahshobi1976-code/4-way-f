@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server as SocketIOServer } from 'socket.io';
 import { createServer as createViteServer } from 'vite';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { roomManager } from './server/roomManager';
 import { fetchLeaderboard, maskProfanity } from './server/supabaseRecords';
 import type { AIPersonality } from './src/game/banter';
@@ -173,6 +174,278 @@ app.get('/api/leaderboard', async (_req, res) => {
         return res.status(500).json({ ok: false, error: result.error });
     }
     return res.json({ ok: true, leaderboard: result.data });
+});
+
+// Neural Male & Female Voice Pools for all 20 supported languages
+const NEURAL_VOICES: Record<string, { male: string[]; female: string[] }> = {
+    en: {
+        male: ['en-US-AndrewNeural', 'en-US-BrianNeural', 'en-GB-RyanNeural', 'en-US-GuyNeural'],
+        female: ['en-US-AvaNeural', 'en-US-EmmaNeural', 'en-GB-LibbyNeural', 'en-US-AriaNeural'],
+    },
+    zh: {
+        male: ['zh-CN-YunxiNeural', 'zh-CN-YunjianNeural', 'zh-CN-YunxiaNeural'],
+        female: ['zh-CN-XiaoxiaoNeural', 'zh-CN-XiaoyiNeural'],
+    },
+    hi: {
+        male: ['hi-IN-MadhurNeural'],
+        female: ['hi-IN-SwaraNeural'],
+    },
+    es: {
+        male: ['es-MX-JorgeNeural', 'es-ES-AlvaroNeural', 'es-AR-TomasNeural', 'es-CO-GonzaloNeural'],
+        female: ['es-MX-DaliaNeural', 'es-ES-ElviraNeural', 'es-ES-XimenaNeural', 'es-AR-ElenaNeural'],
+    },
+    fr: {
+        male: ['fr-FR-HenriNeural', 'fr-FR-RemyMultilingualNeural', 'fr-CA-JeanNeural'],
+        female: ['fr-FR-DeniseNeural', 'fr-FR-VivienneMultilingualNeural', 'fr-FR-EloiseNeural'],
+    },
+    ar: {
+        male: ['ar-EG-ShakirNeural', 'ar-SA-HamedNeural', 'ar-IQ-BasselNeural'],
+        female: ['ar-EG-SalmaNeural', 'ar-SA-ZariyahNeural', 'ar-IQ-RanaNeural'],
+    },
+    bn: {
+        male: ['bn-BD-PradeepNeural', 'bn-IN-BashkarNeural'],
+        female: ['bn-BD-NabanitaNeural', 'bn-IN-TanishaaNeural'],
+    },
+    pt: {
+        male: ['pt-BR-AntonioNeural', 'pt-PT-DuarteNeural'],
+        female: ['pt-BR-FranciscaNeural', 'pt-BR-ThalitaMultilingualNeural', 'pt-PT-RaquelNeural'],
+    },
+    ru: {
+        male: ['ru-RU-DmitryNeural'],
+        female: ['ru-RU-SvetlanaNeural'],
+    },
+    ur: {
+        male: ['ur-PK-AsadNeural', 'ur-IN-SalmanNeural'],
+        female: ['ur-PK-UzmaNeural', 'ur-IN-GulNeural'],
+    },
+    id: {
+        male: ['id-ID-ArdiNeural'],
+        female: ['id-ID-GadisNeural'],
+    },
+    de: {
+        male: ['de-DE-ChristophNeural', 'de-AT-JonasNeural', 'de-CH-JanNeural'],
+        female: ['de-DE-TanjaNeural', 'de-AT-IngridNeural', 'de-CH-LeniNeural'],
+    },
+    ja: {
+        male: ['ja-JP-KeitaNeural'],
+        female: ['ja-JP-NanamiNeural'],
+    },
+    tr: {
+        male: ['tr-TR-AhmetNeural'],
+        female: ['tr-TR-EmelNeural'],
+    },
+    vi: {
+        male: ['vi-VN-NamMinhNeural'],
+        female: ['vi-VN-HoaiMyNeural'],
+    },
+    ko: {
+        male: ['ko-KR-InJoonNeural', 'ko-KR-HyunsuMultilingualNeural'],
+        female: ['ko-KR-SunHiNeural'],
+    },
+    it: {
+        male: ['it-IT-DiegoNeural', 'it-IT-GiuseppeMultilingualNeural'],
+        female: ['it-IT-ElsaNeural', 'it-IT-IsabellaNeural'],
+    },
+    fa: {
+        male: ['fa-IR-FaridNeural'],
+        female: ['fa-IR-DilaraNeural'],
+    },
+    ta: {
+        male: ['ta-IN-ValluvarNeural', 'ta-SG-AnbuNeural'],
+        female: ['ta-IN-PallaviNeural', 'ta-SG-VenbaNeural'],
+    },
+    te: {
+        male: ['te-IN-MohanNeural'],
+        female: ['te-IN-ShrutiNeural'],
+    },
+};
+
+const GOOGLE_TTS_LANG_MAP: Record<string, string> = {
+    en: 'en', zh: 'zh-CN', hi: 'hi', es: 'es', fr: 'fr', ar: 'ar', bn: 'bn', pt: 'pt', ru: 'ru', ur: 'ur',
+    id: 'id', de: 'de', ja: 'ja', tr: 'tr', vi: 'vi', ko: 'ko', it: 'it', fa: 'fa', ta: 'ta', te: 'te',
+};
+
+const TTS_SEAT_PROSODY: { rate: string; pitch: string }[] = [
+    { rate: '+2%', pitch: '+0Hz' },
+    { rate: '+6%', pitch: '+4Hz' },
+    { rate: '-2%', pitch: '-4Hz' },
+    { rate: '+4%', pitch: '+2Hz' },
+];
+
+const TTS_CACHE_MAX = 800;
+const ttsAudioCache = new Map<string, Buffer>();
+
+function getCachedTts(key: string): Buffer | undefined {
+    const hit = ttsAudioCache.get(key);
+    if (!hit) return undefined;
+    // Refresh LRU order
+    ttsAudioCache.delete(key);
+    ttsAudioCache.set(key, hit);
+    return hit;
+}
+
+function setCachedTts(key: string, buf: Buffer) {
+    if (ttsAudioCache.has(key)) {
+        ttsAudioCache.delete(key);
+    } else if (ttsAudioCache.size >= TTS_CACHE_MAX) {
+        const oldest = ttsAudioCache.keys().next().value;
+        if (oldest) ttsAudioCache.delete(oldest);
+    }
+    ttsAudioCache.set(key, buf);
+}
+
+function escapeXmlForSsml(input: string): string {
+    return input
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+
+function cleanTtsText(raw: string): string {
+    return raw
+        .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, '')
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+async function synthesizeEdgeTtsBuffer(
+    voiceName: string,
+    escapedText: string,
+    rate: string,
+    pitch: string,
+): Promise<Buffer> {
+    const tts = new MsEdgeTTS({ connectionTimeoutMs: 7000, synthesisTimeoutMs: 12000 });
+    try {
+        await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+        const { audioStream } = tts.toStream(escapedText, { rate, pitch });
+        const chunks: Buffer[] = [];
+        const buf = await new Promise<Buffer>((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('TTS stream timeout')), 12000);
+            audioStream.on('data', (chunk: Buffer | Uint8Array) => {
+                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            });
+            audioStream.on('end', () => {
+                clearTimeout(timer);
+                resolve(Buffer.concat(chunks));
+            });
+            audioStream.on('error', (err: Error) => {
+                clearTimeout(timer);
+                reject(err);
+            });
+        });
+        if (!buf || buf.byteLength < 64) {
+            throw new Error('Empty TTS audio stream');
+        }
+        return buf;
+    } finally {
+        try {
+            tts.close();
+        } catch {
+            /* ignore close cleanup */
+        }
+    }
+}
+
+async function fetchGoogleFallbackTts(text: string, baseLang: string): Promise<Buffer | null> {
+    const tl = GOOGLE_TTS_LANG_MAP[baseLang] || 'en';
+    const q = text.slice(0, 200);
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(q)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    try {
+        const resp = await fetch(url, {
+            signal: controller.signal,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
+            },
+        });
+        if (!resp.ok) return null;
+        const arr = await resp.arrayBuffer();
+        const buf = Buffer.from(arr);
+        return buf.byteLength >= 64 ? buf : null;
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+app.get('/api/tts', async (req, res) => {
+    const rawText = typeof req.query.text === 'string' ? req.query.text : '';
+    const cleanText = cleanTtsText(rawText);
+    if (!cleanText || cleanText.length > 320) {
+        return res.status(400).json({
+            ok: false,
+            error: !cleanText ? 'Missing text parameter' : 'Text exceeds 320 character limit',
+        });
+    }
+
+    const rawLang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
+    const baseLangCandidate = rawLang.toLowerCase().trim().split(/[-_]/)[0] || 'en';
+    const baseLang = NEURAL_VOICES[baseLangCandidate] ? baseLangCandidate : 'en';
+
+    const rawGender = typeof req.query.gender === 'string' ? req.query.gender.toLowerCase().trim() : 'male';
+    const gender: 'male' | 'female' = rawGender === 'female' ? 'female' : 'male';
+
+    const parsedSeat = Number.parseInt(String(req.query.seat ?? '0'), 10);
+    const seatVariant = Number.isFinite(parsedSeat) ? ((parsedSeat % 4) + 4) % 4 : 0;
+
+    const cacheKey = `${baseLang}:${gender}:${seatVariant}:${cleanText}`;
+    const cached = getCachedTts(cacheKey);
+    if (cached) {
+        res.set({
+            'Content-Type': 'audio/mpeg',
+            'Cache-Control': 'public, max-age=86400',
+        });
+        return res.status(200).send(cached);
+    }
+
+    const pool = NEURAL_VOICES[baseLang][gender];
+    const primaryVoice = pool[seatVariant % pool.length];
+    const seatProsody = TTS_SEAT_PROSODY[seatVariant];
+    const escapedText = escapeXmlForSsml(cleanText);
+
+    const candidates: { voice: string; rate: string; pitch: string }[] = [
+        { voice: primaryVoice, rate: seatProsody.rate, pitch: seatProsody.pitch },
+    ];
+    if (pool.length > 1) {
+        const altVoice = pool[(seatVariant + 1) % pool.length];
+        candidates.push({ voice: altVoice, rate: '+0%', pitch: '+0Hz' });
+    } else {
+        candidates.push({
+            voice: primaryVoice,
+            rate: '+0%',
+            pitch: gender === 'female' ? '+6Hz' : '-6Hz',
+        });
+    }
+
+    let mp3Buf: Buffer | null = null;
+    for (const candidate of candidates) {
+        try {
+            mp3Buf = await synthesizeEdgeTtsBuffer(candidate.voice, escapedText, candidate.rate, candidate.pitch);
+            if (mp3Buf) break;
+        } catch {
+            // Try next neural candidate
+        }
+    }
+
+    if (!mp3Buf) {
+        mp3Buf = await fetchGoogleFallbackTts(cleanText, baseLang);
+    }
+
+    if (!mp3Buf) {
+        return res.status(502).json({ ok: false, error: 'TTS synthesis temporarily unavailable' });
+    }
+
+    setCachedTts(cacheKey, mp3Buf);
+    res.set({
+        'Content-Type': 'audio/mpeg',
+        'Cache-Control': 'public, max-age=86400',
+    });
+    return res.status(200).send(mp3Buf);
 });
 
 // Socket.IO event router

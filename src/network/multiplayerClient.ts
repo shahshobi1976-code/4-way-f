@@ -435,20 +435,35 @@ class MultiplayerClient {
             }
             this.notify();
 
+            const startedAt = store.get().matchStartedAt ?? this.roomState?.startedAt ?? null;
+            const matchDurationSec = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : null;
+
             const rows = data.rankings && data.rankings.length > 0
-                ? data.rankings.map((r: any) => ({
+                ? data.rankings.map((r: any, idx: number) => ({
                       idx: r.playerIndex,
                       pct: r.rank === 1 ? 100 : Math.round(r.progress || 0),
                       captures: typeof r.capturesMade === 'number' ? r.capturesMade : this.roomState?.players[r.playerIndex]?.capturesMade,
+                      timesCaptured: typeof r.timesCaptured === 'number' ? r.timesCaptured : 0,
                       penalties: typeof r.penalties === 'number' ? r.penalties : this.roomState?.players[r.playerIndex]?.penalties,
+                      rank: typeof r.rank === 'number' ? r.rank : idx + 1,
                   }))
                 : [0, 1, 2, 3].map((p) => ({
                       idx: p,
                       pct: p === data.winner ? 100 : 0,
                       captures: this.roomState?.players[p]?.capturesMade ?? 0,
+                      timesCaptured: 0,
                       penalties: this.roomState?.players[p]?.penalties ?? 0,
+                      rank: p === data.winner ? 1 : p + 2,
                   }));
-            store.patch({ result: rows, popup: null, wishUsable: false });
+            store.patch({
+                result: rows,
+                matchOver: true,
+                winner: data.winner,
+                winAnimationCompleted: false,
+                matchDurationSec,
+                popup: null,
+                wishUsable: false,
+            });
 
             if (bus.onRemoteGameOver) {
                 bus.onRemoteGameOver(data.winner, data.rankings);
@@ -479,14 +494,16 @@ class MultiplayerClient {
                 let reacted = false;
                 for (let s = 0; s < players.length; s++) {
                     const pl = players[s];
-                    if (!pl || !pl.isAI || s === data.targetSeat || this.mutedSeats.has(s)) continue;
+                    if (!pl || !pl.isAI || s === data.targetSeat || this.isSeatMuted(s)) continue;
                     if (data.kind !== 'dethrone_alert' && s === data.actorSeat) continue;
+                    const reactionEmoji = pool[s % pool.length];
                     nextReactions[s] = {
                         seatIndex: s,
-                        emoji: pool[s % pool.length],
+                        emoji: reactionEmoji,
                         until,
                         key: Date.now() + s * 17 + Math.random(),
                     };
+                    bus.onRemoteReaction?.(s, reactionEmoji);
                     reacted = true;
                 }
                 if (reacted) {
@@ -542,7 +559,7 @@ class MultiplayerClient {
         this.socket.on(
             'ludo:chat',
             (data: { sender: string; avatar?: string; text: string; emoji?: string; seatIndex: number; timestamp: number; messageCount: number }) => {
-                if (this.mutedSeats.has(data.seatIndex)) return;
+                if (this.isSeatMuted(data.seatIndex)) return;
                 const avatar = data.avatar || this.roomState?.players[data.seatIndex]?.avatar || '💬';
                 const display = data.emoji ? (data.text ? `${data.emoji} ${data.text}` : data.emoji) : data.text;
                 this.recentChat = {
@@ -568,14 +585,16 @@ class MultiplayerClient {
                 });
                 this.notify();
 
-                if (bus.chat && display) {
+                if (data.emoji && !data.text?.trim()) {
+                    bus.onRemoteReaction?.(data.seatIndex, data.emoji);
+                } else if (bus.chat && display) {
                     bus.chat(data.seatIndex, display, { voice: false });
                 }
             },
         );
 
         this.socket.on('ludo:reaction', (data: { seatIndex: number; emoji: string; sender?: string; timestamp?: number }) => {
-            if (this.mutedSeats.has(data.seatIndex)) return;
+            if (this.isSeatMuted(data.seatIndex)) return;
             const until = Date.now() + 2500;
             this.activeReactions = {
                 ...this.activeReactions,
@@ -587,6 +606,7 @@ class MultiplayerClient {
                 },
             };
             this.scheduleReactionCleanup();
+            bus.onRemoteReaction?.(data.seatIndex, data.emoji);
             this.notify();
         });
 
@@ -808,13 +828,32 @@ class MultiplayerClient {
         const myP = this.myPlayerIndex !== null ? state.players[this.myPlayerIndex] : null;
         const myWish = myP?.wish || null;
         const myWishDelay = typeof myP?.wishRollsRemaining === 'number' ? myP.wishRollsRemaining : (myWish ? 4 : 0);
+        const isGameOver = state.phase === 'game_over' && state.winner !== null && state.winner >= 0;
+        const remoteRows = isGameOver && state.rankings && state.rankings.length > 0
+            ? state.rankings.map((r: any, idx: number) => ({
+                  idx: r.playerIndex,
+                  pct: r.rank === 1 ? 100 : Math.round(r.progress || 0),
+                  captures: typeof r.capturesMade === 'number' ? r.capturesMade : state.players[r.playerIndex]?.capturesMade ?? 0,
+                  timesCaptured: typeof r.timesCaptured === 'number' ? r.timesCaptured : 0,
+                  penalties: typeof r.penalties === 'number' ? r.penalties : state.players[r.playerIndex]?.penalties ?? 0,
+                  rank: typeof r.rank === 'number' ? r.rank : idx + 1,
+              }))
+            : null;
+        const startedAt = state.startedAt || Date.now();
+        const matchDurationSec = isGameOver && startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : null;
+
         store.patch({
             phase: 'playing',
             mode: 4,
             active,
             modal: null,
             gameId: store.get().gameId + 1,
-            result: null,
+            result: remoteRows,
+            matchOver: isGameOver,
+            winner: isGameOver ? state.winner : null,
+            winAnimationCompleted: false,
+            matchStartedAt: startedAt,
+            matchDurationSec,
             popup: null,
             rivalry: null,
             grudges: createEmptyGrudges(),
@@ -1044,15 +1083,17 @@ class MultiplayerClient {
     }
 
     public isSeatMuted(seatIndex: number): boolean {
-        return this.mutedSeats.has(seatIndex);
+        return this.mutedSeats.has(seatIndex) || store.get().mutedSeats.includes(seatIndex);
     }
 
     public toggleSeatMute(seatIndex: number) {
-        if (seatIndex === this.myPlayerIndex) return;
+        if (this.roomCode && seatIndex === this.myPlayerIndex) return;
         const next = new Set(this.mutedSeats);
-        if (next.has(seatIndex)) next.delete(seatIndex);
-        else next.add(seatIndex);
+        const nowMuted = !next.has(seatIndex);
+        if (nowMuted) next.add(seatIndex);
+        else next.delete(seatIndex);
         this.mutedSeats = next;
+        store.setSeatMuted(seatIndex, nowMuted);
         this.notify();
     }
 
@@ -1241,6 +1282,8 @@ class MultiplayerClient {
             grudges: createEmptyGrudges(),
             rivalryBanner: null,
             localReactions: {},
+            mutedSeats: [],
+            speakingSeat: null,
         });
     }
 }

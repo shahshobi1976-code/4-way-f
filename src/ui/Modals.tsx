@@ -11,8 +11,8 @@ import { Chip, Modal, Toggle, U } from './kit';
 import { MultiplayerLobbyModal } from './MultiplayerLobbyModal';
 import { TutorialModal } from './TutorialModal';
 import { multiplayerClient } from '../network/multiplayerClient';
-import { preloadRewardedAd, showRewardedAd } from '../ads/adService';
-import { unlockSpecificItem, useProgression, type UnlockCategory } from '../state/progression';
+import { preloadRewardedAd, showRewardedAd } from '../sdk/adService';
+import { unlockSpecificItem, useProgression, type UnlockCategory } from '../sdk/progression';
 import {
     UniversalAudioCapture,
     probeMicrophoneStatus,
@@ -421,7 +421,17 @@ function Settings() {
                                 if (multiplayerClient.roomCode) {
                                     multiplayerClient.leaveRoom();
                                 }
-                                store.patch({ modal: null, phase: 'menu', result: null, popup: null });
+                                store.patch({
+                                    modal: null,
+                                    phase: 'menu',
+                                    result: null,
+                                    matchOver: false,
+                                    winner: null,
+                                    winAnimationCompleted: false,
+                                    matchStartedAt: null,
+                                    matchDurationSec: null,
+                                    popup: null,
+                                });
                             }}
                             className="w-full py-2 rounded-xl bg-red-500/25 border border-red-500/40 font-extrabold text-red-200 hover:bg-red-500/40 transition-colors text-xs uppercase tracking-wider mt-1 cursor-pointer"
                         >
@@ -542,8 +552,9 @@ function Profile({ idx }: { idx: number }) {
     const isMultiplayer = !!multiplayerClient.roomCode;
     const mySeat = multiplayerClient.myPlayerIndex ?? 0;
     const roomPlayer = multiplayerClient.roomState?.players[idx];
+    const mutedSeats = useStore((s) => s.mutedSeats);
     const isMe = isMultiplayer ? idx === mySeat : idx === 0;
-    const isMuted = isMultiplayer && multiplayerClient.isSeatMuted(idx);
+    const isMuted = isMultiplayer ? multiplayerClient.isSeatMuted(idx) : mutedSeats.includes(idx);
     const canWhisper = isMultiplayer && !isMe && !!roomPlayer && !roomPlayer.isAI && roomPlayer.connected;
     const nm = (p.name || '').trim() || colorName(lang, idx);
 
@@ -571,6 +582,8 @@ function Profile({ idx }: { idx: number }) {
     const sendReactionEmoji = (em: string) => {
         if (isMultiplayer) {
             void multiplayerClient.sendReaction(em);
+        } else if (bus.react) {
+            bus.react(idx, em);
         } else {
             bus.chat?.(idx, em, { voice: false });
         }
@@ -633,7 +646,7 @@ function Profile({ idx }: { idx: number }) {
                     {p.ai ? 'AI • Playing' : roomPlayer && !roomPlayer.connected ? 'Offline • Grace' : '● Online • Playing'}
                 </div>
 
-                {isMultiplayer && !isMe && (
+                {!isMe && (
                     <div className="flex items-center gap-1.5">
                         {canWhisper && (
                             <button
@@ -649,7 +662,10 @@ function Profile({ idx }: { idx: number }) {
                         )}
                         <button
                             type="button"
-                            onClick={() => multiplayerClient.toggleSeatMute(idx)}
+                            onClick={() => {
+                                if (isMultiplayer) multiplayerClient.toggleSeatMute(idx);
+                                else store.toggleSeatMute(idx);
+                            }}
                             className={`px-2.5 py-1 rounded-lg border font-black text-xs cursor-pointer ${
                                 isMuted
                                     ? 'bg-red-950/80 border-red-400 text-red-200'

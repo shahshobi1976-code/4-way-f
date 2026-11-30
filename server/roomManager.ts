@@ -33,6 +33,7 @@ import {
     type Tokens,
 } from '../src/game/rules';
 import {
+    AI_EVENT_LINE_COUNT,
     pickBanterIndex,
     pickRivalryCalloutIndex,
     AI_PERSONALITIES,
@@ -45,6 +46,8 @@ import {
     type BanterEvent,
     type RivalryCalloutKind,
 } from '../src/game/banter';
+
+export const AI_DIALOGUE_LINE_COUNT = AI_EVENT_LINE_COUNT;
 import {
     generateGuestIdentity,
     getRecordsConfig,
@@ -117,7 +120,9 @@ export interface ClientRoomState {
     dice: [number, number] | null;
     diceUsed: [boolean, boolean];
     winner: number | null;
-    rankings: { playerIndex: number; name: string; avatar: string; rank: number; progress?: number; capturesMade?: number; penalties?: number }[];
+    rankings: { playerIndex: number; name: string; avatar: string; rank: number; progress?: number; capturesMade?: number; timesCaptured?: number; penalties?: number }[];
+    startedAt?: number;
+    endedAt?: number;
     turnTimeSec?: number;
     maxPlayers?: number;
     secretWhispers?: boolean;
@@ -141,7 +146,7 @@ export interface Room {
     dice: [number, number] | null;
     diceUsed: [boolean, boolean];
     winner: number | null;
-    rankings: { playerIndex: number; name: string; avatar: string; rank: number; progress?: number; capturesMade?: number; penalties?: number }[];
+    rankings: { playerIndex: number; name: string; avatar: string; rank: number; progress?: number; capturesMade?: number; timesCaptured?: number; penalties?: number }[];
     rematchVotes: Set<string>;
     startedAt?: number;
     endedAt?: number;
@@ -235,7 +240,8 @@ class RoomManager {
         if (isHigh && now - prev < minGap) return;
         this.aiBanterCooldowns.set(key, now);
         const seatPersonality = player.personality || room.botPersonalities?.[seatIndex] || getPersonalityForSeat(seatIndex);
-        const { lineIdx, personality } = pickBanterIndex(event, seatIndex, seatPersonality);
+        const { lineIdx: pickedIdx, personality } = pickBanterIndex(event, seatIndex, seatPersonality);
+        const lineIdx = Math.abs(Math.floor(pickedIdx)) % AI_DIALOGUE_LINE_COUNT;
         this.broadcast(room.code, 'ai_banter', {
             seatIndex,
             event,
@@ -478,6 +484,8 @@ class RoomManager {
             diceUsed: room.diceUsed,
             winner: room.winner,
             rankings: room.rankings,
+            startedAt: room.startedAt,
+            endedAt: room.endedAt,
             turnTimeSec: room.turnTimeSec ?? 90,
             maxPlayers: 4,
             secretWhispers: !!room.secretWhispers,
@@ -1714,6 +1722,7 @@ class RoomManager {
             rank: rIdx + 1,
             progress: rIdx === 0 ? 100 : Math.round(calculateProgress(room.tokens, item.seat)),
             capturesMade: room.capturesMade[item.seat] || 0,
+            timesCaptured: room.timesCaptured[item.seat] || 0,
             penalties: room.penalties[item.seat] || 0,
         }));
 

@@ -3,7 +3,7 @@ import { store, useStore } from '../state/store';
 import { bus } from '../game/bus';
 import { RoundBtn, U } from './kit';
 import { UniversalAudioCapture, type AudioCaptureResult } from '../game/audioCapture';
-import { preloadRewardedAd, showRewardedAd } from '../ads/adService';
+import { preloadRewardedAd, showRewardedAd } from '../sdk/adService';
 
 /**
  * Ask the browser to lock the screen to landscape. Browsers refuse unless this is

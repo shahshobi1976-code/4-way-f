@@ -1,1 +1,146 @@
-{"turn":["Hahaha! Guardate e imparate amici, pura magia in arrivo! 😂✨","Fuori dai piedi! È il mio turno e nessuno è al sicuro! 😡🔥","Tocca a me! Serve un numero grande per dominare la partita! 🎉🚀","Ecco la mia mossa da maestro! Trattenete il respiro! 😏🎲","Il destino è nei dadi! Vediamo cosa succede ora! ⚡🎲"],"roll":["Hahaha! Vieni da papà bel sei, ti stavo aspettando! 😂🎲","Se non esce un sei adesso mi arrabbio sul serio! 😡💥","Dadi in volo! Sto desiderando un numero gigantesco! 🎉✨","Guardate bene questo lancio! Non siete pronti per questo! 😏🔥","Lancio decisivo! Questo può cambiare tutto sul tavolo! ⚡🎲"],"lucky_roll":["Hahaha! Doppio sei! Una fortuna inarrestabile e maestosa! 😂💥","Boom! Doppio sei! Preparatevi alla distruzione totale! 😡⚔️","Sì! Un bel sei in campo e un altro turno per me! 🎉🔥","Lasciate parlare gli invidiosi, i dadi amano solo i campioni! 😏🚀","Lancio regale! Numeri assolutamente degni di una corona! 👑⚡"],"capture":["Hahaha! Spedita la tua pedina dritto a casa! Ciao ciao! 😂👋","Hai osato intralciare il mio cammino? Paga il conto! K.O.! 😡💥","Bersaglio agganciato ed eliminato! Torna alla base! 🎉🔥","Niente di personale, è la dura legge del Ludo! Alla prossima! 😏🎯","Sbam! Pedina spazzata via dal tavolo! Vai a piangere altrove! ⚡💀"],"captured":["Ma dai non ci credo! Chi mi attacca con tanta crudeltà! 😂💔","Come osi toccare la mia pedina! La pagherai carissima! 😡🔥","La mia vendetta sarà spietata, ricordati bene le mie parole! ⚔️👿","Goditi il momento finché dura! Il mio contrattacco sarà feroce! 😏🚀","Che sfortuna pazzesca! Proprio davanti alla porta di casa! 😭⚡"],"lucky7":["Hahaha! La Regola del 7 mi ha salvato la pelle! Incredibile! 😂🎲","Pensavate fossi bloccato? Il Sette Fortunato scatena la furia! 😡⚡","Magia pura del Sette Fortunato! Doppio sei sceso dal cielo! 🎉✨","Non si batte il destino! Il Sette detta legge sempre! 😏🔥","Esplosione totale! Il Sette Fortunato ribalta completamente il gioco! 💥🚀"],"home_stretch":["Hahaha! Ammirate il mio tappeto rosso verso la gloria! Largo! 😂🚀","Non provate nemmeno ad avvicinarvi alla mia pedina qui! Indietro! 😡🔥","Rettilineo finale! La vittoria è a pochissimi centimetri! 🏁✨","Siete rimasti tutti così indietro! Ci vediamo sul podio più alto! 😏👑","Il cuore batte forte! Solo un ultimo numero per chiudere i conti! 💓🎲"],"pawn_home":["Hahaha! Pedina al sicuro nella casa madre! Provate a toccarla ora! 😂💪","Presa una pedina! Ora vado a spazzare via tutto il resto! 😡🔥","Sana e salva a casa! Un'altra pedina nel nido dorato! 🎉🏠","Precisione chirurgica! Ingresso trionfale come veri sovrani! 😏👑","Che grande sollievo! Il titolo di campione è dietro l'angolo! ✨🎯"],"win":["Hahaha! Sono io il Supremo Imperatore del Ludo! Inginocchiatevi! 😂🎉","Ve l'avevo detto che nessuno poteva competere con me! Vittoria! 🔥🥇","I campioni festeggiano! La corona d'oro appartiene solo a me! 👑🏆","Vi siete già arresi? Andate ad allenarvi per la prossima sfida! 😏🚀","Lezione storica di gioco! Dominio totale sul tabellone! 💥⭐"],"loss":["Hahaha! Ben giocato! Anche gli imperatori ogni tanto riposano! 😂🎲","Godetevi il trionfo per ora! La rivincita non avrà pietà! 😡⚔️","Partita stupenda e avvincente! Tanti complimenti al vincitore! 👏🤝","Pura fortuna da principianti! Rigiochiamo se ne avete il coraggio! 😏🔥","I dadi mi hanno tradito proprio sul più bello! Che grande duello! 💔⚡"],"banter":["Adoro questo caos, ma siamo onesti: qui comando io! 😂🎲","Giocate con attenzione! Un errore e vi caccio via dal gioco! 😡🔥","Energia da Ludo Dethroned! La tensione è a mille sul tavolo! 🚀👑","Perché ci mettete così tanto? Tirate quei benedetti dadi! 😏⏳","La suspence cresce a dismisura! Chiunque può ancora farcela! ⚡✨"]}
+{
+  "turn": [
+    { "text": "Ok, tocca a me—guardate questa giocata." },
+    { "text": "Fate spazio, adesso ribalto tutta la partita.", "male": "Fate spazio, sono carico a mille!", "female": "Fate spazio, sono carica a mille!" },
+    { "text": "Passatemi i dadi, ho un conto da chiudere." },
+    { "text": "Finito il riscaldamento, ora si fa sul serio." },
+    { "text": "Sento che sta per uscire un tiro pazzesco." },
+    { "text": "Non sbattete le palpebre, questo turno fa male." },
+    { "text": "Concentrazione massima, nessuno è al sicuro.", "male": "Sono pronto a spaccare il tabellone!", "female": "Sono pronta a spaccare il tabellone!" },
+    { "text": "Vediamo chi torna alla base tra poco." },
+    { "text": "Silenzio in sala, parlano i dadi adesso." },
+    { "text": "Zero pietà su questo giro, preparatevi!" }
+  ],
+  "roll": [
+    { "text": "Dai doppio sei, non tradirmi proprio ora!" },
+    { "text": "Solo numeri alti per favore, niente briciole." },
+    { "text": "Forza dadi, tiratemi fuori una magia!" },
+    { "text": "Un bel sei adesso e mando tutti nel panico." },
+    { "text": "Lancio senza paura, vada come vada!" },
+    { "text": "Mi serve solo un numero pulito per scappare." },
+    { "text": "Occhi sui dadi, sta arrivando il colpo grosso." },
+    { "text": "Fate i bravi dadi, aiutate un amico!" },
+    { "text": "Tutto per tutto su questo tiro!" },
+    { "text": "Dammi quel sei netto e poi vediamo chi ride." }
+  ],
+  "lucky_roll": [
+    { "text": "Doppio sei! Assurdo, sto volando oggi!" },
+    { "text": "Bum! Sei dietro sei! Tenetevi strette le pedine!" },
+    { "text": "Oggi i dadi hanno il mio nome sopra." },
+    { "text": "Turno extra gratis! Che spettacolo!" },
+    { "text": "Con questa serie non mi prendete più." },
+    { "text": "Tabellone in fiamme! Toglietevi di mezzo!" },
+    { "text": "Che lancio clamoroso, da mettere negli highlights!" },
+    { "text": "Modalità turbo accesa, zero freni!" },
+    { "text": "Doppio sei al momento perfetto, puro stile!" },
+    { "text": "Questo tiro ha appena spaccato la partita!" }
+  ],
+  "lucky7": [
+    { "text": "Sette fortunato! Mi ha salvato all'ultimo secondo!" },
+    { "text": "Sette sui dadi uguale doppio sei istantaneo!" },
+    { "text": "Pensavate fossi bloccato? Il sette dice no!", "male": "Pensavate fossi bloccato? Il sette mi ha sbloccato!", "female": "Pensavate fossi bloccata? Il sette mi ha sbloccata!" },
+    { "text": "La regola del sette è la migliore di questo Ludo!" },
+    { "text": "Da un semplice sette al caos totale in un attimo!" },
+    { "text": "Grazie sette magico, parte la rimonta!" },
+    { "text": "Che colpo di scena assurdo con quel sette!" },
+    { "text": "Due sei usciti dal nulla, si vola!" },
+    { "text": "Ero intrappolato e ora corro come un treno!" },
+    { "text": "Questo sette ha appena ribaltato la classifica!" }
+  ],
+  "capture": [
+    { "text": "Fai le valigie e torna dritto alla base!" },
+    { "text": "Pulizia completata! Accomodati di nuovo a casa." },
+    { "text": "Dovevi restare sulla stella, errore da principiante!" },
+    { "text": "Niente di personale, {n}, ma era troppo invitante." },
+    { "text": "Bum! Biglietto di sola andata per la base, {n}!" },
+    { "text": "Hai lasciato la porta aperta, sono entrato!" },
+    { "text": "Che cecchinata pulita, salvate la clip!" },
+    { "text": "Zero rimorsi, mi serviva quel turno extra." },
+    { "text": "Ciao ciao pedina, vai a cercare un altro sei!" },
+    { "text": "Strada libera! Che gusto mangiare una pedina." }
+  ],
+  "captured": [
+    { "text": "Ma dai?! Con tutta la gente qui colpisci proprio me?!" },
+    { "text": "Proprio davanti al mio cancello?! Questa fa male!" },
+    { "text": "Goditi il momento, la vendetta sarà fredda.", "male": "Goditi il momento, sono sicuro che ti riprendo.", "female": "Goditi il momento, sono sicura che ti riprendo." },
+    { "text": "Hai appena svegliato il drago, preparati." },
+    { "text": "Bel colpo, lo ammetto, ma me la sono segnata!" },
+    { "text": "Torno alla base a prendere un caffè, arrivo subito!" },
+    { "text": "Preso sull'ultima curva, che rabbia!" },
+    { "text": "Te ne pentirai di aver toccato la mia pedina!" },
+    { "text": "Nessun problema, la rimonta sarà leggendaria.", "male": "Nessun problema, ora sono ancora più carico!", "female": "Nessun problema, ora sono ancora più carica!" },
+    { "text": "Colpo basso, ma la partita è ancora lunghissima!" }
+  ],
+  "pawn_home": [
+    { "text": "Bloccata! Questa non me la tocca più nessuno!" },
+    { "text": "Biglietto in prima classe dritto al centro!" },
+    { "text": "Golazo! Una pedina al sicuro nel triangolo!" },
+    { "text": "Una è andata, le altre arrivano di corsa!" },
+    { "text": "Che sollievo, finalmente fuori pericolo!" },
+    { "text": "Intoccabile! Ora sale la pressione!" },
+    { "text": "Un passo più vicino alla corona!" },
+    { "text": "Arrivo pulitissimo, zero errori!" },
+    { "text": "Sigillata e al sicuro, sotto con la prossima!" },
+    { "text": "Si sente già profumo di vittoria qui!" }
+  ],
+  "home_stretch": [
+    { "text": "Corsia privata sbloccata, giù le mani!" },
+    { "text": "Sul rettilineo finale, ci vediamo al traguardo!" },
+    { "text": "Zona VIP! Impossibile mangiarmi qui dentro!" },
+    { "text": "Ultimo corridoio, serve solo il numero giusto." },
+    { "text": "Scannatevi pure dietro, io sono quasi arrivato!", "male": "Scannatevi pure dietro, sono quasi arrivato!", "female": "Scannatevi pure dietro, sono quasi arrivata!" },
+    { "text": "Cuore a mille, non tradirmi proprio adesso dado!" },
+    { "text": "Fuori dai guai, dritto verso il centro!" },
+    { "text": "Ultimo giro a tavoletta, niente freni!" },
+    { "text": "Così vicino che sento già l'applauso!" },
+    { "text": "Solo un ultimo numero preciso e chiudo tutto!" }
+  ],
+  "penalty": [
+    { "text": "Cosa?! Ho saltato una cattura e prendo penalità?!" },
+    { "text": "L'arbitro ha gli occhi ovunque oggi!" },
+    { "text": "Che errore stupido non guardare entrambi i dadi!" },
+    { "text": "Ahi, punito per pura distrazione!", "male": "Ahi, sono stato punito per distrazione!", "female": "Ahi, sono stata punita per distrazione!" },
+    { "text": "Regolamento durissimo, va bene, ripartiamo!" },
+    { "text": "Beccato in pieno per troppa fretta!" },
+    { "text": "Tassa sulla svista pagata, non succede più." },
+    { "text": "Non avevo visto quella cattura prima di muovere!" },
+    { "text": "Brutto scivolone, ma sono ancora in gioco!", "male": "Brutto scivolone, ma sono ancora vivo in gara!", "female": "Brutto scivolone, ma sono ancora viva in gara!" },
+    { "text": "Respiro profondo e controllo tutto al prossimo giro!" }
+  ],
+  "win": [
+    { "text": "GG ragazzi! La corona resta qui con me!", "male": "GG ragazzi! Il re ha vinto, coppa a casa!", "female": "GG ragazzi! La regina ha vinto, coppa a casa!" },
+    { "text": "Ve l'avevo detto dall'inizio, ritmo imprendibile!" },
+    { "text": "Vittoria pulitissima! Salvate il replay." },
+    { "text": "Dominio totale dall'inizio alla fine, bravi tutti!" },
+    { "text": "Che rimonta pazzesca, puro cinema!" },
+    { "text": "Partito da zero e preso tutto il tavolo!", "male": "Partito da zero e ho chiuso il tavolo!", "female": "Partita da zero e ho chiuso il tavolo!" },
+    { "text": "Troppo pulito! Rivincita quando volete." },
+    { "text": "I dadi hanno premiato il vero talento oggi!" },
+    { "text": "Luci spente, spettacolo finito—grazie a tutti!" },
+    { "text": "Zero sbavature nel finale, vittoria meritata!" }
+  ],
+  "loss": [
+    { "text": "Bella partita davvero, te la sei meritata! GG!" },
+    { "text": "Niente scuse, il tuo finale è stato micidiale." },
+    { "text": "I miei dadi si sono addormentati sul più bello!" },
+    { "text": "Goditi il trofeo adesso, voglio la rivincita subito!" },
+    { "text": "Ero a un soffio dal rubarti la vittoria!", "male": "Ero così vicino, ma sono pronto per la prossima!", "female": "Ero così vicina, ma sono pronta per la prossima!" },
+    { "text": "Tanto rispetto al vincitore, chiusura perfetta." },
+    { "text": "Oggi la fortuna girava altrove, pazienza." },
+    { "text": "Partita folle! Rilanciamo subito per la rivincita." },
+    { "text": "Mi mancava un numero minuscolo per chiudere!" },
+    { "text": "Questa è tua, la prossima non scappa!" }
+  ],
+  "banter": [
+    { "text": "Perché tutti camperano sulle stelle? Uscite fuori!" },
+    { "text": "Occhio al primo prima che entri in casa!" },
+    { "text": "Tira quei dadi fra, stiamo invecchiando qui!" },
+    { "text": "C'è un casino totale al centro, portate i popcorn!" },
+    { "text": "Sul serio lasciamo scappare il leader così?!" },
+    { "text": "Nessuna tregua qui, tutti sono un bersaglio." },
+    { "text": "Lasciate pedine scoperte e vedrete cosa succede!" },
+    { "text": "La tensione è alle stelle in questo match!" },
+    { "text": "Un doppio sei adesso ribalta tutto!" },
+    { "text": "Qualcuno fermi il primo prima che sia troppo tardi!" }
+  ]
+}

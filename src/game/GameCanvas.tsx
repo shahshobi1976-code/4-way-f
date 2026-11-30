@@ -2,14 +2,49 @@ import { useEffect, useRef } from 'react';
 import type { Application } from 'pixi.js';
 import { createPixiApp } from './pixiApp';
 import { createStage } from './stage';
-import { createLudoScene } from './ludoScene';
+import { createLudoScene, type Scene } from './ludoScene';
 import { store, useStore } from '../state/store';
-import { getActiveAdSession, subscribeAdService } from '../ads/adService';
+import { getActiveAdSession, subscribeAdService } from '../sdk/adService';
+
+export interface GameCanvasProps {
+    matchOver?: boolean;
+    winner?: number | null;
+    paused?: boolean;
+    gameStarted?: boolean;
+    aiVoiceMuted?: boolean;
+    mutedSeats?: number[];
+    speakingSeat?: number | null;
+    onWinAnimationComplete?: () => void;
+}
 
 /** React <-> Pixi boundary. StrictMode-safe: a cancelled mount destroys what it created. */
-export function GameCanvas() {
+export function GameCanvas({
+    matchOver = false,
+    winner = null,
+    paused = false,
+    gameStarted = true,
+    aiVoiceMuted = false,
+    mutedSeats = [],
+    speakingSeat = null,
+    onWinAnimationComplete,
+}: GameCanvasProps) {
     const hostRef = useRef<HTMLDivElement>(null);
+    const sceneRef = useRef<Scene | null>(null);
+    const onWinCompleteRef = useRef(onWinAnimationComplete);
+    onWinCompleteRef.current = onWinAnimationComplete;
     const gameId = useStore((s) => s.gameId);
+
+    useEffect(() => {
+        sceneRef.current?.syncState({
+            matchOver,
+            winner,
+            paused,
+            gameStarted,
+            aiVoiceMuted,
+            mutedSeats,
+            speakingSeat,
+        });
+    }, [matchOver, winner, paused, gameStarted, aiVoiceMuted, mutedSeats, speakingSeat]);
 
     useEffect(() => {
         let cancelled = false;
@@ -38,7 +73,26 @@ export function GameCanvas() {
                 players: s.players,
                 active: s.active.slice(),
                 lang: s.settings.lang,
+                onWinAnimationComplete: () => onWinCompleteRef.current?.(),
             });
+            sceneRef.current = scene;
+
+            // Initial mount sync with current matchOver / winner / paused state
+            const snapNow = store.get();
+            scene.syncState({
+                matchOver: snapNow.matchOver,
+                winner: snapNow.winner,
+                paused: snapNow.paused,
+                gameStarted: snapNow.phase === 'playing',
+                aiVoiceMuted: snapNow.settings.aiMute,
+                mutedSeats: snapNow.mutedSeats,
+                speakingSeat: snapNow.speakingSeat,
+            });
+
+            const onRetriggerFireworks = () => {
+                sceneRef.current?.retriggerVictoryFireworks?.();
+            };
+            window.addEventListener('launch-jashan', onRetriggerFireworks);
 
             const syncDimensions = () => {
                 if (cancelled || !host || !app.renderer) return;
@@ -78,6 +132,7 @@ export function GameCanvas() {
             const unsubAd = subscribeAdService(syncTicker);
 
             cleanup = () => {
+                window.removeEventListener('launch-jashan', onRetriggerFireworks);
                 try { ro.disconnect(); } catch {}
                 window.removeEventListener('resize', onOrient);
                 window.removeEventListener('orientationchange', onOrient);
@@ -87,6 +142,7 @@ export function GameCanvas() {
                 } catch {}
                 try { unsub(); } catch {}
                 try { unsubAd(); } catch {}
+                if (sceneRef.current === scene) sceneRef.current = null;
                 try { scene.destroy(); } catch {}
                 try { stage.destroy(); } catch {}
                 try { app.destroy(true, { children: false }); } catch {}

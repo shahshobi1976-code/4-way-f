@@ -4,8 +4,8 @@ import { Application, Circle, Container, Graphics, Rectangle, Sprite, Text } fro
 import type { Stage } from './stage';
 import { DEFAULT_PLAYERS, store, shouldShowCaptureWarning, type PlayerCfg } from '../state/store';
 import { multiplayerClient } from '../network/multiplayerClient';
-import { recordMatchStarted } from '../state/persist';
-import { getActiveAdSession, preloadRewardedAd } from '../ads/adService';
+import { recordMatchStarted } from '../sdk/runSdk';
+import { getActiveAdSession, preloadRewardedAd } from '../sdk/adService';
 import { bus, type NameplateBound } from './bus';
 import { tr, colorName } from '../i18n';
 import {
@@ -33,19 +33,32 @@ import {
     BANTER_HIGH_PRIORITY_COOLDOWN_MS,
     BANTER_ROUTINE_COOLDOWN_MS,
     HIGH_PRIORITY_BANTER_EVENTS,
+    getPersonalityEmote,
     getPersonalityForSeat,
     getRivalryCalloutLine,
     pickBanterLine,
     preloadDialoguePack,
 } from './banter';
 
+export interface SceneStateSync {
+    matchOver?: boolean;
+    winner?: number | null;
+    paused?: boolean;
+    gameStarted?: boolean;
+    aiVoiceMuted?: boolean;
+    mutedSeats?: number[];
+    speakingSeat?: number | null;
+}
 export interface SceneOpts {
     players: PlayerCfg[];
     active: boolean[];
     lang: string;
+    onWinAnimationComplete?: () => void;
 }
 export interface Scene {
     destroy(): void;
+    syncState(next: SceneStateSync): void;
+    retriggerVictoryFireworks?: () => void;
 }
 
 const F = 34; // perspective focal distance in board units
@@ -113,6 +126,7 @@ interface TokView {
     tween: Tween | null;
     movable: boolean;
     flash: number; // ms of red penalty ring left
+    ringMode?: 'classic' | 'custom' | 'flash';
     phase: number;
 }
 
@@ -143,8 +157,17 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     flyLayer.eventMode = 'none';
     flyLayer.interactiveChildren = false;
     const uiLayer = new Container();
+    const fxLayer = new Container();
+    fxLayer.eventMode = 'none';
+    fxLayer.interactiveChildren = false;
+    const fireworkGfx = new Graphics();
+    fireworkGfx.eventMode = 'none';
+    fxLayer.addChild(fireworkGfx);
+    const speechLayer = new Container();
+    speechLayer.eventMode = 'none';
+    speechLayer.interactiveChildren = false;
     const handLayer = new Container();
-    root.addChild(bgFill, bgG, boardG, boardFxG, shadowLayer, burnoutLayer, tokenLayer, plateLayer, flyLayer, uiLayer, handLayer);
+    root.addChild(bgFill, bgG, boardG, boardFxG, shadowLayer, burnoutLayer, tokenLayer, plateLayer, flyLayer, uiLayer, fxLayer, speechLayer, handLayer);
 
     const isOnline = () => {
         return Boolean(
@@ -158,17 +181,23 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     const tokens: Tokens = (isOnline() && multiplayerClient.roomState?.tokens)
         ? multiplayerClient.roomState.tokens.map((r) => r.slice())
         : newTokens();
+    const prevTokenPos: number[][] = tokens.map((r) => r.slice());
     let current = (isOnline() && multiplayerClient.roomState?.currentTurn !== undefined)
         ? multiplayerClient.roomState.currentTurn
         : active.findIndex((a) => a);
     let winner = -1;
-    let ranking: { idx: number; pct: number; captures: number; penalties: number }[] = [];
+    let ranking: { idx: number; pct: number; captures: number; timesCaptured: number; penalties: number; rank: number }[] = [];
     const capturesMade = [0, 0, 0, 0];
+    const timesCaptured = [0, 0, 0, 0];
     const penalties = [0, 0, 0, 0];
     const wishUsed = [false, false, false, false];
     const wishRollsRemaining: number[] = cfgs.map((c) => (c?.wish ? 4 : 0));
     const saveTokenUsed = [false, false, false, false];
     const penaltySaveUsed = [0, 0, 0, 0];
+    store.patch({ penaltySaveUsedThisMatch: [0, 0, 0, 0] });
+    store.registerSceneTurnHandlers({
+        onToast: (msg, level) => multiplayerClient.showToast(msg, level),
+    });
 
     // Track matches played locally for Newcomers (first 3 matches) vs Always/Off setting
     const matchCount = recordMatchStarted();
@@ -246,6 +275,404 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         return p;
     };
 
+    // ---------------------------------------------------------------- victory & home fireworks
+    interface FireworkParticle {
+        kind: 'spark' | 'confetti' | 'ring';
+        x: number;
+        y: number;
+        px: number;
+        py: number;
+        vx: number;
+        vy: number;
+        size: number;
+        rot: number;
+        vrot: number;
+        wobble: number;
+        wobbleSpeed: number;
+        color: number;
+        life: number;
+        maxLife: number;
+        gravity: number;
+        drag: number;
+        maxRadius: number;
+    }
+    interface PendingBurst {
+        fireAtMs: number;
+        sx: number;
+        sy: number;
+        colors: number[];
+        scale: number;
+        playSfx: boolean;
+    }
+    const MAX_FIREWORK_PARTICLES = 360;
+    const fireworkParticles: FireworkParticle[] = [];
+    const pendingBursts: PendingBurst[] = [];
+    let lastWinnerTriggered = -1;
+    let winAnimationPending = false;
+    let winAnimationStartMs = 0;
+    let scenePaused = store.get().paused;
+    let pausedAtMs = scenePaused ? Date.now() : 0;
+    const sceneStartedAt = store.get().matchStartedAt ?? Date.now();
+    if (!store.get().matchStartedAt) {
+        store.patch({ matchStartedAt: sceneStartedAt });
+    }
+
+    const prefersReducedMotion = () =>
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function pushFireworkParticle(pt: FireworkParticle) {
+        if (fireworkParticles.length >= MAX_FIREWORK_PARTICLES) {
+            fireworkParticles.shift();
+        }
+        fireworkParticles.push(pt);
+    }
+
+    function spawnFireworkBurstAt(
+        sx: number,
+        sy: number,
+        colors: number[],
+        scale = 1,
+        confettiCount = 16,
+        sparkCount = 26,
+    ) {
+        const ringColor = colors[0] ?? 0xfacc15;
+        pushFireworkParticle({
+            kind: 'ring',
+            x: sx,
+            y: sy,
+            px: sx,
+            py: sy,
+            vx: 0,
+            vy: 0,
+            size: 2.5 * scale,
+            rot: 0,
+            vrot: 0,
+            wobble: 0,
+            wobbleSpeed: 0,
+            color: ringColor,
+            life: 0,
+            maxLife: 380,
+            gravity: 0,
+            drag: 1,
+            maxRadius: 48 * scale,
+        });
+
+        const totalSparks = Math.round(sparkCount * scale);
+        for (let i = 0; i < totalSparks; i++) {
+            const angle = (i / Math.max(1, totalSparks)) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+            const spd = (95 + Math.random() * 195) * scale;
+            const color = i % 5 === 0 ? 0xffffff : colors[i % colors.length];
+            pushFireworkParticle({
+                kind: 'spark',
+                x: sx,
+                y: sy,
+                px: sx,
+                py: sy,
+                vx: Math.cos(angle) * spd,
+                vy: Math.sin(angle) * spd - 36 * scale,
+                size: (2.0 + Math.random() * 2.2) * Math.max(0.85, scale * 0.9),
+                rot: 0,
+                vrot: 0,
+                wobble: 0,
+                wobbleSpeed: 0,
+                color,
+                life: 0,
+                maxLife: 480 + Math.random() * 420,
+                gravity: 195,
+                drag: 0.975,
+                maxRadius: 0,
+            });
+        }
+
+        const totalConfetti = Math.round(confettiCount * scale);
+        for (let i = 0; i < totalConfetti; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const spd = (65 + Math.random() * 155) * scale;
+            const color = colors[(i + 1) % colors.length];
+            pushFireworkParticle({
+                kind: 'confetti',
+                x: sx,
+                y: sy,
+                px: sx,
+                py: sy,
+                vx: Math.cos(angle) * spd,
+                vy: Math.sin(angle) * spd - 60 * scale,
+                size: (4.2 + Math.random() * 4.2) * Math.max(0.85, scale * 0.9),
+                rot: Math.random() * Math.PI * 2,
+                vrot: (Math.random() - 0.5) * 9,
+                wobble: Math.random() * Math.PI * 2,
+                wobbleSpeed: 6 + Math.random() * 5,
+                color,
+                life: 0,
+                maxLife: 880 + Math.random() * 620,
+                gravity: 145,
+                drag: 0.985,
+                maxRadius: 0,
+            });
+        }
+    }
+
+    function triggerHomeEntryBurst(seatIdx: number, sx: number, sy: number) {
+        if (dead) return;
+        const seatColor = COLORS[seatIdx] ?? 0xfacc15;
+        const reduced = prefersReducedMotion();
+        spawnFireworkBurstAt(
+            sx,
+            sy,
+            [seatColor, 0xfacc15, 0xffffff],
+            reduced ? 0.65 : 0.88,
+            reduced ? 4 : 10,
+            reduced ? 10 : 22,
+        );
+        // Trailing gold sparkle shower above Center Home (kept silent so character voices remain clear)
+        const goldCount = reduced ? 4 : 12;
+        for (let i = 0; i < goldCount; i++) {
+            const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
+            const spd = 70 + Math.random() * 110;
+            pushFireworkParticle({
+                kind: 'spark',
+                x: sx + (Math.random() - 0.5) * 14,
+                y: sy + (Math.random() - 0.5) * 10,
+                px: sx,
+                py: sy,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                size: 2.3 + Math.random() * 1.4,
+                rot: 0,
+                vrot: 0,
+                wobble: 0,
+                wobbleSpeed: 0,
+                color: i % 2 === 0 ? 0xfacc15 : 0xfef08a,
+                life: 0,
+                maxLife: 560 + Math.random() * 340,
+                gravity: 120,
+                drag: 0.98,
+                maxRadius: 0,
+            });
+        }
+    }
+
+    function triggerVictoryFireworks(winnerIdx: number) {
+        if (dead) return;
+        pendingBursts.length = 0;
+        const seatColor = COLORS[winnerIdx] ?? 0xfacc15;
+        const palette = [seatColor, 0xfacc15, 0x22d3ee, 0xffffff, 0xf472b6, 0x34d399];
+        const hub = P(7.5, 7.5, 0.45);
+        const [bx, by] = BASE_CENTER[winnerIdx] ?? [7.5, 7.5];
+        const basePt = P(bx, by, 0.45);
+        const W = stage.designWidth();
+        const H = stage.designHeight();
+        const c0 = P(0, 0), c1 = P(15, 0), c2 = P(15, 15), c3 = P(0, 15);
+        const boardTopY = Math.min(c0.y, c1.y, c2.y, c3.y);
+        const skyY = Math.max(54, Math.min(H * 0.32, boardTopY - 24));
+        const clampX = (x: number) => Math.max(60, Math.min(W - 60, x));
+        const baseNow = Date.now();
+
+        if (prefersReducedMotion()) {
+            spawnFireworkBurstAt(hub.x, hub.y, palette, 0.9, 8, 14);
+            return;
+        }
+
+        const salvo: { offsetMs: number; sx: number; sy: number; scale: number }[] = [
+            { offsetMs: 0, sx: hub.x, sy: hub.y, scale: 1.25 },
+            { offsetMs: 220, sx: basePt.x, sy: basePt.y, scale: 1.1 },
+            { offsetMs: 430, sx: clampX(OX - S * 3.6), sy: skyY, scale: 1.0 },
+            { offsetMs: 680, sx: clampX(OX + S * 3.6), sy: skyY + 12, scale: 1.05 },
+            { offsetMs: 950, sx: clampX(OX), sy: Math.max(44, skyY - 26), scale: 1.3 },
+            { offsetMs: 1240, sx: hub.x, sy: hub.y - 16, scale: 1.2 },
+            { offsetMs: 1520, sx: basePt.x, sy: basePt.y - 12, scale: 1.1 },
+        ];
+
+        for (const item of salvo) {
+            pendingBursts.push({
+                fireAtMs: baseNow + item.offsetMs,
+                sx: item.sx,
+                sy: item.sy,
+                colors: palette,
+                scale: item.scale,
+                playSfx: true,
+            });
+        }
+    }
+
+    function clearCelebrationEffects() {
+        pendingBursts.length = 0;
+        fireworkParticles.length = 0;
+        if (fireworkGfx && !fireworkGfx.destroyed) {
+            fireworkGfx.clear();
+        }
+        winAnimationPending = false;
+        winAnimationStartMs = 0;
+        lastWinnerTriggered = -1;
+    }
+
+    function checkHomeEntryBursts() {
+        if (dead) return;
+        for (let p = 0; p < 4; p++) {
+            for (let t = 0; t < 4; t++) {
+                const cur = tokens[p][t];
+                const prev = prevTokenPos[p][t];
+                if (active[p] && prev < CENTER_HOME_POS && cur >= CENTER_HOME_POS) {
+                    const [hx, hy] = boardPos(p, CENTER_HOME_POS, t);
+                    const pt = P(hx, hy, 0.38);
+                    triggerHomeEntryBurst(p, pt.x, pt.y);
+                }
+                prevTokenPos[p][t] = cur;
+            }
+        }
+    }
+
+    function updateFireworks(dt: number) {
+        if (!fireworkGfx || fireworkGfx.destroyed) return;
+        const nowWall = Date.now();
+
+        if (!scenePaused) {
+            for (let i = pendingBursts.length - 1; i >= 0; i--) {
+                if (nowWall >= pendingBursts[i].fireAtMs) {
+                    const b = pendingBursts.splice(i, 1)[0];
+                    spawnFireworkBurstAt(b.sx, b.sy, b.colors, b.scale);
+                    if (b.playSfx) {
+                        sfx.playFireworkBurst(b.scale);
+                    }
+                }
+            }
+        }
+
+        fireworkGfx.clear();
+        const dtSec = Math.max(0.001, dt / 1000);
+        for (let i = fireworkParticles.length - 1; i >= 0; i--) {
+            const pt = fireworkParticles[i];
+            pt.life += dt;
+            if (pt.life >= pt.maxLife) {
+                fireworkParticles.splice(i, 1);
+                continue;
+            }
+            const t = pt.life / pt.maxLife;
+            const alpha = Math.max(0, 1 - t * t);
+
+            if (pt.kind === 'ring') {
+                const radNow = 4 + pt.maxRadius * (1 - Math.pow(1 - t, 2.2));
+                const lw = Math.max(1, pt.size * (1 - t * 0.7));
+                fireworkGfx
+                    .circle(pt.x, pt.y, radNow)
+                    .stroke({ width: lw, color: pt.color, alpha: alpha * 0.85 });
+                continue;
+            }
+
+            pt.px = pt.x;
+            pt.py = pt.y;
+            const dragPow = Math.pow(pt.drag, dt / 16.67);
+            pt.vx *= dragPow;
+            pt.vy = pt.vy * dragPow + pt.gravity * dtSec;
+            pt.x += pt.vx * dtSec;
+            pt.y += pt.vy * dtSec;
+
+            if (pt.kind === 'spark') {
+                fireworkGfx
+                    .moveTo(pt.px, pt.py)
+                    .lineTo(pt.x, pt.y)
+                    .stroke({ width: Math.max(1.2, pt.size * (1 - t * 0.4)), color: pt.color, alpha: alpha * 0.92 });
+                fireworkGfx
+                    .circle(pt.x, pt.y, Math.max(1, pt.size * 0.65 * (1 - t * 0.35)))
+                    .fill({ color: pt.color, alpha });
+            } else {
+                pt.rot += pt.vrot * dtSec;
+                pt.wobble += pt.wobbleSpeed * dtSec;
+                const w = pt.size;
+                const h = Math.max(1.4, pt.size * Math.abs(Math.cos(pt.wobble)) * 0.72);
+                const c = Math.cos(pt.rot);
+                const s = Math.sin(pt.rot);
+                const hw = w * 0.5;
+                const hh = h * 0.5;
+                fireworkGfx
+                    .poly([
+                        pt.x + (-hw * c - -hh * s), pt.y + (-hw * s + -hh * c),
+                        pt.x + (hw * c - -hh * s), pt.y + (hw * s + -hh * c),
+                        pt.x + (hw * c - hh * s), pt.y + (hw * s + hh * c),
+                        pt.x + (-hw * c - hh * s), pt.y + (-hw * s + hh * c),
+                    ])
+                    .fill({ color: pt.color, alpha: alpha * 0.95 });
+            }
+        }
+
+        if (winAnimationPending && !scenePaused) {
+            const elapsed = nowWall - winAnimationStartMs;
+            const targetMinMs = prefersReducedMotion() ? 240 : 2150;
+            const settleMaxMs = prefersReducedMotion() ? 260 : 2600;
+            const done =
+                pendingBursts.length === 0 &&
+                ((elapsed >= targetMinMs && fireworkParticles.length <= 16) || elapsed >= settleMaxMs);
+            if (done) {
+                winAnimationPending = false;
+                opts.onWinAnimationComplete?.();
+            }
+        }
+    }
+
+    function setPaused(paused: boolean) {
+        if (paused === scenePaused) return;
+        scenePaused = paused;
+        if (paused) {
+            pausedAtMs = Date.now();
+        } else {
+            if (pausedAtMs > 0) {
+                const pausedDelta = Math.max(0, Date.now() - pausedAtMs);
+                for (const b of pendingBursts) {
+                    b.fireAtMs += pausedDelta;
+                }
+                if (winAnimationPending && winAnimationStartMs > 0) {
+                    winAnimationStartMs += pausedDelta;
+                }
+            }
+            pausedAtMs = 0;
+        }
+    }
+
+    function syncState(next: SceneStateSync) {
+        if (dead) return;
+        if (typeof next.paused === 'boolean') {
+            setPaused(next.paused);
+        }
+        if (next.aiVoiceMuted && activeSpeechBubble && isAI(activeSpeechBubble.playerIdx)) {
+            hideSpeechBubble(activeSpeechBubble.playerIdx);
+        }
+        if (Array.isArray(next.mutedSeats) && activeSpeechBubble && next.mutedSeats.includes(activeSpeechBubble.playerIdx)) {
+            hideSpeechBubble(activeSpeechBubble.playerIdx);
+        }
+        const gameStarted = next.gameStarted ?? true;
+        let inferredWinner =
+            typeof next.winner === 'number' && next.winner >= 0
+                ? next.winner
+                : winner >= 0
+                ? winner
+                : -1;
+        if (inferredWinner < 0) {
+            for (let p = 0; p < 4; p++) {
+                if (active[p] && hasWon(tokens, p)) {
+                    inferredWinner = p;
+                    break;
+                }
+            }
+        }
+        if (next.matchOver === false && typeof next.winner !== 'number') {
+            lastWinnerTriggered = -1;
+            winAnimationPending = false;
+            return;
+        }
+        if (gameStarted && inferredWinner >= 0 && lastWinnerTriggered !== inferredWinner) {
+            lastWinnerTriggered = inferredWinner;
+            if (winner < 0) winner = inferredWinner;
+            if (!scenePaused && !store.get().paused) {
+                sfx.playVictoryCelebration();
+            }
+            triggerVictoryFireworks(inferredWinner);
+            winAnimationPending = true;
+            winAnimationStartMs = Date.now();
+        }
+    }
+
     function publish() {
         const rivalry = evaluateRivalryState(tokens, -1, active);
         store.patch({
@@ -312,16 +739,23 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     let platesAlpha = 1;
     let moving = false;
 
+    const getPitchRad = () => rad(pitch);
+
     const P = (x: number, y: number, z = 0) => {
         const bx = x - 7.5, by = y - 7.5;
         const a = rad(yaw), ca = Math.cos(a), sa = Math.sin(a);
         const rx = bx * ca - by * sa;
         const ry = bx * sa + by * ca;
-        const el = rad(pitch), se = Math.sin(el), ce = Math.cos(el);
+        const el = getPitchRad(), se = Math.sin(el), ce = Math.cos(el);
         const Y = ry * se - z * ce;
         const D = -ry * ce - z * se;
         const k = F / (F + D);
         return { x: OX + rx * k * S, y: OY + Y * k * S, k, d: D };
+    };
+    const worldToScreen = (wx: number, wy: number, wz = 0) => P(wx, wy, wz);
+    const getCenterOfBase = (playerIdx: number) => {
+        const safeIdx = ((playerIdx % 4) + 4) % 4;
+        return worldToScreen(BASE_CENTER[safeIdx][0], BASE_CENTER[safeIdx][1], 0);
     };
 
     const invP = (sx: number, sy: number) => {
@@ -589,11 +1023,32 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         }
     };
 
+    const paintTurnRing = (ringG: Graphics, seatIdx: number, mode: 'classic' | 'custom' | 'flash') => {
+        ringG.clear();
+        if (mode === 'flash') {
+            ringG.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.08, color: 0xff2a2a, alpha: 0.96 });
+        } else if (mode === 'custom') {
+            const seatColor = COLORS[seatIdx];
+            const brightSeat = mix(seatColor, 0xffffff, 0.36);
+            // Soft seat-colored ground spotlight fill
+            ringG.ellipse(0, 0, 0.88, 0.37).fill({ color: seatColor, alpha: 0.20 });
+            ringG.ellipse(0, 0, 0.66, 0.28).fill({ color: seatColor, alpha: 0.32 });
+            // Wider translucent halo ring
+            ringG.ellipse(0, 0, 0.78, 0.33).stroke({ width: 0.11, color: seatColor, alpha: 0.46 });
+            // Crisp bright seat-colored outline ring
+            ringG.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.085, color: brightSeat, alpha: 0.98 });
+        } else {
+            ringG.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.08, color: 0xffffff, alpha: 0.95 });
+        }
+        ringG.tint = 0xffffff;
+    };
+
     let lastRenderedTokenSig = '';
 
     for (let p = 0; p < 4; p++) {
         const tokenUrl = TOKEN_URLS_BY_PLAYER[p];
         const initKind = seatTokenKind(p);
+        const initRingMode: 'classic' | 'custom' = initKind === 'default' ? 'classic' : 'custom';
         for (let t = 0; t < 4; t++) {
             const c = new Container();
             const body = new Graphics();
@@ -606,7 +1061,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             const shadow = new Graphics();
             paintTokenShadow(shadow, p, initKind);
             const ring = new Graphics();
-            ring.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.08, color: 0xffffff, alpha: 0.95 });
+            paintTurnRing(ring, p, initRingMode);
             ring.visible = false;
             const [bx, by] = boardPos(p, IN_BASE, t);
             const pathScreenFacingRad = (seatP: number, posR: number, tokIdx: number, tw: Tween | null): number => {
@@ -660,6 +1115,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 tween: null,
                 movable: false,
                 flash: 0,
+                ringMode: initRingMode,
                 phase: Math.random() * 6,
             };
 
@@ -1245,14 +1701,25 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     ? Math.max(0.68, 1 - Math.min(0.32, v.vz * 0.22))
                     : (1 - Math.min(0.5, v.vz * 0.25));
                 if (v.shadow?.scale) v.shadow.scale.set(S * gr.k * crowd * TOKEN_SIZE_SCALE * shAirScale * sxMult, S * gr.k * crowd * TOKEN_SIZE_SCALE * shAirScale);
+                const targetRingMode: 'classic' | 'custom' | 'flash' =
+                    v.flash > 0 ? 'flash' : (isCustom ? 'custom' : 'classic');
+                if (v.ringMode !== targetRingMode || (styleSwitched && targetRingMode === 'custom')) {
+                    paintTurnRing(v.ring, p, targetRingMode);
+                    v.ringMode = targetRingMode;
+                }
+                const ringPulse = 0.5 + 0.5 * Math.sin(now / 160);
+                const baseRingScale = S * gr.k * crowd * TOKEN_SIZE_SCALE;
+                const ringScale = targetRingMode === 'custom'
+                    ? baseRingScale * (0.97 + 0.07 * ringPulse)
+                    : baseRingScale;
                 if (v.ring?.position) v.ring.position.set(gr.x, gr.y);
-                if (v.ring?.scale) v.ring.scale.set(S * gr.k * crowd * TOKEN_SIZE_SCALE);
+                if (v.ring?.scale) v.ring.scale.set(ringScale);
                 v.ring.visible = v.movable || v.flash > 0;
                 if (v.flash > 0) {
-                    v.ring.tint = 0xff2a2a;
                     v.ring.alpha = 0.5 + 0.5 * Math.sin(now / 90);
+                } else if (targetRingMode === 'custom') {
+                    v.ring.alpha = 0.66 + 0.34 * ringPulse;
                 } else {
-                    v.ring.tint = 0xffffff;
                     v.ring.alpha = 0.6 + 0.4 * Math.sin(now / 160);
                 }
             }
@@ -1289,6 +1756,49 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         g.roundRect(-w / 2, -h / 2, w, h, cornerR).fill(COLORS[p]).stroke({ width: 2.25, color: shade(COLORS[p], 0.6) });
         g.roundRect(-w / 2 + 5, -h / 2 + 3, w - 10, 9, 4.5).fill({ color: 0xffffff, alpha: 0.25 });
     }
+    interface PlateMeta {
+        seatIdx: number;
+        wx: number;
+        wy: number;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+        above: boolean;
+    }
+    const plateMetas: PlateMeta[] = [];
+
+    function getNameplateScreenInfo(playerIdx: number): { x: number; y: number; h: number } {
+        const meta = plateMetas.find((m) => m.seatIdx === playerIdx);
+        if (meta) {
+            const pitchRad = getPitchRad();
+            const bx = meta.wx - 7.5;
+            const by = meta.wy - 7.5;
+            const a = rad(yaw), ca = Math.cos(a), sa = Math.sin(a);
+            const _rx = bx * ca - by * sa;
+            const ry = bx * sa + by * ca;
+            const D = -ry * Math.cos(pitchRad);
+            if (F + D > 1.2) {
+                const proj = worldToScreen(meta.wx, meta.wy, 0);
+                const livePlate = plates[playerIdx]?.c;
+                // Preserve exact nameplate alignment when horizontally/vertically clamped around board edges
+                if (livePlate && Math.abs(proj.x - livePlate.x) > 10) {
+                    return { x: livePlate.x, y: livePlate.y, h: meta.h };
+                }
+                if (livePlate && Math.abs(proj.y - livePlate.y) > 10) {
+                    return { x: proj.x, y: livePlate.y, h: meta.h };
+                }
+                return { x: proj.x, y: proj.y, h: meta.h };
+            }
+            if (plates[playerIdx]?.c) {
+                return { x: plates[playerIdx].c.x, y: plates[playerIdx].c.y, h: meta.h };
+            }
+            return { x: meta.x, y: meta.y, h: meta.h };
+        }
+        const base = getCenterOfBase(playerIdx);
+        return { x: base.x, y: base.y, h: 34.5 };
+    }
+
     let lastPublishedPlatesSig = '';
     function updatePlates(dt: number) {
         const target = moving ? 0 : 1;
@@ -1299,6 +1809,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const midY = (top + bottom) / 2;
         const u = stage.unit();
         const nextBounds: NameplateBound[] = [];
+        plateMetas.length = 0;
         for (let p = 0; p < 4; p++) {
             const pl = plates[p];
             if (!active[p] || !pl.txt || pl.txt.destroyed) continue;
@@ -1310,6 +1821,17 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             if (pl.c?.position) {
                 pl.c.position.set(px, py);
             }
+            const invPlate = invP(px, py);
+            plateMetas.push({
+                seatIdx: p,
+                wx: invPlate.ok ? invPlate.x : BASE_CENTER[p][0],
+                wy: invPlate.ok ? invPlate.y : BASE_CENTER[p][1],
+                x: px,
+                y: py,
+                w: 132,
+                h: 34.5,
+                above,
+            });
             const name = plateName(p);
             if (pl.txt.text !== name) {
                 pl.txt.text = name;
@@ -1803,14 +2325,366 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         }
     }
 
-    // ---------------------------------------------------------------- chat lines (under the board) + voices
+    // ---------------------------------------------------------------- nameplate speech bubbles + floating emoji reactions + AI banter
     interface ChatItem { idx: number; text: string; alt?: string; priority?: boolean; voice: boolean }
     const queue: ChatItem[] = [];
     const lines: { idx: number; text: string; born: number }[] = [];
     let pumping = false;
 
-    function updateChat() {
-        return; // AI messages removed from board per user instruction
+    interface ActiveSpeechBubble {
+        playerIdx: number;
+        text: string;
+        node: Container;
+        cardG: Graphics;
+        tailDown: Graphics;
+        tailUp: Graphics;
+        w: number;
+        h: number;
+        elapsedMs: number;
+        durationMs: number;
+        closing: boolean;
+    }
+    let activeSpeechBubble: ActiveSpeechBubble | null = null;
+
+    function destroyActiveBubbleNode() {
+        if (!activeSpeechBubble) return;
+        const { node } = activeSpeechBubble;
+        activeSpeechBubble = null;
+        if (node && !node.destroyed) {
+            try {
+                speechLayer.removeChild(node);
+                node.destroy({ children: true });
+            } catch {
+                /* ignore */
+            }
+        }
+    }
+
+    function positionSpeechBubble(b: ActiveSpeechBubble) {
+        const logicalW = stage.designWidth();
+        const logicalH = stage.designHeight();
+        const isLandscape = logicalW >= logicalH;
+        const plate = getNameplateScreenInfo(b.playerIdx);
+        const halfW = b.w / 2;
+        const halfH = b.h / 2;
+
+        const sw = Math.max(1, app.screen.width);
+        const sh = Math.max(1, app.screen.height);
+        const u = Math.max(0.01, stage.unit());
+        const cssU = Math.max(
+            0.65,
+            isLandscape ? Math.min(sh / 680, sw / 960) : Math.min(sw / 420, sh / 740),
+        );
+        const cssToDesign = cssU / u;
+
+        let targetY: number;
+        if (isLandscape) {
+            // Landscape: bubble ABOVE nameplate with downward pointer tail
+            targetY = plate.y - plate.h / 2 - halfH - 14;
+            b.tailDown.visible = true;
+            b.tailUp.visible = false;
+        } else {
+            // Vertical / Portrait: bubble BELOW nameplate with upward pointer tail
+            targetY = plate.y + plate.h / 2 + halfH + 14;
+            b.tailDown.visible = false;
+            b.tailUp.visible = true;
+        }
+
+        const topHudBottom = isLandscape
+            ? Math.ceil(56 * cssToDesign)
+            : Math.max(
+                  adRect.w > 0 && adRect.h > 0 ? adRect.y + adRect.h : 0,
+                  Math.ceil(64 * cssToDesign),
+              );
+        const minY = halfH + Math.max(14, topHudBottom + 8);
+        const bottomClearTop = Math.min(
+            turnY - 12,
+            logicalH - Math.ceil(68 * cssToDesign),
+        );
+        const maxY = Math.max(minY + 4, bottomClearTop - halfH - 10);
+
+        const finalX = Math.max(halfW + 14, Math.min(logicalW - halfW - 14, plate.x));
+        const finalY = Math.max(minY, Math.min(maxY, targetY));
+
+        b.node.position.set(finalX, finalY);
+        const tailOffsetX = Math.max(-halfW + 18, Math.min(halfW - 18, plate.x - finalX));
+        b.tailDown.x = tailOffsetX;
+        b.tailUp.x = tailOffsetX;
+    }
+
+    function showSpeechBubble(playerIdx: number, rawText: string, durationMs = 3600) {
+        if (dead || playerIdx < 0 || playerIdx > 3 || !active[playerIdx]) return;
+        const cleanText = banter.removeHahahaOnly(rawText);
+        if (!cleanText) return;
+        if (multiplayerClient.isSeatMuted(playerIdx)) return;
+
+        destroyActiveBubbleNode();
+
+        const logicalW = stage.designWidth();
+        const maxCardW = Math.min(280, Math.max(196, logicalW * 0.42));
+        const seatColor = COLORS[playerIdx];
+        const headerColor = mix(seatColor, 0xffffff, 0.52);
+
+        const node = new Container();
+        node.eventMode = 'none';
+        node.interactiveChildren = false;
+
+        const cardG = new Graphics();
+        const tailDown = new Graphics();
+        const tailUp = new Graphics();
+
+        const headerTxt = new Text({
+            text: `🗣️ ${nameOf(playerIdx)}`,
+            style: {
+                fontFamily: 'Arial, sans-serif',
+                fontSize: 12,
+                fontWeight: '900',
+                fill: headerColor,
+                stroke: { color: 0x050811, width: 2.5 },
+                letterSpacing: 0.4,
+            },
+        });
+        headerTxt.anchor.set(0, 0);
+
+        const bodyTxt = new Text({
+            text: cleanText,
+            style: {
+                fontFamily: 'Arial, sans-serif',
+                fontSize: 13.5,
+                fontWeight: '700',
+                fill: 0xf8fafc,
+                stroke: { color: 0x050811, width: 2.2 },
+                wordWrap: true,
+                wordWrapWidth: maxCardW - 26,
+                lineHeight: 17,
+            },
+        });
+        bodyTxt.anchor.set(0, 0);
+
+        const w = Math.min(maxCardW, Math.max(134, Math.ceil(Math.max(headerTxt.width, bodyTxt.width)) + 26));
+        const h = Math.max(48, Math.ceil(10 + headerTxt.height + 4 + bodyTxt.height + 10));
+        const halfW = w / 2;
+        const halfH = h / 2;
+
+        // Light-black smoked mirror-glass card (no overlapping center shadow so board stays visible behind)
+        cardG
+            .roundRect(-halfW - 1, -halfH + 2, w + 2, h + 2, 14)
+            .stroke({ width: 3, color: 0x000000, alpha: 0.24 });
+        cardG
+            .roundRect(-halfW, -halfH, w, h, 13)
+            .fill({ color: 0x0b0f17, alpha: 0.48 })
+            .stroke({ width: 2, color: seatColor, alpha: 0.96 });
+        // Diagonal subtle smoked-mirror reflection sweep
+        cardG
+            .poly([
+                -halfW + 10, -halfH + 2,
+                -halfW + Math.min(w * 0.48, 96), -halfH + 2,
+                -halfW + Math.min(w * 0.28, 54), halfH - 2,
+                -halfW + 4, halfH - 2,
+            ])
+            .fill({ color: 0xffffff, alpha: 0.06 });
+        // Subtle inner glass rim
+        cardG
+            .roundRect(-halfW + 1.5, -halfH + 1.5, w - 3, h - 3, 11.5)
+            .stroke({ width: 1, color: 0xffffff, alpha: 0.20 });
+        // Top mirror sheen highlight
+        cardG
+            .roundRect(-halfW + 4, -halfH + 3, w - 8, Math.min(13, h * 0.3), 9)
+            .fill({ color: 0xffffff, alpha: 0.16 });
+        // Bottom mirror sheen highlight + subtle seat reflection
+        cardG
+            .roundRect(-halfW + 6, halfH - 7, w - 12, 4, 2)
+            .fill({ color: 0xffffff, alpha: 0.08 });
+        cardG
+            .roundRect(-halfW + 10, halfH - 3.5, w - 20, 1.5, 1)
+            .fill({ color: seatColor, alpha: 0.46 });
+
+        // Downward pointer tail (Landscape: bubble above nameplate)
+        tailDown
+            .poly([-8, 0, 8, 0, 0, 10])
+            .fill({ color: 0x0b0f17, alpha: 0.48 })
+            .moveTo(-8, 0)
+            .lineTo(0, 10)
+            .lineTo(8, 0)
+            .stroke({ width: 2, color: seatColor, alpha: 0.96 })
+            .moveTo(-6, 1)
+            .lineTo(0, 8.2)
+            .lineTo(6, 1)
+            .stroke({ width: 0.9, color: 0xffffff, alpha: 0.18 });
+        tailDown.y = halfH - 1;
+
+        // Upward pointer tail (Portrait: bubble below nameplate)
+        tailUp
+            .poly([-8, 0, 8, 0, 0, -10])
+            .fill({ color: 0x0b0f17, alpha: 0.48 })
+            .moveTo(-8, 0)
+            .lineTo(0, -10)
+            .lineTo(8, 0)
+            .stroke({ width: 2, color: seatColor, alpha: 0.96 })
+            .moveTo(-6, -1)
+            .lineTo(0, -8.2)
+            .lineTo(6, -1)
+            .stroke({ width: 0.9, color: 0xffffff, alpha: 0.18 });
+        tailUp.y = -halfH + 1;
+
+        headerTxt.position.set(-halfW + 13, -halfH + 8);
+        bodyTxt.position.set(-halfW + 13, -halfH + 8 + headerTxt.height + 4);
+
+        node.addChild(cardG, tailDown, tailUp, headerTxt, bodyTxt);
+        node.alpha = 0;
+        speechLayer.addChild(node);
+
+        activeSpeechBubble = {
+            playerIdx,
+            text: cleanText,
+            node,
+            cardG,
+            tailDown,
+            tailUp,
+            w,
+            h,
+            elapsedMs: 0,
+            durationMs: Math.max(1200, durationMs),
+            closing: false,
+        };
+        positionSpeechBubble(activeSpeechBubble);
+    }
+
+    function hideSpeechBubble(playerIdx?: number) {
+        if (!activeSpeechBubble) return;
+        if (typeof playerIdx === 'number' && playerIdx >= 0 && activeSpeechBubble.playerIdx !== playerIdx) return;
+        activeSpeechBubble.closing = true;
+        activeSpeechBubble.durationMs = Math.min(
+            activeSpeechBubble.durationMs,
+            activeSpeechBubble.elapsedMs + 220,
+        );
+    }
+
+    function updateSpeechBubble(dt: number) {
+        if (!activeSpeechBubble) return;
+        positionSpeechBubble(activeSpeechBubble);
+        if (!scenePaused) {
+            activeSpeechBubble.elapsedMs += dt;
+        }
+        const { elapsedMs, durationMs } = activeSpeechBubble;
+        if (elapsedMs >= durationMs) {
+            destroyActiveBubbleNode();
+            return;
+        }
+        const fadeIn = Math.min(1, elapsedMs / 130);
+        const fadeOutStart = Math.max(130, durationMs - 260);
+        const fadeOut = elapsedMs > fadeOutStart ? Math.max(0, 1 - (elapsedMs - fadeOutStart) / 260) : 1;
+        activeSpeechBubble.node.alpha = Math.min(fadeIn, fadeOut);
+    }
+
+    interface ReactionParticle {
+        node: Text;
+        x: number;
+        y: number;
+        vx: number;
+        vy: number;
+        gravity: number;
+        life: number;
+        maxLife: number;
+        baseScale: number;
+    }
+    const MAX_REACTION_PARTICLES = 36;
+    const reactionParticles: ReactionParticle[] = [];
+
+    function clearReactionParticles() {
+        for (const rp of reactionParticles) {
+            if (rp.node && !rp.node.destroyed) {
+                try {
+                    fxLayer.removeChild(rp.node);
+                    rp.node.destroy();
+                } catch {
+                    /* ignore */
+                }
+            }
+        }
+        reactionParticles.length = 0;
+    }
+
+    function spawnReaction(playerIdx: number, emoji: string) {
+        if (dead || playerIdx < 0 || playerIdx > 3 || !active[playerIdx]) return;
+        const cleanEmoji = (emoji || '').trim();
+        if (!cleanEmoji) return;
+        if (multiplayerClient.isSeatMuted(playerIdx)) return;
+
+        const plate = getNameplateScreenInfo(playerIdx);
+        for (let i = 0; i < 3; i++) {
+            while (reactionParticles.length >= MAX_REACTION_PARTICLES) {
+                const oldest = reactionParticles.shift();
+                if (oldest?.node && !oldest.node.destroyed) {
+                    try {
+                        fxLayer.removeChild(oldest.node);
+                        oldest.node.destroy();
+                    } catch {
+                        /* ignore */
+                    }
+                }
+            }
+            const node = new Text({
+                text: cleanEmoji,
+                style: {
+                    fontFamily: 'Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif',
+                    fontSize: 24,
+                },
+            });
+            node.anchor.set(0.5);
+            node.eventMode = 'none';
+            const spread = i - 1;
+            const startX = plate.x + spread * 18 + (Math.random() - 0.5) * 10;
+            const startY = plate.y - plate.h * 0.25 + (Math.random() - 0.5) * 6;
+            node.position.set(startX, startY);
+            fxLayer.addChild(node);
+
+            reactionParticles.push({
+                node,
+                x: startX,
+                y: startY,
+                vx: spread * 26 + (Math.random() - 0.5) * 18,
+                vy: -(68 + Math.random() * 28),
+                gravity: 42,
+                life: 0,
+                maxLife: 1180 + Math.random() * 240,
+                baseScale: 0.92 + Math.random() * 0.24,
+            });
+        }
+    }
+
+    function updateReactions(dt: number) {
+        if (!reactionParticles.length || scenePaused) return;
+        const dtSec = Math.max(0.001, dt / 1000);
+        for (let i = reactionParticles.length - 1; i >= 0; i--) {
+            const rp = reactionParticles[i];
+            rp.life += dt;
+            if (rp.life >= rp.maxLife || !rp.node || rp.node.destroyed) {
+                if (rp.node && !rp.node.destroyed) {
+                    try {
+                        fxLayer.removeChild(rp.node);
+                        rp.node.destroy();
+                    } catch {
+                        /* ignore */
+                    }
+                }
+                reactionParticles.splice(i, 1);
+                continue;
+            }
+            const t = rp.life / rp.maxLife;
+            rp.vy += rp.gravity * dtSec;
+            rp.x += rp.vx * dtSec;
+            rp.y += rp.vy * dtSec;
+            rp.node.position.set(rp.x, rp.y);
+            const popScale = t < 0.16 ? 0.65 + (t / 0.16) * 0.45 : 1.1 - t * 0.18;
+            rp.node.scale.set(rp.baseScale * popScale);
+            rp.node.alpha = t > 0.62 ? Math.max(0, 1 - (t - 0.62) / 0.38) : 1;
+        }
+    }
+
+    function updateChat(dt: number) {
+        updateSpeechBubble(dt);
+        updateReactions(dt);
     }
 
     async function pump() {
@@ -1820,8 +2694,13 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             const it = queue.shift()!;
             lines.push({ idx: it.idx, text: it.text, born: clock });
             if (lines.length > 6) lines.shift();
-            if (it.voice) await sfx.speak({ text: it.text, altText: it.alt, altLang: 'hi', lang, player: it.idx, gender: genderOf(it.idx) });
-            else await delay(1400);
+            if (it.voice) {
+                await sfx.speak({ text: it.text, altText: it.alt, altLang: 'hi', lang, player: it.idx, gender: genderOf(it.idx) });
+            } else {
+                const durMs = Math.max(2400, Math.min(4400, 1400 + it.text.length * 45));
+                showSpeechBubble(it.idx, it.text, durMs);
+                await delay(1400);
+            }
             await delay(450);
         }
         pumping = false;
@@ -1858,7 +2737,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         return nowMs - lastBanterMs[seatIdx] >= minGap;
     }
 
-    /** Emit a personality-flavored local AI banter event with priority cooldown & per-seat mute gating. */
+    /** Emit a personality-flavored local AI banter event with priority cooldown, emote reaction & per-seat mute gating. */
     function emitLocalBanter(
         event: BanterEvent,
         idx: number,
@@ -1871,17 +2750,23 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         if (forcedLineIdx === undefined && !isAI(idx)) return;
         if (Math.random() > chance) return;
         if (!canSpeakBanter(idx, event)) return;
+        const activePersonality = personalityOverride || personalityOf(idx);
         const line = pickBanterLine(
             event,
             lang,
             idx,
             vars,
             forcedLineIdx,
-            personalityOverride || personalityOf(idx),
+            activePersonality,
+            genderOf(idx),
         );
         if (!line) return;
         lastBanterMs[idx] = Date.now();
         lastSpoke[idx] = clock;
+        const emote = getPersonalityEmote(activePersonality, event);
+        if (emote && (HIGH_PRIORITY_BANTER_EVENTS.has(event) || Math.random() < 0.45)) {
+            spawnReaction(idx, emote);
+        }
         enqueue({
             idx,
             text: line.text,
@@ -1921,7 +2806,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         };
         const mappedEvent = catToEvent[cat] || 'banter';
         if (!canSpeakBanter(idx, mappedEvent)) return;
-        const l = pickBanterLine(mappedEvent, lang, idx, vars, undefined, personalityOf(idx));
+        const l = pickBanterLine(mappedEvent, lang, idx, vars, undefined, personalityOf(idx), genderOf(idx));
         if (l) {
             lastBanterMs[idx] = Date.now();
             lastSpoke[idx] = clock;
@@ -1974,14 +2859,16 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             };
             let added = false;
             for (let s = 0; s < 4; s++) {
-                if (!active[s] || !isAI(s) || s === targetSeat) continue;
+                if (!active[s] || !isAI(s) || s === targetSeat || multiplayerClient.isSeatMuted(s)) continue;
                 if (kind !== 'dethrone_alert' && s === actorSeat) continue;
+                const emoji = pool[s % pool.length];
                 nextReactions[s] = {
                     seatIndex: s,
-                    emoji: pool[s % pool.length],
+                    emoji,
                     until,
                     key: Date.now() + s * 17 + Math.random(),
                 };
+                spawnReaction(s, emoji);
                 added = true;
             }
             if (added) {
@@ -2060,9 +2947,35 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         emitRivalryEvent(data.kind, data.actorSeat, data.targetSeat, data.leaderPct, data.lineIdx);
     };
 
+    bus.react = (idx, emoji) => {
+        if (dead || !active[idx]) return;
+        spawnReaction(idx, emoji);
+    };
+
+    bus.onRemoteReaction = (idx, emoji) => {
+        if (dead || !active[idx]) return;
+        spawnReaction(idx, emoji);
+    };
+
+    bus.onSpeechStart = (idx, text, durationMs) => {
+        if (dead || !active[idx]) return;
+        showSpeechBubble(idx, text, durationMs ?? 3800);
+    };
+
+    bus.onSpeechEnd = (idx) => {
+        if (dead) return;
+        hideSpeechBubble(idx >= 0 ? idx : undefined);
+    };
+
     bus.chat = (idx, text, o) => {
-        if (!active[idx]) return;
-        enqueue({ idx, text, voice: o?.voice !== false }, true);
+        if (!active[idx] || multiplayerClient.isSeatMuted(idx)) return;
+        const trimmed = (text || '').trim();
+        if (!trimmed) return;
+        if (o?.voice === false && trimmed.length <= 4 && !/[a-zA-Z0-9\u0600-\u06FF\u0900-\u097F]/.test(trimmed)) {
+            spawnReaction(idx, trimmed);
+            return;
+        }
+        enqueue({ idx, text: trimmed, voice: o?.voice !== false }, true);
     };
 
     let pendingRemoteRoll: { p: number; dice: [number, number] } | null = null;
@@ -2444,7 +3357,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                         value: m.value,
                     },
                 });
-                bus.onGulDecision = (decision: 'gul' | 'pass') => {
+                const handleGulDecision = (decision: 'gul' | 'pass') => {
                     if (!isOnline() && localTurnAutoPlay) return;
                     bus.onGulDecision = undefined;
                     if (decision === 'gul') {
@@ -2484,6 +3397,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                         if (r) r({ ...m, reachesHome: false, to: tokens[current][m.tok], passed: true } as any);
                     }
                 };
+                bus.onGulDecision = handleGulDecision;
+                store.registerSceneTurnHandlers({ onGulDecision: handleGulDecision });
                 return;
             }
 
@@ -2562,6 +3477,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 sfx.heartbeat();
                 store.patch({
                     skipCapturePrompt: {
+                        seat: current,
                         requireAd: isAdPenaltySave,
                         usesRemaining: isAdPenaltySave ? 2 - penaltySaveUsed[current] : undefined,
                         message: isAdPenaltySave
@@ -2569,7 +3485,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                             : 'This move leaves your capture requirement unmet. Every token with a capture option that did not capture will go back to base. Continue anyway?',
                     },
                 });
-                bus.onSkipCaptureDecision = (decision: 'continue' | 'back' | 'save_ad') => {
+                const handleSkipCaptureDecision = (decision: 'continue' | 'back' | 'save_ad') => {
                     bus.onSkipCaptureDecision = undefined;
                     sfx.stopHeartbeat();
                     if (decision === 'save_ad') {
@@ -2580,6 +3496,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                         proceedWithMove();
                     }
                 };
+                bus.onSkipCaptureDecision = handleSkipCaptureDecision;
+                store.registerSceneTurnHandlers({ onSkipCaptureDecision: handleSkipCaptureDecision });
                 return;
             }
         }
@@ -2953,6 +3871,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                             res(ans);
                         };
                         bus.onSaveTokenDecision = finish;
+                        store.registerSceneTurnHandlers({ onSaveTokenDecision: finish });
                         store.patch({
                             saveTokenPrompt: {
                                 seat: c.p,
@@ -2987,6 +3906,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             captured = true;
             capturesMade[p] += 1;
             const victim = c.p;
+            timesCaptured[victim] += 1;
             void sendHome(victim, c.t, 900);
             if (!isOnline()) {
                 const { revengeHit } = recordCaptureGrudge(grudges, p, victim);
@@ -3552,24 +4472,48 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         clearPendingTap();
         clearBurnoutEffects();
         sfx.stopHeartbeat();
-        const rows = [0, 1, 2, 3]
-            .filter((p) => active[p])
-            .map((p) => ({ idx: p, pct: p === winner ? 100 : percent(tokens, p), fine: fineProgress(tokens, p) }));
-        rows.sort((a, b) => (a.idx === winner ? -1 : b.idx === winner ? 1 : b.pct - a.pct || b.fine - a.fine));
-        ranking = rows.map((r) => ({
-            idx: r.idx,
-            pct: r.pct,
-            captures: capturesMade[r.idx] ?? 0,
-            penalties: penalties[r.idx] ?? 0,
-        }));
+        const remoteRankings = isOnline() ? multiplayerClient.roomState?.rankings : null;
+        if (remoteRankings && remoteRankings.length > 0) {
+            ranking = remoteRankings.map((r: any, k: number) => ({
+                idx: r.playerIndex,
+                pct: r.rank === 1 ? 100 : Math.round(r.progress || 0),
+                captures: typeof r.capturesMade === 'number' ? r.capturesMade : capturesMade[r.playerIndex] ?? 0,
+                timesCaptured: typeof r.timesCaptured === 'number' ? r.timesCaptured : timesCaptured[r.playerIndex] ?? 0,
+                penalties: typeof r.penalties === 'number' ? r.penalties : penalties[r.playerIndex] ?? 0,
+                rank: typeof r.rank === 'number' ? r.rank : k + 1,
+            }));
+        } else {
+            const rows = [0, 1, 2, 3]
+                .filter((p) => active[p])
+                .map((p) => ({ idx: p, pct: p === winner ? 100 : percent(tokens, p), fine: fineProgress(tokens, p) }));
+            rows.sort((a, b) => (a.idx === winner ? -1 : b.idx === winner ? 1 : b.pct - a.pct || b.fine - a.fine));
+            ranking = rows.map((r, k) => ({
+                idx: r.idx,
+                pct: r.pct,
+                captures: capturesMade[r.idx] ?? 0,
+                timesCaptured: timesCaptured[r.idx] ?? 0,
+                penalties: penalties[r.idx] ?? 0,
+                rank: k + 1,
+            }));
+        }
         publish();
-        sfx.fanfare();
         if (!isOnline()) {
             emitLocalBanter('win', winner, undefined, 1);
-            const losingAi = rows.find((r) => r.idx !== winner && isAI(r.idx));
+            const losingAi = ranking.find((r) => r.idx !== winner && isAI(r.idx));
             if (losingAi) emitLocalBanter('loss', losingAi.idx, undefined, 0.9);
         }
-        store.patch({ result: ranking, popup: null, wishUsable: false });
+        const startedAt = store.get().matchStartedAt ?? sceneStartedAt;
+        const matchDurationSec = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : null;
+        store.patch({
+            result: ranking,
+            matchOver: true,
+            winner,
+            winAnimationCompleted: false,
+            matchDurationSec,
+            popup: null,
+            wishUsable: false,
+        });
+        syncState({ matchOver: true, winner, gameStarted: true });
     }
 
     async function run() {
@@ -3685,11 +4629,13 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             homeCenterTxt.scale.set(Math.max(0.7, S * 0.024));
         }
         updateFly(dt, now);
+        checkHomeEntryBursts();
+        updateFireworks(dt);
         drawDice(now);
         syncHand();
         updateHand(dt);
         refreshTurnText();
-        updateChat();
+        updateChat(dt);
     };
 
     layout();
@@ -3697,7 +4643,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     bgFill.clear().rect(-80, -80, stage.designWidth() + 160, stage.designHeight() + 160).fill(BG_BASE[store.get().settings.bg]);
     // keep the page background in step with the chosen table
     const unsubStore = store.subscribe(() => {
-        bgFill.clear().rect(-80, -80, stage.designWidth() + 160, stage.designHeight() + 160).fill(BG_BASE[store.get().settings.bg]);
+        const snap = store.get();
+        bgFill.clear().rect(-80, -80, stage.designWidth() + 160, stage.designHeight() + 160).fill(BG_BASE[snap.settings.bg]);
+        setPaused(snap.paused);
     });
     const onVisibilityChange = () => {
         if (dead) return;
@@ -3714,10 +4662,24 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     void run();
 
     return {
+        syncState,
+        retriggerVictoryFireworks() {
+            const w = winner >= 0 ? winner : (store.get().winner ?? -1);
+            if (w >= 0) {
+                lastWinnerTriggered = -1;
+                if (!scenePaused && !store.get().paused) {
+                    sfx.playVictoryCelebration(true);
+                }
+                syncState({ matchOver: true, winner: w, gameStarted: true });
+            }
+        },
         destroy() {
             dead = true;
             clearPendingTap();
             clearBurnoutEffects();
+            clearCelebrationEffects();
+            destroyActiveBubbleNode();
+            clearReactionParticles();
             if (typeof document !== 'undefined') {
                 document.removeEventListener('visibilitychange', onVisibilityChange);
             }
@@ -3725,6 +4687,10 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             unsubStore();
             app.ticker.remove(tick);
             bus.chat = undefined;
+            bus.react = undefined;
+            bus.onRemoteReaction = undefined;
+            bus.onSpeechStart = undefined;
+            bus.onSpeechEnd = undefined;
             bus.wish = undefined;
             bus.setWishInGame = undefined;
             bus.roll = undefined;
@@ -3737,6 +4703,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             bus.onGulDecision = undefined;
             bus.onSkipCaptureDecision = undefined;
             bus.onSaveTokenDecision = undefined;
+            store.clearSceneTurnHandlers();
             bus.onRemoteAiBanter = undefined;
             bus.onRemoteRivalryEvent = undefined;
             if (rivalryBannerTimer) {
@@ -3768,8 +4735,12 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 saveTokenPrompt: null,
                 isWaitingRoll: false,
                 gulPrompt: null,
+                activeSpeechBalloon: null,
+                speakingSeat: null,
+                mutedSeats: [],
                 captureNotice: null,
                 skipCapturePrompt: null,
+                penaltySaveUsedThisMatch: [0, 0, 0, 0],
                 rivalry: null,
                 grudges: createEmptyGrudges(),
                 rivalryBanner: null,

@@ -1,1 +1,146 @@
-{"turn":["Hahaha! İzleyin ve öğrenin dostlar, gerçek büyü geliyor! 😂✨","Yolumdan çekilin! Sıra bende ve kimse güvende değil! 😡🔥","Benim sıram geldi! Liderliği almak için büyük bir zar lazım! 🎉🚀","İşte usta hamlem geliyor! Nefesinizi tutun! 😏🎲","Kader zarların ucunda! Bakalım ne çıkacak! ⚡🎲"],"roll":["Hahaha! Gel bakalım güzel altım, seni çok bekledim! 😂🎲","Şimdi altı gelmezse gerçekten çok sinirleneceğim! 😡💥","Zarları büyük bir umutla sallıyorum! Muazzam bir sayı gelsin! 🎉✨","Bu atışı çok iyi izleyin! Buna hazır değilsiniz! 😏🔥","Kader atışı! Bu hamle tahtadaki her şeyi değiştirebilir! ⚡🎲"],"lucky_roll":["Hahaha! Çift altı! Durdurulamaz bir şans ve kudret! 😂💥","Güm! Çift altı! Tam bir yıkıma hazır olun! 😡⚔️","Evet! Tahtada bir altı ve bana bir hak daha! Harika! 🎉🔥","Kıskananlar izlesin, zarlar sadece gerçek şampiyonları sever! 😏🚀","Krallara layık bir atış! Taca yakışan sayılar geldi! 👑⚡"],"capture":["Hahaha! Taşını dosdoğru evine geri yolladım! Güle güle! 😂👋","Yoluma çıkmaya nasıl cüret edersin? Bedelini öde! Nakavt! 😡💥","Hedef kilitlendi ve yok edildi! Başlangıç noktasına dön! 🎉🔥","Kişisel algılama, Ludo'nun acımasız kanunu bu! Bir dahaki sefere artık! 😏🎯","Güm! Taşın tahtadan uçtu gitti! Köşede ağlayabilirsin! ⚡💀"],"captured":["Yok artık! Kim beni bu kadar acımasızca vuruyor böyle! 😂💔","Benim taşıma dokunmaya nasıl cüret edersin! Çok fena ödeyeceksin! 😡🔥","İntikamım çok acı olacak, bu sözlerimi sakın unutma! ⚔️👿","Şimdilik sevin bakalım! Karşı saldırım çok sert olacak! 😏🚀","Bu kadar şanssızlık olmaz! Tam da evin kapısının önünde vuruldum! 😭⚡"],"lucky7":["Hahaha! 7 Kuralı hayatımı kurtardı! Mucizevi çift altı! 😂🎲","Sıkıştığımı mı sandınız? Şanslı Yedi intikamımı alıyor! 😡⚡","Şanslı Yedi'nin saf büyüsü! Gökten inen mucize! 🎉✨","Kadere karşı koyamazsınız! Yedi her zaman hükmeder! 😏🔥","Büyük patlama! Şanslı Yedi bütün oyunu tersine çevirdi! 💥🚀"],"home_stretch":["Hahaha! Zafere giden kırmızı halıma bakın! Yolu açın! 😂🚀","Sakın burada taşıma yaklaşmayı aklınızdan bile geçirmeyin! Geri durun! 😡🔥","Son düzlük! Şampiyonluğa sadece birkaç adım kaldı! 🏁✨","Hepiniz çok geride kaldınız! Kürsüde görüşürüz artık! 😏👑","Kalbim küt küt atıyor! Kazanmak için sadece tek bir zar kaldı! 💓🎲"],"pawn_home":["Hahaha! Taş güvenle yuvaya girdi! Dokunun da görelim! 😂💪","İşte bu! Bir taş güvende, şimdi sıra diğerlerini ezmekte! 😡🔥","Sağ salim eve ulaştı! Bir taş daha zafer üçgeninde! 🎉🏠","Kusursuz bir isabet! Hükümdarlara yakışır bir giriş! 😏👑","Büyük bir rahatlama! Şampiyonluk kupası çok yakında! ✨🎯"],"win":["Hahaha! Ludo'nun mutlak İmparatoru benim! Önümde eğilin! 😂🎉","Bana karşı kimsenin şansı olmadığını söylemiştim! Zafer benim! 🔥🥇","Şampiyon kutlama yapıyor! Altın taç benim hakkım! 👑🏆","Hemen yenildiniz mi? Bir dahaki maça kadar iyi çalışın! 😏🚀","Tarihi bir ders verdik! Tahtada tam bir hakimiyet! 💥⭐"],"loss":["Hahaha! Çok iyi oynadınız! İmparatorlar da bazen mola verir! 😂🎲","Şimdilik zaferinizin tadını çıkarın! Rövanş çok acımasız olacak! 😡⚔️","Muhteşem ve heyecan dolu bir maçtı! Kazananı tebrik ederim! 👏🤝","Tamamen acemi şansı! Cesaretiniz varsa bir el daha atalım! 😏🔥","Zarlar son anda beni sırtımdan bıçakladı! Müthiş bir savaştı! 💔⚡"],"banter":["Bu kargaşayı çok seviyorum ama dürüst olalım, buranın patronu benim! 😂🎲","Dikkatli oynayın! Tek bir hata yaparsanız sizi tahtadan silerim! 😡🔥","Ludo Dethroned coşkusu! Heyecan tavan yapmış durumda! 🚀👑","Neden bu kadar oyalanıyorsunuz? Atın şu zarları artık! 😏⏳","Gerilim giderek artıyor! Her an her şey değişebilir! ⚡✨"]}
+{
+  "turn": [
+    { "text": "Tamam sıra bende—şu hamleyi iyi izleyin." },
+    { "text": "Açılın biraz, şimdi masayı tersine çeviriyorum." },
+    { "text": "Zarları verin buraya, kapatacak bir hesabım var." },
+    { "text": "Isınma bitti, şimdi gerçek oyun başlıyor!" },
+    { "text": "İçimden bir ses bu tur olay çıkacak diyor." },
+    { "text": "Gözünüzü kırpmayın, bu hamle can yakacak." },
+    { "text": "Tam odak modundayım, kimse güvende değil." },
+    { "text": "Bakalım birazdan kim eve bilet kesecek?" },
+    { "text": "Sessizlik lütfen, şimdi zarlar konuşsun." },
+    { "text": "Bu turda acımak yok, hazır olun!" }
+  ],
+  "roll": [
+    { "text": "Hadi çift altı gel, yarı yolda bırakma!" },
+    { "text": "Büyük sayı lütfen, küçük zar istemiyorum." },
+    { "text": "Yap bir güzellik zar, şov başlasın!" },
+    { "text": "Şimdi bir altı gelse herkesi strese sokarım." },
+    { "text": "Korkusuzca atıyorum, ne çıkarsa bahtıma!" },
+    { "text": "Sadece temiz bir sayı lazım, hemen kaçarım." },
+    { "text": "Gözler zarda, birazdan büyü geliyor!" },
+    { "text": "Üzme beni zar, bugün ciddi oynuyorum." },
+    { "text": "Ya hep ya hiç bu atışta, haydi!" },
+    { "text": "Ver şu temiz altıyı, sonrasını bana bırak." }
+  ],
+  "lucky_roll": [
+    { "text": "Çift altı! Yok artık, bu şans şaka mı?!" },
+    { "text": "Bum! Üst üste altı! Taşlarınıza sahip çıkın!" },
+    { "text": "Bugün zarlar kesinlikle benim tarafımda!" },
+    { "text": "Bedava ekstra tur! İşte keyif budur!" },
+    { "text": "Bu seriyle beni kimse yakalayamaz artık." },
+    { "text": "Tahta alev aldı! Yoldan çekilin!" },
+    { "text": "Ne efsane atış be, klibi alın hemen!" },
+    { "text": "Turbo açıldı, frene basmak yok!" },
+    { "text": "Tam zamanında çift altı, ustalık işi!" },
+    { "text": "Bu atış az önce tüm oyunu kırdı!" }
+  ],
+  "lucky7": [
+    { "text": "Şanslı Yedi! Son saniyede hayatımı kurtardı!" },
+    { "text": "Zarda yedi eşittir anında çift altı!" },
+    { "text": "Sıkıştım mı sandınız? Yedi kuralı hayır dedi!" },
+    { "text": "Yedi kuralı bu oyunun en iyi özelliği!" },
+    { "text": "Sıradan yediden bir anda tam kaosa!" },
+    { "text": "Teşekkürler sihirli yedi, geri dönüş başladı!" },
+    { "text": "Nasıl çılgın bir senaryo dönüşü bu böyle!" },
+    { "text": "Durduk yere iki altı geldi, uçuşa geçtik!" },
+    { "text": "Az önce kilitliydim, şimdi otobana çıktım!" },
+    { "text": "Bu yedi az önce lideri yerinden etti!" }
+  ],
+  "capture": [
+    { "text": "Topla bavulunu, doğruca üsse geri!" },
+    { "text": "Tertemiz temizlik! Başlangıca otur bakalım." },
+    { "text": "Yıldızda durmalıydın, acemi hatası!" },
+    { "text": "Kişisel değil {n}, taş kendini açıkta bıraktı." },
+    { "text": "Bum! Tek yön bilet eve doğru, {n}!" },
+    { "text": "Kapıyı açık bıraktın, ben de içeri daldım!" },
+    { "text": "Ne keskin atış ama, tekrara koyun!" },
+    { "text": "Hiç pişman değilim, ekstra tura ihtiyacım vardı." },
+    { "text": "Güle güle taş, git yeni bir altı bul!" },
+    { "text": "Yol açıldı! Taş yemek ne güzel hismiş." }
+  ],
+  "captured": [
+    { "text": "Ciddi misin?! Bunca taş varken beni mi seçtin?!" },
+    { "text": "Tam kapının önünde mi?! Bu cidden acıttı!" },
+    { "text": "Şimdilik keyfini sür, intikam soğuk gelecek." },
+    { "text": "Az önce uyuyan devi uyandırdın, hazırlan." },
+    { "text": "Güzel vuruştu itiraf edeyim, ama adını yazdım!" },
+    { "text": "Üsse kahve içmeye gidiyorum, hemen dönerim!" },
+    { "text": "Tam uçarken indirdin, sinir bozucu!" },
+    { "text": "Taşıma dokunduğuna pişman olacaksın!" },
+    { "text": "Sıkıntı yok, efsane geri dönüş buradan başlar." },
+    { "text": "Sert oynadın ama maç henüz bitmedi!" }
+  ],
+  "pawn_home": [
+    { "text": "Kilitlendi! Buna artık kimse dokunamaz!" },
+    { "text": "Birinci sınıf biletle doğruca merkeze!" },
+    { "text": "Gol! Bir taş üçgende güvende!" },
+    { "text": "Biri gitti, diğerleri de peşinden koşuyor!" },
+    { "text": "Oh be, sonunda tehlikeden tamamen uzak!" },
+    { "text": "Dokunulmaz! Şimdi sizin üzerinizde baskı var." },
+    { "text": "Kupaya bir adım daha yaklaştım!" },
+    { "text": "Tertemiz varış, sıfır stres!" },
+    { "text": "İmzalandı mühürlendi, sıradakine geçelim!" },
+    { "text": "Buralar şimdiden şampiyonluk kokmaya başladı!" }
+  ],
+  "home_stretch": [
+    { "text": "Özel şeridime girdim, el sürmek yasak!" },
+    { "text": "Son düzlükteyim, bitiş çizgisinde görüşürüz!" },
+    { "text": "VIP alan! Burada beni kimse yiyemez!" },
+    { "text": "Son koridor, sadece tam sayı gerekiyor." },
+    { "text": "Siz arkada kapışın, ben neredeyse vardım!" },
+    { "text": "Kalbim küt küt, şimdi takılma zar!" },
+    { "text": "Tehlike bitti, doğruca merkeze süzülüyorum!" },
+    { "text": "Son tur tam gaz, frene basmak yok!" },
+    { "text": "O kadar yakınım ki alkışları duyuyorum!" },
+    { "text": "Tek bir nokta atışı ve iş tamam!" }
+  ],
+  "penalty": [
+    { "text": "Ne?! Yeme fırsatını kaçırdım diye ceza mı?!" },
+    { "text": "Hakemin gözünden bugün hiçbir şey kaçmıyor!" },
+    { "text": "İki zara birden bakmadım, büyük hata!" },
+    { "text": "Ah be, dalgınlık yüzünden bedel ödedim!" },
+    { "text": "Zorunlu yeme kuralı hiç acımıyor bugün." },
+    { "text": "Acelecilik vergisini peşin ödedik, ders oldu!" },
+    { "text": "Gözümün önündeki hamleyi nasıl görmedim!" },
+    { "text": "Büyük şanssızlık ama oyundan düşmedim!" },
+    { "text": "Derin nefes al, bir dahaki sefere iki kez bak." },
+    { "text": "Bir anlık dikkatsizlik pahalıya patladı!" }
+  ],
+  "win": [
+    { "text": "GG millet! Taç yine bende kalıyor!", "male": "GG millet! Kral kazandı, taç yerini buldu!", "female": "GG millet! Kraliçe kazandı, taç yerini buldu!" },
+    { "text": "En baştan söylemiştim, bu tempoya kimse yetişemez!" },
+    { "text": "Tertemiz zafer! Bu maçın tekrarını kaydedin!" },
+    { "text": "Baştan sona tam hakimiyet, elinize sağlık!" },
+    { "text": "Nasıl bir geri dönüştü ama, film gibiydi!" },
+    { "text": "Sıfırdan çıkıp bütün masayı süpürdüm!" },
+    { "text": "Fazla rahattı! İstediğiniz zaman rövanşa varım." },
+    { "text": "Bugün zarlar gerçek yeteneği ödüllendirdi!" },
+    { "text": "Işıklar söndü, şov bitti—şampiyon kaçar!" },
+    { "text": "Sıfır hatayla kapanış, hak edilmiş zafer!" }
+  ],
+  "loss": [
+    { "text": "Helal olsun, gerçekten bileğinin hakkıyla kazandın! GG!" },
+    { "text": "Bahane yok, son kapanışın çok iyiydi." },
+    { "text": "Son iki dakikada zarlarım uyuyakaldı resmen!" },
+    { "text": "Şimdi tadını çıkar ama rövanş şart!" },
+    { "text": "Birinciliği çalmaya kıl payı kalmıştı!" },
+    { "text": "Kazanana saygı, çok akıllıca oynadın." },
+    { "text": "Bugün şans benden yana değildi, sağlık olsun." },
+    { "text": "Çılgın maçtı! Hemen bir el daha atalım!" },
+    { "text": "Bitirmek için küçücük bir sayı eksik kaldı!" },
+    { "text": "Bu el senin olsun, sıradaki kesin benim!" }
+  ],
+  "banter": [
+    { "text": "Neden herkes yıldızlarda kamp kurdu? Çıkın ortaya!" },
+    { "text": "Lidere dikkat edin, eve koşup bitirecek!" },
+    { "text": "At artık şu zarı dostum, beklerken yaşlandık!" },
+    { "text": "Tahta tam kaosa döndü, patlamış mısır getirin!" },
+    { "text": "Cidden liderin tek başına yürümesine izin mi vereceğiz?!" },
+    { "text": "Bu masada ateşkes yok, herkes hedefte!" },
+    { "text": "Taşınızı açıkta bırakın da görün neler oluyor!" },
+    { "text": "Bu maçtaki gerilim tavan yapmış durumda!" },
+    { "text": "Tek bir çift altı bütün sırayı altüst eder!" },
+    { "text": "Biri şu lideri durdursun artık!" }
+  ]
+}

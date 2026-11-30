@@ -1,8 +1,66 @@
-// RUN.game SDK glue. Every call is guarded: the game must boot and play in a plain browser without the host.
-import { attachDeviceCache } from '../state/persist';
+// RUN.game SDK glue & host/local persistence bridge.
+// Every call is guarded: the game must boot and play in a plain browser without the host.
+import { safeStorage } from '../state/storage';
 
 let api: any = null;
 let ready = false;
+
+const SETTINGS_KEY = 'ludo-dethroned-settings';
+export const LUDO_MATCHES_KEY = 'ludo_matches_played';
+
+/** Cached SDK device cache, or null while the host is unavailable. */
+let device: { getItem(k: string): Promise<unknown>; setItem(k: string, v: unknown): Promise<unknown> } | null = null;
+
+/** Called once the SDK is initialised; enables host-backed persistence. */
+export function attachDeviceCache(sdkApi: unknown): void {
+    const dc = (sdkApi as { deviceCache?: unknown } | null)?.deviceCache as typeof device;
+    if (dc && typeof dc.getItem === 'function' && typeof dc.setItem === 'function') device = dc;
+}
+
+export const deviceCacheAvailable = () => device !== null;
+
+/** Synchronous best-effort read from browser storage (standalone play). */
+export function readLocal(): string | null {
+    return safeStorage.getItem(SETTINGS_KEY);
+}
+
+/** Write through to whichever storage layer this environment provides. */
+export function write(raw: string): void {
+    try {
+        if (device) {
+            void device.setItem(SETTINGS_KEY, raw);
+            return;
+        }
+        safeStorage.setItem(SETTINGS_KEY, raw);
+    } catch {
+        /* ignore: settings are a nicety, never a hard requirement */
+    }
+}
+
+/** Read the host-backed copy once the SDK is ready. */
+export async function readDevice(): Promise<string | null> {
+    if (!device) return null;
+    try {
+        const v = await device.getItem(SETTINGS_KEY);
+        if (typeof v === 'string') return v;
+        if (v && typeof v === 'object') return JSON.stringify(v);
+    } catch {
+        /* ignore: fall back to the local copy */
+    }
+    return null;
+}
+
+export function getMatchCount(): number {
+    const val = safeStorage.getItem(LUDO_MATCHES_KEY);
+    return val ? parseInt(val, 10) || 0 : 0;
+}
+
+export function recordMatchStarted(): number {
+    const current = getMatchCount();
+    const next = current + 1;
+    safeStorage.setItem(LUDO_MATCHES_KEY, String(next));
+    return next;
+}
 
 /**
  * How long to wait for the SDK before giving up. The SDK's own module body
@@ -30,9 +88,6 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 export async function initSdk(): Promise<void> {
-    // The module may be imported but never finish evaluating. It does assign
-    // window.RundotGameAPI before its own await, so that global is a usable
-    // fallback while the import promise is still pending.
     const globalApi = (): any => (globalThis as any).RundotGameAPI ?? null;
 
     try {
@@ -43,8 +98,6 @@ export async function initSdk(): Promise<void> {
         console.warn('RUN SDK import did not settle, running stand-alone', e);
     }
 
-    // @deprecated in the SDK (calls itself on import) but still the documented
-    // readiness barrier, so wait for it — with the same timeout guarantee.
     if (api && typeof api.initializeAsync === 'function' && !api.__initialized) {
         try {
             await withTimeout(Promise.resolve(api.initializeAsync()), HANDSHAKE_MS);
@@ -55,12 +108,10 @@ export async function initSdk(): Promise<void> {
     }
 
     try {
-        // enables host-backed settings storage, replacing the browser fallback
         attachDeviceCache(api);
     } catch {
         /* ignore: persistence falls back to browser storage */
     }
-    // Boot proceeds either way; this only reports whether the host answered.
     ready = !!api;
 }
 

@@ -9,7 +9,8 @@
         "strict": true,
         "noEmit": true,
         "skipLibCheck": true,
-        "isolatedModules": true
+        "isolatedModules": true,
+        "resolveJsonModule": true
     },
     "include": ["src", "server", "server.ts", "vite-env.d.ts"]
 }

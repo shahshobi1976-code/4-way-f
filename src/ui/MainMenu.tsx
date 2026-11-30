@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { store, useStore } from '../state/store';
 import { tr } from '../i18n';
-import { preloadRewardedAd, showRewardedAd } from '../ads/adService';
+import { preloadRewardedAd, showRewardedAd } from '../sdk/adService';
 import {
     BONUS_PROGRESS_GOAL,
     CATEGORY_META,
@@ -12,7 +12,7 @@ import {
     recordBonusAdProgress,
     useProgression,
     type UnlockedRewardResult,
-} from '../state/progression';
+} from '../sdk/progression';
 
 function formatCountdown(ms: number): string {
     const totalSec = Math.max(0, Math.ceil(ms / 1000));

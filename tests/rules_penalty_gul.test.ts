@@ -39,7 +39,7 @@ import {
 import fs from 'fs';
 import path from 'path';
 import { shouldShowCaptureWarning } from '../src/state/store';
-import { roomManager, type Room } from '../server/roomManager';
+import { roomManager, AI_DIALOGUE_LINE_COUNT, type Room } from '../server/roomManager';
 import { maskProfanity, sanitizeDisplayName } from '../server/supabaseRecords';
 import { LANGS, tr } from '../src/i18n';
 import { BOARD_THEME_LIST, DICE_STYLE_LIST, resolveBoardTheme } from '../src/game/themes';
@@ -56,7 +56,19 @@ import {
 } from '../src/game/tokens';
 import { BGM_TRACKS, DEFAULT_BGM_TRACK } from '../src/game/music';
 import { buildHowToPlayCards, HOW_TO_PLAY_CARDS } from '../src/ui/TutorialModal';
-import { AI_PERSONALITIES, getRivalryCalloutLine, type RivalryCalloutKind } from '../src/game/banter';
+import {
+    AI_EVENT_LINE_COUNT,
+    AI_PERSONALITIES,
+    ALL_BANTER_EVENTS,
+    getAILine,
+    getAILineWithIndex,
+    getRivalryCalloutLine,
+    getStaticAiClipUrl,
+    pickBanterIndex,
+    resolveDialogueText,
+    type DialogueEntry,
+    type RivalryCalloutKind,
+} from '../src/game/banter';
 import { computeDieFaceBasis3D, projectDieFacePipPoly } from '../src/game/draw';
 
 function assert(condition: boolean, msg: string) {
@@ -704,9 +716,17 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
     roomManager.setBroadcastCallback(() => {});
 }
 
-// Test 21: 20 Languages, 20 Dialogue Packs, and Localized 18 How-to-Play Cards
+// Test 21: 20 Languages, 20 12x10 Native Dialogue Packs, Male/Female Phrasing & Localized 18 How-to-Play Cards
 {
     assert(LANGS.length === 20, `LANGS exposes 20 supported languages (got ${LANGS.length})`);
+    assert(AI_EVENT_LINE_COUNT === 10 && AI_DIALOGUE_LINE_COUNT === 10, `AI event & server line counts equal 10 (got ${AI_EVENT_LINE_COUNT}/${AI_DIALOGUE_LINE_COUNT})`);
+    const BANNED_LAUGH_RE = /(\bhahaha+\b|\bjajaja+\b|هاهاها|هههه+|哈哈哈|あはは)/i;
+    const enPublicRaw = fs.readFileSync(path.resolve(process.cwd(), 'public', 'dialogues', 'en.json'), 'utf-8').replace(/\r\n/g, '\n').trim();
+    const enSrcRaw = fs.readFileSync(path.resolve(process.cwd(), 'src', 'game', 'dialogues', 'en.json'), 'utf-8').replace(/\r\n/g, '\n').trim();
+    assert(enPublicRaw === enSrcRaw, 'src/game/dialogues/en.json is identically synced with public/dialogues/en.json');
+
+    let genderedVariantCount = 0;
+    let totalLinesCount = 0;
     for (const l of LANGS) {
         const title = tr(l.code, 'guideTitle');
         const cards = buildHowToPlayCards(l.code);
@@ -714,9 +734,40 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
         assert(cards.length === 18, `buildHowToPlayCards('${l.code}') returns 18 cards`);
         const dlgPath = path.resolve(process.cwd(), 'public', 'dialogues', `${l.code}.json`);
         assert(fs.existsSync(dlgPath), `Dialogue pack exists for ${l.code}`);
-        const parsed = JSON.parse(fs.readFileSync(dlgPath, 'utf-8'));
-        assert(parsed && typeof parsed === 'object' && Array.isArray(parsed.capture), `Dialogue pack ${l.code}.json parses cleanly`);
+        const parsed = JSON.parse(fs.readFileSync(dlgPath, 'utf-8')) as Record<string, DialogueEntry[]>;
+        assert(parsed && typeof parsed === 'object', `Dialogue pack ${l.code}.json parses cleanly`);
+        for (const ev of ALL_BANTER_EVENTS) {
+            const list = parsed[ev];
+            assert(Array.isArray(list) && list.length === AI_EVENT_LINE_COUNT, `${l.code}.json '${ev}' has ${AI_EVENT_LINE_COUNT} lines`);
+            for (const entry of list) {
+                const mText = resolveDialogueText(entry, 'male');
+                const fText = resolveDialogueText(entry, 'female');
+                assert(mText.length > 0 && fText.length > 0, `${l.code}.json '${ev}' resolves non-empty male & female text`);
+                assert(!BANNED_LAUGH_RE.test(mText) && !BANNED_LAUGH_RE.test(fText), `${l.code}.json '${ev}' contains zero canned laugh filler`);
+                if (entry.male && entry.female && entry.male !== entry.female) {
+                    genderedVariantCount++;
+                }
+                totalLinesCount++;
+            }
+        }
     }
+    assert(totalLinesCount === 2400, `All 20 dialogue packs contain 2,400 total lines (got ${totalLinesCount})`);
+    assert(genderedVariantCount >= 100, `Dialogue packs expose distinct male/female phrasing variants (got ${genderedVariantCount})`);
+
+    // Validate pickBanterIndex bounds & gendered getAILine/getStaticAiClipUrl
+    for (let k = 0; k < 40; k++) {
+        const { lineIdx } = pickBanterIndex('capture', k % 4);
+        assert(lineIdx >= 0 && lineIdx < 10, `pickBanterIndex stays within 0..9 (got ${lineIdx})`);
+    }
+    const maleWin = getAILineWithIndex('win', 'en', 0, undefined, 0, 'male');
+    const femaleWin = getAILineWithIndex('win', 'en', 2, undefined, 0, 'female');
+    assert(
+        maleWin.text !== femaleWin.text && femaleWin.text.includes('queen') && maleWin.text.includes('king'),
+        'getAILineWithIndex resolves distinct male vs female text when gendered variants exist',
+    );
+    const clipUrlF = getStaticAiClipUrl('en', 'win', 0, 'female');
+    assert(clipUrlF.includes('/api/tts?') && clipUrlF.includes('gender=female') && clipUrlF.includes('lang=en'), 'getStaticAiClipUrl builds gender+lang /api/tts URL');
+    assert(getAILine('banter', 'en', 1, undefined, 'male').length > 0, 'getAILine returns non-empty text');
 }
 
 // Test 22: 11 Board Themes (+ legacy resolution), 23 Token Styles, Dice Styles, Bundled MP3 BGM Tracks & Audio Files

@@ -1,6 +1,5 @@
-// Talkative computer players: taunts, jokes, advice, truces, sportsmanship.
-// English has four personalities; Hindi and Urdu use the full scripts you supplied (index-aligned, so Urdu
-// can be spoken through a Hindi voice when the device has none); other languages have a shorter set.
+// Talkative computer players: native Gen-Z commentary, gendered phrasing & banter across 20 languages.
+import enDialoguePack from './dialogues/en.json';
 
 export type Cat =
     | 'capture' | 'victim' | 'laughAt' | 'excuse' | 'lucky' | 'sixes' | 'home' | 'win' | 'ones'
@@ -27,6 +26,23 @@ export type BanterEvent =
     | 'loss'
     | 'banter';
 
+export const AI_EVENT_LINE_COUNT = 10;
+
+export const ALL_BANTER_EVENTS: BanterEvent[] = [
+    'turn',
+    'roll',
+    'lucky_roll',
+    'lucky7',
+    'capture',
+    'captured',
+    'pawn_home',
+    'home_stretch',
+    'penalty',
+    'win',
+    'loss',
+    'banter',
+];
+
 export const HIGH_PRIORITY_BANTER_EVENTS = new Set<BanterEvent>([
     'capture',
     'captured',
@@ -38,6 +54,23 @@ export const HIGH_PRIORITY_BANTER_EVENTS = new Set<BanterEvent>([
 
 export const BANTER_ROUTINE_COOLDOWN_MS = 6500;
 export const BANTER_HIGH_PRIORITY_COOLDOWN_MS = 1000;
+
+export interface DialogueEntry {
+    text: string;
+    male?: string;
+    female?: string;
+    roman?: string;
+}
+
+export const FALLBACK_LINES: Record<BanterEvent, DialogueEntry[]> = enDialoguePack as Record<BanterEvent, DialogueEntry[]>;
+
+export function resolveDialogueText(entry: DialogueEntry | string | undefined | null, gender?: 'male' | 'female'): string {
+    if (!entry) return '';
+    if (typeof entry === 'string') return entry.trim();
+    if (gender === 'female') return (entry.female ?? entry.text ?? entry.male ?? '').trim();
+    if (gender === 'male') return (entry.male ?? entry.text ?? entry.female ?? '').trim();
+    return (entry.text ?? entry.male ?? entry.female ?? '').trim();
+}
 
 type Pack = Partial<Record<Cat, string[]>>;
 type EventPack = Partial<Record<BanterEvent, string[]>>;
@@ -340,7 +373,7 @@ function pick<T>(a: T[]): T {
     return a[Math.floor(Math.random() * a.length)];
 }
 
-/** Strips any "hahahaha", "hahaha", "ha ha ha", or laugh words from text while preserving the rest of the message */
+/** Strips any "hahahaha", "jajaja", Arabic/Chinese/Japanese/Hindi/Urdu/Russian/Bengali canned laugh filler from text */
 export function removeHahahaOnly(str: string): string {
     if (!str) return str;
     return str
@@ -350,12 +383,34 @@ export function removeHahahaOnly(str: string): string {
         .replace(/(ہا[\s,.-]*){2,}[!?,.]*/g, '')
         .replace(/(Ха[\s,.-]*){2,}[xXаА]*/gi, '')
         .replace(/(哈哈+)[！!?,.]*/g, '')
-        .replace(/(ها[\s,.-]*){2,}[!?,.]*/g, '')
+        .replace(/(ها[\s,.-]*){2,}[!?؟,.]*/g, '')
+        .replace(/(ه{3,})[!؟,.]*/g, '')
         .replace(/(হা[\s,.-]*){2,}[!?,.]*/g, '')
+        .replace(/(あはは+|アハハ+)[！!?,.]*/g, '')
         .replace(/[,;]\s*[,;]/g, ',')
         .replace(/^[\s,!?:;¡¿،-]+\s*/, '')
         .replace(/\s{2,}/g, ' ')
         .trim();
+}
+
+function applyBanterVars(raw: string, vars?: Record<string, string>): string {
+    let out = raw;
+    if (vars) {
+        for (const k of Object.keys(vars)) {
+            const val = vars[k];
+            if (typeof val === 'string' && val.trim()) {
+                out = out.split(`{${k}}`).join(val.trim());
+            }
+        }
+    }
+    // Strip any unresolved placeholders so TTS never speaks "{n}" literally
+    out = out
+        .replace(/,\s*\{[a-z0-9_]+\}\s*,/gi, ',')
+        .replace(/,\s*\{[a-z0-9_]+\}(?=[!.?؟]|$)/gi, '')
+        .replace(/\{[a-z0-9_]+\}\s*,?\s*/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    return removeHahahaOnly(out);
 }
 
 export function line(cat: Cat, lang: string, persona: number, vars?: Record<string, string>): Line | null {
@@ -381,14 +436,8 @@ export function line(cat: Cat, lang: string, persona: number, vars?: Record<stri
         if (!arr || !arr.length) return null;
         text = pick(arr);
     }
-    if (vars) {
-        for (const k of Object.keys(vars)) {
-            text = text.split(`{${k}}`).join(vars[k]);
-            if (alt) alt = alt.split(`{${k}}`).join(vars[k]);
-        }
-    }
-    if (text) text = removeHahahaOnly(text);
-    if (alt) alt = removeHahahaOnly(alt);
+    text = text ? applyBanterVars(text, vars) : '';
+    alt = alt ? applyBanterVars(alt, vars) : undefined;
     if (!text) return null;
     return { text, alt };
 }
@@ -421,20 +470,27 @@ export function normalizeAIPersonality(raw: unknown, fallbackSeat = 0): AIPerson
     return getPersonalityForSeat(fallbackSeat);
 }
 
-type DialoguePackCacheEntry = Partial<Record<BanterEvent, Line[]>>;
+type DialoguePackCacheEntry = Partial<Record<BanterEvent, DialogueEntry[]>>;
 const dialoguePackCache = new Map<string, DialoguePackCacheEntry>();
 const dialogueLoadingPromises = new Map<string, Promise<void>>();
 
-function normalizeDialogueArray(rawList: unknown): Line[] {
+function normalizeDialogueArray(rawList: unknown): DialogueEntry[] {
     if (!Array.isArray(rawList)) return [];
-    const out: Line[] = [];
+    const out: DialogueEntry[] = [];
     for (const item of rawList) {
         if (typeof item === 'string') {
             const t = item.trim();
             if (t) out.push({ text: t });
         } else if (item && typeof item === 'object' && typeof (item as { text?: unknown }).text === 'string') {
-            const t = (item as { text: string }).text.trim();
-            if (t) out.push({ text: t });
+            const raw = item as { text: string; male?: unknown; female?: unknown; roman?: unknown };
+            const t = raw.text.trim();
+            if (t) {
+                const entry: DialogueEntry = { text: t };
+                if (typeof raw.male === 'string' && raw.male.trim()) entry.male = raw.male.trim();
+                if (typeof raw.female === 'string' && raw.female.trim()) entry.female = raw.female.trim();
+                if (typeof raw.roman === 'string' && raw.roman.trim()) entry.roman = raw.roman.trim();
+                out.push(entry);
+            }
         }
     }
     return out;
@@ -456,11 +512,7 @@ export async function preloadDialoguePack(lang: string): Promise<void> {
             const data = (await res.json()) as Record<string, unknown>;
             if (!data || typeof data !== 'object') return;
             const entry: DialoguePackCacheEntry = {};
-            const events: BanterEvent[] = [
-                'turn', 'roll', 'lucky_roll', 'lucky7', 'capture', 'captured',
-                'pawn_home', 'home_stretch', 'penalty', 'win', 'loss', 'banter',
-            ];
-            for (const ev of events) {
+            for (const ev of ALL_BANTER_EVENTS) {
                 const normalized = normalizeDialogueArray(data[ev]);
                 if (normalized.length > 0) entry[ev] = normalized;
             }
@@ -477,22 +529,20 @@ export async function preloadDialoguePack(lang: string): Promise<void> {
     return p;
 }
 
-/** Deterministic integer selector for server-synced online banter events */
+/** Deterministic integer selector for server-synced online banter events (0 .. AI_EVENT_LINE_COUNT - 1) */
 export function pickBanterIndex(
-    event: BanterEvent,
+    _event: BanterEvent,
     seatIdx: number,
     personalityOverride?: AIPersonality,
 ): { lineIdx: number; personality: AIPersonality } {
     const personality = normalizeAIPersonality(personalityOverride, seatIdx);
-    const pPool = PERSONA_EVENT_EN[personality]?.[event];
-    const poolLen = pPool && pPool.length > 0 ? pPool.length : 4;
     return {
-        lineIdx: Math.floor(Math.random() * Math.max(1, poolLen)),
+        lineIdx: Math.floor(Math.random() * AI_EVENT_LINE_COUNT),
         personality,
     };
 }
 
-/** Resolves a contextual BanterEvent using seat AI personality & language, optionally pinned to server `forcedLineIdx`. */
+/** Resolves a contextual BanterEvent using seat AI personality, language & gender, optionally pinned to `forcedLineIdx`. */
 export function pickBanterLine(
     event: BanterEvent,
     lang: string,
@@ -500,84 +550,125 @@ export function pickBanterLine(
     vars?: Record<string, string>,
     forcedLineIdx?: number,
     personalityOverride?: AIPersonality,
+    gender?: 'male' | 'female',
 ): SyncedBanterLine | null {
+    const cleanLang = (lang || 'en').toLowerCase().trim();
     const personality = normalizeAIPersonality(personalityOverride, seatIdx);
     const cats = EVENT_TO_CATS[event] || ['joke'];
 
     // Trigger lazy preload for the active language if running in browser
-    void preloadDialoguePack(lang);
+    void preloadDialoguePack(cleanLang);
 
-    const pool: Line[] = [];
-    const cachedPack = dialoguePackCache.get((lang || 'en').toLowerCase());
+    const pool: { entry: DialogueEntry; alt?: string }[] = [];
+    const cachedPack = dialoguePackCache.get(cleanLang);
     const cachedLines = cachedPack?.[event];
 
-    if (lang === 'en') {
-        const own = PERSONA_EVENT_EN[personality]?.[event];
-        if (own && own.length > 0) {
-            for (const s of own) pool.push({ text: s });
+    if (cachedLines && cachedLines.length > 0) {
+        const hiCached = cleanLang === 'ur' ? dialoguePackCache.get('hi')?.[event] : undefined;
+        for (let i = 0; i < cachedLines.length; i++) {
+            const altEntry = hiCached?.[i];
+            pool.push({
+                entry: cachedLines[i],
+                alt: altEntry ? resolveDialogueText(altEntry, gender) : undefined,
+            });
         }
-        if (cachedLines && cachedLines.length > 0) {
-            for (const l of cachedLines) pool.push(l);
+    } else if (cleanLang === 'en') {
+        const fb = FALLBACK_LINES[event];
+        if (fb && fb.length > 0) {
+            for (const entry of fb) pool.push({ entry });
+        } else {
+            const own = PERSONA_EVENT_EN[personality]?.[event];
+            if (own) for (const s of own) pool.push({ entry: { text: s } });
+            for (const c of cats) {
+                const arr = EN[c];
+                if (arr) for (const s of arr) pool.push({ entry: { text: s } });
+            }
         }
-        for (const c of cats) {
-            const arr = EN[c];
-            if (arr) for (const s of arr) pool.push({ text: s });
-        }
-    } else if (lang === 'ur') {
+    } else if (cleanLang === 'ur') {
         for (const c of cats) {
             const arr = UR[c];
             if (arr) {
-                arr.forEach((s, idx) => pool.push({ text: s, alt: HI[c]?.[idx] }));
+                arr.forEach((s, idx) => pool.push({ entry: { text: s }, alt: HI[c]?.[idx] }));
             }
         }
-        if (cachedLines && cachedLines.length > 0) {
-            for (const l of cachedLines) pool.push(l);
-        }
-    } else if (lang === 'hi') {
+    } else if (cleanLang === 'hi') {
         for (const c of cats) {
             const arr = HI[c];
-            if (arr) for (const s of arr) pool.push({ text: s });
-        }
-        if (cachedLines && cachedLines.length > 0) {
-            for (const l of cachedLines) pool.push(l);
+            if (arr) for (const s of arr) pool.push({ entry: { text: s } });
         }
     } else {
-        if (cachedLines && cachedLines.length > 0) {
-            // Rotate start offset slightly by personality index so each personality favors distinct localized lines
-            const offset = AI_PERSONALITIES.indexOf(personality);
-            const len = cachedLines.length;
-            for (let k = 0; k < len; k++) {
-                pool.push(cachedLines[(k + Math.max(0, offset)) % len]);
-            }
-        }
-        const pack = OTHER[lang];
+        const pack = OTHER[cleanLang];
         if (pack) {
             for (const c of cats) {
                 const arr = pack[c];
-                if (arr) for (const s of arr) pool.push({ text: s });
+                if (arr) for (const s of arr) pool.push({ entry: { text: s } });
             }
         }
         if (pool.length === 0) {
-            const own = PERSONA_EVENT_EN[personality]?.[event];
-            if (own) for (const s of own) pool.push({ text: s });
+            const fb = FALLBACK_LINES[event];
+            if (fb && fb.length > 0) {
+                for (const entry of fb) pool.push({ entry });
+            } else {
+                const own = PERSONA_EVENT_EN[personality]?.[event];
+                if (own) for (const s of own) pool.push({ entry: { text: s } });
+            }
         }
     }
 
     if (pool.length === 0) return null;
     const rawIdx = forcedLineIdx !== undefined ? Math.abs(Math.floor(forcedLineIdx)) : Math.floor(Math.random() * pool.length);
     const lineIdx = rawIdx % pool.length;
-    let { text, alt } = pool[lineIdx];
-
-    if (vars) {
-        for (const k of Object.keys(vars)) {
-            text = text.split(`{${k}}`).join(vars[k]);
-            if (alt) alt = alt.split(`{${k}}`).join(vars[k]);
-        }
-    }
-    text = removeHahahaOnly(text);
-    if (alt) alt = removeHahahaOnly(alt);
+    const chosen = pool[lineIdx];
+    const resolvedRaw = resolveDialogueText(chosen.entry, gender);
+    const text = applyBanterVars(resolvedRaw, vars);
+    const alt = chosen.alt ? applyBanterVars(chosen.alt, vars) : undefined;
     if (!text) return null;
     return { text, alt, lineIdx, personality };
+}
+
+export function getAILineWithIndex(
+    event: BanterEvent,
+    lang: string,
+    personaIdx: number,
+    vars?: Record<string, string>,
+    forcedLineIdx?: number,
+    gender?: 'male' | 'female',
+): { text: string; alt?: string; lineIdx: number } {
+    const resolved = pickBanterLine(event, lang, personaIdx, vars, forcedLineIdx, undefined, gender);
+    if (resolved) {
+        return { text: resolved.text, alt: resolved.alt, lineIdx: resolved.lineIdx };
+    }
+    const fbList = FALLBACK_LINES[event] || FALLBACK_LINES.banter;
+    const idx = forcedLineIdx !== undefined
+        ? Math.abs(Math.floor(forcedLineIdx)) % Math.max(1, fbList.length)
+        : Math.floor(Math.random() * Math.max(1, fbList.length));
+    const entry = fbList[idx];
+    const text = applyBanterVars(resolveDialogueText(entry, gender), vars) || 'Nice roll!';
+    return { text, lineIdx: idx };
+}
+
+export function getAILine(
+    event: BanterEvent,
+    lang: string,
+    personaIdx: number,
+    vars?: Record<string, string>,
+    gender?: 'male' | 'female',
+): string {
+    return getAILineWithIndex(event, lang, personaIdx, vars, undefined, gender).text;
+}
+
+export function getStaticAiClipUrl(
+    lang: string,
+    event: BanterEvent,
+    lineIdx: number,
+    gender?: 'male' | 'female',
+): string {
+    const cleanLang = (lang || 'en').toLowerCase().trim();
+    const safeGender: 'male' | 'female' = gender === 'female' ? 'female' : 'male';
+    const idx = Math.max(0, Math.floor(lineIdx));
+    const resolved = getAILineWithIndex(event, cleanLang, idx % 4, undefined, idx, safeGender);
+    if (!resolved.text) return '';
+    return `/api/tts?text=${encodeURIComponent(resolved.text)}&lang=${encodeURIComponent(cleanLang)}&gender=${safeGender}&seat=${idx % 4}`;
 }
 
 export interface Quick {
@@ -609,63 +700,131 @@ export function quickPhrases(lang: string): Quick[] {
 }
 export const REACTIONS = ['😂', '❤️', '🔥', '😡', '👍', '🤡', '👑', '🎲'];
 
+const PERSONALITY_EMOTES: Record<AIPersonality, Record<BanterEvent, string>> = {
+    Strategist: {
+        turn: '🧠',
+        roll: '🎲',
+        lucky_roll: '🎯',
+        lucky7: '✨',
+        capture: '🎯',
+        captured: '🛡️',
+        pawn_home: '🏛️',
+        home_stretch: '📈',
+        penalty: '⚠️',
+        win: '👑',
+        loss: '🤝',
+        banter: '🧐',
+    },
+    Confidante: {
+        turn: '😊',
+        roll: '🎲',
+        lucky_roll: '🎉',
+        lucky7: '🍀',
+        capture: '😅',
+        captured: '☕',
+        pawn_home: '🏠',
+        home_stretch: '🙌',
+        penalty: '😬',
+        win: '🏆',
+        loss: '👏',
+        banter: '💬',
+    },
+    Rival: {
+        turn: '😈',
+        roll: '🎲',
+        lucky_roll: '🔥',
+        lucky7: '⚡',
+        capture: '😂',
+        captured: '😡',
+        pawn_home: '🚀',
+        home_stretch: '💨',
+        penalty: '😤',
+        win: '👑',
+        loss: '🔥',
+        banter: '😏',
+    },
+    Rideordie: {
+        turn: '⚡',
+        roll: '🎲',
+        lucky_roll: '💥',
+        lucky7: '🌟',
+        capture: '🎯',
+        captured: '😭',
+        pawn_home: '🎉',
+        home_stretch: '🔥',
+        penalty: '🤦',
+        win: '🤩',
+        loss: '❤️',
+        banter: '🍿',
+    },
+};
+
+/** Returns a personality-tuned emoji reaction for a gameplay event across all 4 seats. */
+export function getPersonalityEmote(
+    personality: AIPersonality | string | undefined,
+    event: BanterEvent,
+): string | null {
+    const p = normalizeAIPersonality(personality, 0);
+    return PERSONALITY_EMOTES[p]?.[event] ?? PERSONALITY_EMOTES.Strategist[event] ?? null;
+}
+
 export type RivalryCalloutKind = 'dethrone_alert' | 'leader_hit' | 'grudge_hit';
 
 const RIVALRY_CALLOUTS: Record<AIPersonality, Record<RivalryCalloutKind, string[]>> = {
     Rival: {
         dethrone_alert: [
-            'Watch out! {target} just hit {pct}%—nobody takes my crown without a fight!',
-            '{target} at {pct}%?! All eyes on {target}—bring them back to base!',
+            'Yo, {target} just hit {pct}%—nobody walks away with my crown, press them now!',
+            '{target} is already at {pct}%?! Drop everything and send them back to spawn!',
         ],
         leader_hit: [
-            'BOOM! Knocked {target} off their {pct}% throne! Back to base!',
-            'That crown at {pct}% looked heavy, {target}—let me lighten it for you!',
+            'Knocked {target} straight off their {pct}% throne! Pack your bags!',
+            'That crown at {pct}% looked heavy, {target}—thanks for dropping it!',
         ],
         grudge_hit: [
-            'Payback served cold, {target}! Never touch my pawns again!',
-            'Told you I keep receipts, {target}! Grudge settled!',
+            'Receipts collected, {target}! Touch my pawns again and see what happens!',
+            'Told you I keep a long memory, {target}—grudge officially settled!',
         ],
     },
     Strategist: {
         dethrone_alert: [
-            'Threat alert: {target} reached {pct}%. Prioritize containment immediately.',
-            'Win-probability spike—{target} is at {pct}%. Intercept their runners now.',
+            'Threat spike: {target} reached {pct}%. Shift focus to containment now.',
+            '{target} is at {pct}%—win odds are slipping unless we cut their lead!',
         ],
         leader_hit: [
-            'Optimal counterplay! Interrupted {target} at {pct}% right on schedule.',
-            'Calculated intercept on {target} ({pct}%). The board is balanced again.',
+            'Clean intercept on {target} at {pct}%—board balance restored.',
+            'Calculated snipe on {target} ({pct}%). Momentum is back up for grabs.',
         ],
         grudge_hit: [
-            'Long-horizon payback complete on {target}. Tactical ledger balanced.',
-            'That capture settled an old score with {target} cleanly.',
+            'Ledger balanced on {target}—clean payback right on cue.',
+            'Long-term counterplay paid off against {target}. Score settled.',
         ],
     },
     Confidante: {
         dethrone_alert: [
-            'Whoa friends, {target} is already at {pct}%! Truce until we slow them down?',
-            'Careful everyone—{target} climbed to {pct}%! Let us team up before it is too late!',
+            'Whoa squad, {target} hit {pct}%! Temporary truce until we slow them down?',
+            'Heads up everyone—{target} climbed to {pct}%, let us lock down that lane!',
         ],
         leader_hit: [
-            'Sorry {target}, you were soaring at {pct}%—had to keep this match alive!',
-            'Nothing personal, {target}! At {pct}%, the whole table needed that stop!',
+            'Nothing personal, {target}, you were cruising at {pct}%—had to keep it close!',
+            'Whole lobby needed that stop on {target} at {pct}%, fair play!',
         ],
         grudge_hit: [
-            'Consider us even now, {target}—no hard feelings!',
-            'Friendly reminder to {target}: what goes around comes back around!',
+            'Alright {target}, we are even now—no hard feelings!',
+            'Friendly reminder, {target}: what goes around comes right back!',
         ],
     },
     Rideordie: {
         dethrone_alert: [
-            'SOUND THE SIRENS! {target} hit {pct}%—drop everything and hunt {target}!',
-            'Not on my watch! {target} is at {pct}%—squad up and stop the runaway!',
+            'Sound the sirens! {target} hit {pct}%—squad up and stop the runaway!',
+            'No chance we let {target} walk it home from {pct}%—hunt them down!',
         ],
         leader_hit: [
-            'DETHRONED! Sent {target} packing from {pct}%! Crowd goes wild! 🔥',
-            'CRASHED THE CORONATION! No free walk at {pct}%, {target}!',
+            'Dethroned! Sent {target} packing from {pct}%—absolute cinema!',
+            'Crashed the coronation! Zero free wins at {pct}%, {target}!',
         ],
         grudge_hit: [
-            'SWEET REVENGE on {target}! Remember sending me back to base?!',
-            'BOOM! Crossed {target} right off my payback list! 🔥',
+            'Sweet payback on {target}! Remember sending me to spawn?!',
+            'Crossed {target} right off the payback list—boom!',
         ],
     },
 };
