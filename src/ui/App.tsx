@@ -13,6 +13,7 @@ import { Hud } from './Hud';
 import { Modals } from './Modals';
 import { FloatingControls } from './FloatingControls';
 import { AdOverlay } from './AdOverlay';
+import { TokenSpotlightOverlay } from './TokenSpotlightOverlay';
 
 /** Phase router: loading -> menu -> setup -> playing. React owns screens; Pixi owns the board. */
 export function App() {
@@ -170,8 +171,10 @@ export function App() {
                         mutedSeats={mutedSeats}
                         speakingSeat={speakingSeat}
                         onWinAnimationComplete={() => store.setWinAnimationCompleted(true)}
+                        onTokenHomeCelebration={(seatIdx, kind) => store.triggerTokenCelebration(seatIdx, kind)}
                     />
                     <Hud />
+                    <TokenSpotlightOverlay />
                 </>
             )}
             {/* Floating controls (0.65x size) for menu & playing, excluded from setup screen */}

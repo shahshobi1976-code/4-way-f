@@ -74,6 +74,7 @@ export function SetupScreen() {
             rivalry: null,
             grudges: createEmptyGrudges(),
             rivalryBanner: null,
+            tokenCelebration: null,
             localReactions: {},
         });
     };

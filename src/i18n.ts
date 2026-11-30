@@ -34,6 +34,8 @@ const en: Dict = {
     passD: 'Play with friends on this device',
     tour: 'TOURNAMENT',
     tourD: 'Compete for the championship',
+    history: 'MATCH HISTORY',
+    historyD: 'Wins, captures & match times',
     invite: 'INVITE FRIENDS',
     inviteD: 'Share deep link to invite others',
     how: 'HOW TO PLAY',

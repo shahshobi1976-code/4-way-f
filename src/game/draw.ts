@@ -1,5 +1,6 @@
 // Drawing helpers: colours, pawns, dice and the 17 table backgrounds (10 classic + 7 5-way arenas).
 import { Graphics } from 'pixi.js';
+import type { GraphicsLike } from './rig3d';
 import { DICE_STYLES, type DiceStyleId } from './themes';
 
 export type Proj = (x: number, y: number, z?: number) => { x: number; y: number; k?: number };
@@ -37,7 +38,7 @@ export function starPts(cx: number, cy: number, ro: number, ri: number): [number
 }
 
 /** 3D-looking pawn in cell units: origin = ground contact point. */
-export function drawPawn(g: Graphics, color: number) {
+export function drawPawn(g: GraphicsLike, color: number) {
     g.clear();
     const dark = shade(color, 0.6);
     const light = mix(color, 0xffffff, 0.35);

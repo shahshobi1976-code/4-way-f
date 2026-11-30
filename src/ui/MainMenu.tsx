@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import { store, useStore } from '../state/store';
+import { useMatchHistory } from '../state/matchHistory';
 import { tr } from '../i18n';
 import { preloadRewardedAd, showRewardedAd } from '../sdk/adService';
 import {
     BONUS_PROGRESS_GOAL,
     CATEGORY_META,
+    areAllDailyMissionsComplete,
     canClaimDailyBonus,
     claimDailyBonus,
+    ensureDailyMissionsCurrent,
     getDailyCooldownMs,
     getDailyRewardPreview,
+    getEffectiveStreakCount,
     recordBonusAdProgress,
     useProgression,
     type UnlockedRewardResult,
@@ -124,19 +128,120 @@ function DailyRewardCard({ compact = false }: { compact?: boolean }) {
     );
 }
 
+function DailyMissionsPill() {
+    const prog = useProgression();
+    const [nowMs, setNowMs] = useState(() => Date.now());
+
+    useEffect(() => {
+        ensureDailyMissionsCurrent(Date.now());
+        const id = window.setInterval(() => {
+            const now = Date.now();
+            setNowMs(now);
+            ensureDailyMissionsCurrent(now);
+        }, 15000);
+        return () => window.clearInterval(id);
+    }, []);
+
+    const tasks = prog.dailyMissions.tasks;
+    const doneCount = tasks.filter((t) => t.progress >= t.target).length;
+    const allDone = areAllDailyMissionsComplete(prog.dailyMissions);
+    const chestReady = allDone && !prog.dailyMissions.claimedAll;
+    const streakCount = getEffectiveStreakCount(nowMs);
+    const gems = prog.dailyStreak.streakCurrency;
+
+    return (
+        <button
+            id="daily-missions-pill"
+            type="button"
+            onClick={() => store.patch({ modal: 'missions' })}
+            className={`w-full rounded-xl border px-2.5 py-1.5 flex items-center justify-between gap-2 backdrop-blur-md shadow transition-all cursor-pointer active:scale-[0.99] ${
+                chestReady
+                    ? 'border-amber-300/80 bg-gradient-to-r from-amber-500/25 via-emerald-950/75 to-cyan-950/75 hover:brightness-110'
+                    : 'border-cyan-400/35 bg-slate-950/75 hover:border-cyan-300/65 hover:bg-slate-900/85'
+            }`}
+        >
+            <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs sm:text-sm" aria-hidden="true">🎯</span>
+                <span className="font-black text-[11px] sm:text-xs text-white truncate">
+                    Daily Missions
+                </span>
+                <span
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${
+                        allDone ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/40' : 'bg-cyan-400/15 text-cyan-200 border border-cyan-400/30'
+                    }`}
+                >
+                    {doneCount}/{tasks.length}
+                </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+                <span className="rounded-md bg-orange-500/20 border border-orange-400/40 px-1.5 py-0.5 text-[10px] font-black text-orange-200">
+                    🔥 {streakCount}d
+                </span>
+                <span className="rounded-md bg-fuchsia-500/20 border border-fuchsia-400/40 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-200">
+                    💎 {gems}
+                </span>
+                {chestReady ? (
+                    <span className="rounded-md bg-gradient-to-r from-amber-400 to-yellow-300 px-1.5 py-0.5 text-[10px] font-black text-slate-950 animate-pulse">
+                        🎁 Claim
+                    </span>
+                ) : prog.dailyMissions.claimedAll ? (
+                    <span className="text-[10px] font-black text-emerald-300">✅</span>
+                ) : (
+                    <span className="text-cyan-300 font-bold text-xs">→</span>
+                )}
+            </div>
+        </button>
+    );
+}
+
 export function MainMenu() {
     const lang = useStore((s) => s.settings.lang);
     const mode = useStore((s) => s.mode);
     const landscape = useStore((s) => s.landscape);
+    const historyRecords = useMatchHistory();
     const T = (k: string) => tr(lang, k);
 
-    const items: { label: string; sub: string; on: () => void }[] = [
-        { label: T('pass'), sub: T('passD'), on: () => store.patch({ phase: 'setup' }) },
+    const historySub =
+        historyRecords.length > 0
+            ? `${historyRecords.length} ${historyRecords.length === 1 ? 'game' : 'games'} · ${T('historyD')}`
+            : T('historyD');
+
+    const primaryItem = { label: T('pass'), sub: T('passD'), on: () => store.patch({ phase: 'setup' }) };
+    const splitItems = [
         { label: T('tour'), sub: T('tourD'), on: () => store.patch({ modal: 'tournament' }) },
+        { label: T('history'), sub: historySub, on: () => store.patch({ modal: 'history' }) },
+    ];
+    const remainingItems: { label: string; sub: string; on: () => void }[] = [
         { label: T('invite'), sub: T('inviteD'), on: () => store.patch({ modal: 'invite' }) },
         { label: T('how'), sub: T('howD'), on: () => store.patch({ modal: 'howto' }) },
         { label: T('settings'), sub: T('settingsD'), on: () => store.patch({ modal: 'settings' }) },
     ];
+
+    const renderMenuBtn = (it: { label: string; sub: string; on: () => void }, compactBtn = false) => (
+        <button
+            key={it.label}
+            type="button"
+            onClick={it.on}
+            className={`flex items-center justify-between rounded-xl border border-cyan-300/30 ${
+                landscape ? 'bg-black/65 hover:bg-slate-900/80' : 'bg-black/75 hover:bg-slate-900/90'
+            } hover:border-cyan-400/60 ${
+                compactBtn ? 'px-3 py-2 sm:py-2.5' : landscape ? 'px-4 py-2 sm:py-2.5' : 'px-4 py-2'
+            } text-left backdrop-blur transition-all active:scale-[0.98] shadow cursor-pointer group min-w-0`}
+        >
+            <div className="min-w-0 flex-1">
+                <div className="font-black tracking-wide text-white group-hover:text-cyan-200 text-xs sm:text-sm truncate">
+                    {it.label}
+                </div>
+                <div className="text-white/60 text-[10px] sm:text-xs truncate">
+                    {it.sub}
+                </div>
+            </div>
+            <span className="text-cyan-400 font-bold text-xs opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0 ml-2">
+                →
+            </span>
+        </button>
+    );
 
     if (landscape) {
         /* LANDSCAPE MOBILE & WEB SCREEN ADJUSTMENT: Fits perfectly without crawling */
@@ -198,29 +303,15 @@ export function MainMenu() {
                         </div>
                     </div>
 
-                    {/* Right Column: Daily Reward Card + Menu Navigation Items */}
+                    {/* Right Column: Daily Reward Card + Daily Missions Pill + Menu Navigation Items */}
                     <div className="col-span-7 flex flex-col justify-evenly gap-1.5 h-full max-h-[92dvh] overflow-hidden pr-0.5">
                         <DailyRewardCard compact />
-                        {items.map((it) => (
-                            <button
-                                key={it.label}
-                                type="button"
-                                onClick={it.on}
-                                className="flex items-center justify-between rounded-xl border border-cyan-300/30 bg-black/65 hover:bg-slate-900/80 hover:border-cyan-400/60 px-4 py-2 sm:py-2.5 text-left backdrop-blur transition-all active:scale-[0.98] shadow cursor-pointer group"
-                            >
-                                <div className="min-w-0 flex-1">
-                                    <div className="font-black tracking-wide text-white group-hover:text-cyan-200 text-xs sm:text-sm truncate">
-                                        {it.label}
-                                    </div>
-                                    <div className="text-white/60 text-[10px] sm:text-xs truncate">
-                                        {it.sub}
-                                    </div>
-                                </div>
-                                <span className="text-cyan-400 font-bold text-xs opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0 ml-3">
-                                    →
-                                </span>
-                            </button>
-                        ))}
+                        <DailyMissionsPill />
+                        {renderMenuBtn(primaryItem)}
+                        <div className="grid grid-cols-2 gap-1.5">
+                            {splitItems.map((it) => renderMenuBtn(it, true))}
+                        </div>
+                        {remainingItems.map((it) => renderMenuBtn(it))}
                     </div>
                 </div>
             </div>
@@ -293,33 +384,19 @@ export function MainMenu() {
                 </div>
             </div>
 
-            {/* Compact Daily Reward Card (4-Category Cycle) + Menu Items */}
-            <div className="w-full max-w-[430px] mx-auto shrink-0 my-1">
+            {/* Compact Daily Reward Card (4-Category Cycle) + Daily Missions & Streak Pill */}
+            <div className="w-full max-w-[430px] mx-auto shrink-0 my-1 flex flex-col gap-1">
                 <DailyRewardCard compact />
+                <DailyMissionsPill />
             </div>
 
             {/* Menu Items: Space removed between them, tightly grouped and centered, NO icons */}
             <div className="flex-1 flex flex-col justify-center gap-1 sm:gap-1.5 my-auto w-full max-w-[430px] mx-auto min-h-0">
-                {items.map((it) => (
-                    <button
-                        key={it.label}
-                        type="button"
-                        onClick={it.on}
-                        className="flex items-center justify-between rounded-xl border border-cyan-300/30 bg-black/75 hover:bg-slate-900/90 hover:border-cyan-400/60 px-4 py-2 text-left backdrop-blur transition-all active:scale-[0.98] shadow cursor-pointer group"
-                    >
-                        <div className="min-w-0 flex-1">
-                            <div className="font-black tracking-wide text-white group-hover:text-cyan-200 text-xs sm:text-sm truncate">
-                                {it.label}
-                            </div>
-                            <div className="text-white/60 text-[10px] sm:text-xs truncate">
-                                {it.sub}
-                            </div>
-                        </div>
-                        <span className="text-cyan-400 font-bold text-xs opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0 ml-3">
-                            →
-                        </span>
-                    </button>
-                ))}
+                {renderMenuBtn(primaryItem)}
+                <div className="grid grid-cols-2 gap-1 sm:gap-1.5">
+                    {splitItems.map((it) => renderMenuBtn(it, true))}
+                </div>
+                {remainingItems.map((it) => renderMenuBtn(it))}
             </div>
 
             {/* Bottom subtle status line */}

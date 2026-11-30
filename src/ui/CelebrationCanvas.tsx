@@ -16,7 +16,7 @@ interface Particle {
     decay: number;
 }
 
-const COLORS = [
+const DEFAULT_COLORS = [
     '#ffd700', // Gold
     '#ff3b5c', // Coral Red
     '#00f0ff', // Electric Cyan
@@ -27,7 +27,51 @@ const COLORS = [
     '#ffffff', // Sparkle White
 ];
 
-export function CelebrationCanvas() {
+function toCssHex(color: number | string | undefined): string | null {
+    if (typeof color === 'number' && Number.isFinite(color)) {
+        const clamped = Math.max(0, Math.min(0xffffff, Math.round(color)));
+        return `#${clamped.toString(16).padStart(6, '0')}`;
+    }
+    if (typeof color === 'string') {
+        const trimmed = color.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
+        if (/^[0-9a-fA-F]{6}$/.test(trimmed)) return `#${trimmed.toLowerCase()}`;
+    }
+    return null;
+}
+
+function blendHex(a: string, b: string): string {
+    const na = parseInt(a.slice(1), 16);
+    const nb = parseInt(b.slice(1), 16);
+    const r = Math.round((((na >> 16) & 255) + ((nb >> 16) & 255)) * 0.5);
+    const g = Math.round((((na >> 8) & 255) + ((nb >> 8) & 255)) * 0.5);
+    const bl = Math.round(((na & 255) + (nb & 255)) * 0.5);
+    return `#${((r << 16) | (g << 8) | bl).toString(16).padStart(6, '0')}`;
+}
+
+export function buildCelebrationCanvasPalette(
+    accentHex?: number | string,
+    heroAccentHex?: number | string,
+): string[] {
+    const seat = toCssHex(accentHex);
+    const hero = toCssHex(heroAccentHex);
+    if (!seat && !hero) return DEFAULT_COLORS;
+    const out: string[] = [];
+    if (hero) out.push(hero);
+    if (seat) out.push(seat);
+    if (seat && hero) out.push(blendHex(seat, hero));
+    out.push('#ffd700', '#00f0ff', '#ffffff');
+    if (hero) out.push(blendHex(hero, '#ffffff'));
+    else if (seat) out.push(blendHex(seat, '#ffffff'));
+    return Array.from(new Set(out));
+}
+
+export interface CelebrationCanvasProps {
+    accentHex?: number | string;
+    heroAccentHex?: number | string;
+}
+
+export function CelebrationCanvas({ accentHex, heroAccentHex }: CelebrationCanvasProps = {}) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
     useEffect(() => {
@@ -35,6 +79,13 @@ export function CelebrationCanvas() {
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
+
+        const palette = buildCelebrationCanvasPalette(accentHex, heroAccentHex);
+        const heroAccentOnly = toCssHex(heroAccentHex);
+        const seatOnly = toCssHex(accentHex);
+        const flankPalette = heroAccentOnly
+            ? [heroAccentOnly, seatOnly ?? '#ffd700', '#ffd700', '#ffffff']
+            : palette;
 
         let width = (canvas.width = window.innerWidth);
         let height = (canvas.height = window.innerHeight);
@@ -48,11 +99,12 @@ export function CelebrationCanvas() {
 
         const particles: Particle[] = [];
 
-        function spawnBurst(cx: number, cy: number, count = 45) {
-            for (let i = 0; i < count; i++) {
+        function spawnBurst(cx: number, cy: number, count = 45, colors: string[] = palette) {
+            const boosted = Math.round(count * 1.18);
+            for (let i = 0; i < boosted; i++) {
                 const angle = Math.random() * Math.PI * 2;
-                const speed = 3 + Math.random() * 9;
-                const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+                const speed = 3.2 + Math.random() * 9.5;
+                const color = colors[Math.floor(Math.random() * colors.length)];
                 const shape = Math.random() < 0.4 ? 'rect' : Math.random() < 0.7 ? 'star' : 'circle';
                 particles.push({
                     x: cx,
@@ -76,7 +128,7 @@ export function CelebrationCanvas() {
             for (let i = 0; i < count; i++) {
                 const x = Math.random() * width;
                 const y = -20 - Math.random() * 50;
-                const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+                const color = palette[Math.floor(Math.random() * palette.length)];
                 particles.push({
                     x,
                     y,
@@ -95,23 +147,27 @@ export function CelebrationCanvas() {
             }
         }
 
-        // Initial celebration barrage: 3 firework bursts + continuous confetti shower
-        spawnBurst(width * 0.25, height * 0.35, 55);
-        spawnBurst(width * 0.75, height * 0.35, 55);
-        spawnBurst(width * 0.5, height * 0.25, 70);
+        // Initial celebration barrage: center + inner + flank hero-accent bursts + confetti shower
+        spawnBurst(width * 0.16, height * 0.34, 48, flankPalette);
+        spawnBurst(width * 0.84, height * 0.34, 48, flankPalette);
+        spawnBurst(width * 0.25, height * 0.35, 55, palette);
+        spawnBurst(width * 0.75, height * 0.35, 55, palette);
+        spawnBurst(width * 0.5, height * 0.25, 70, palette);
 
         const interval = setInterval(() => {
-            spawnConfettiRain(15);
-            if (Math.random() < 0.35) {
-                spawnBurst(width * (0.2 + Math.random() * 0.6), height * (0.2 + Math.random() * 0.35), 40);
+            spawnConfettiRain(18);
+            if (Math.random() < 0.38) {
+                spawnBurst(width * (0.18 + Math.random() * 0.64), height * (0.2 + Math.random() * 0.35), 42, palette);
             }
         }, 800);
 
         const handleLaunchJashan = () => {
-            spawnBurst(width * 0.3, height * 0.4, 60);
-            spawnBurst(width * 0.7, height * 0.4, 60);
-            spawnBurst(width * 0.5, height * 0.3, 75);
-            spawnConfettiRain(40);
+            spawnBurst(width * 0.16, height * 0.36, 52, flankPalette);
+            spawnBurst(width * 0.84, height * 0.36, 52, flankPalette);
+            spawnBurst(width * 0.3, height * 0.4, 60, palette);
+            spawnBurst(width * 0.7, height * 0.4, 60, palette);
+            spawnBurst(width * 0.5, height * 0.3, 75, palette);
+            spawnConfettiRain(45);
         };
         window.addEventListener('launch-jashan', handleLaunchJashan);
 
@@ -185,7 +241,8 @@ export function CelebrationCanvas() {
             window.removeEventListener('resize', handleResize);
             window.removeEventListener('launch-jashan', handleLaunchJashan);
         };
-    }, []);
+    }, [accentHex, heroAccentHex]);
 
     return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-30" />;
 }
+

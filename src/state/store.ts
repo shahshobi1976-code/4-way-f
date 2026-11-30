@@ -2,9 +2,16 @@ import { useSyncExternalStore } from 'react';
 import { readDevice, readLocal, write } from '../sdk/runSdk';
 import type { AdBannerBound, NameplateBound } from '../game/bus';
 import { getAILineWithIndex, type AIPersonality, type BanterEvent, type RivalryCalloutKind } from '../game/banter';
-import { createEmptyGrudges, type GrudgeEntry, type RivalryState } from '../game/rules';
+import { COLORS, createEmptyGrudges, type GrudgeEntry, type RivalryState } from '../game/rules';
 import { resolveBoardTheme, type BoardThemeId, type DiceStyleId } from '../game/themes';
-import { normalizeTokenStyleId, type HumanGenderMode, type TokenStyleId } from '../game/tokens';
+import {
+    normalizeTokenStyleId,
+    resolveMatchSeatTokenKind,
+    type HumanGenderMode,
+    type ResolvedTokenKind,
+    type TokenStyleId,
+} from '../game/tokens';
+import { getTokenDisplayBadge } from '../game/tokenCanvasPreview';
 import { ensureEquippedUnlocked } from '../sdk/progression';
 import { preloadInterstitialAd, showInterstitialAd, showRewardedAd } from '../sdk/adService';
 
@@ -17,6 +24,8 @@ export type ModalId =
     | 'invite'
     | 'multiplayer'
     | 'tournament'
+    | 'history'
+    | 'missions'
     | 'mic'
     | `wish:${number}`
     | `profile:${number}`;
@@ -76,6 +85,19 @@ export interface GulPrompt {
     value: number;
 }
 
+export interface TokenCelebrationState {
+    id: number;
+    seatIdx: number;
+    playerName: string;
+    colorHex: string;
+    charId: ResolvedTokenKind;
+    gender: 'girl' | 'boy';
+    kind: 'center_home' | 'victory';
+    tokenEmoji: string;
+    tokenTitle: string;
+    until: number;
+}
+
 export interface AppState {
     phase: Phase;
     loadProgress: number;
@@ -129,6 +151,7 @@ export interface AppState {
         leaderPct: number;
         until: number;
     } | null;
+    tokenCelebration: TokenCelebrationState | null;
     localReactions: Record<number, { seatIndex: number; emoji: string; until: number; key: number }>;
     chatOpen: boolean;
     nameplateBounds: NameplateBound[];
@@ -245,6 +268,7 @@ let state: AppState = {
     rivalry: null,
     grudges: createEmptyGrudges(),
     rivalryBanner: null,
+    tokenCelebration: null,
     localReactions: {},
     chatOpen: false,
     nameplateBounds: [],
@@ -400,6 +424,49 @@ export const store = {
             mutedSeats: nextMuted,
             speakingSeat: muted && state.speakingSeat === seat ? null : state.speakingSeat,
         });
+    },
+    triggerTokenCelebration(seatIdx: number, kind: 'center_home' | 'victory') {
+        const s = ((seatIdx % 4) + 4) % 4;
+        const pl = state.players[s] || DEFAULT_PLAYERS[s];
+        const charId = resolveMatchSeatTokenKind(
+            state.settings.tokenStyle,
+            s,
+            state.players.map((p) => !!p.ai),
+            state.gameId,
+        );
+        const rawGenderMode = state.settings.humanGenderMode || 'auto';
+        const seatGender = resolveSeatGender(s);
+        const gender: 'girl' | 'boy' =
+            rawGenderMode === 'girl' || rawGenderMode === 'boy'
+                ? rawGenderMode
+                : seatGender === 'female'
+                    ? 'girl'
+                    : 'boy';
+        const badge = getTokenDisplayBadge(charId);
+        const colorNum = COLORS[s] ?? 0xfacc15;
+        const colorHex = `#${colorNum.toString(16).padStart(6, '0')}`;
+        const rawName = (pl?.name || '').replace(/\s*#[a-zA-Z0-9_-]+$/, '').trim();
+        const seatFallbacks = ['Red', 'Green', 'Yellow', 'Cyan'];
+        const playerName = rawName || seatFallbacks[s] || 'Player';
+        const durationMs = kind === 'victory' ? 4000 : 2200;
+        store.patch({
+            tokenCelebration: {
+                id: Date.now() + s,
+                seatIdx: s,
+                playerName,
+                colorHex,
+                charId,
+                gender,
+                kind,
+                tokenEmoji: badge.emoji,
+                tokenTitle: badge.title,
+                until: Date.now() + durationMs,
+            },
+        });
+    },
+    clearTokenCelebration() {
+        if (!state.tokenCelebration) return;
+        store.patch({ tokenCelebration: null });
     },
 };
 

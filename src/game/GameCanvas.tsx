@@ -15,6 +15,7 @@ export interface GameCanvasProps {
     mutedSeats?: number[];
     speakingSeat?: number | null;
     onWinAnimationComplete?: () => void;
+    onTokenHomeCelebration?: (seatIdx: number, kind: 'center_home') => void;
 }
 
 /** React <-> Pixi boundary. StrictMode-safe: a cancelled mount destroys what it created. */
@@ -27,11 +28,14 @@ export function GameCanvas({
     mutedSeats = [],
     speakingSeat = null,
     onWinAnimationComplete,
+    onTokenHomeCelebration,
 }: GameCanvasProps) {
     const hostRef = useRef<HTMLDivElement>(null);
     const sceneRef = useRef<Scene | null>(null);
     const onWinCompleteRef = useRef(onWinAnimationComplete);
     onWinCompleteRef.current = onWinAnimationComplete;
+    const onTokenHomeRef = useRef(onTokenHomeCelebration);
+    onTokenHomeRef.current = onTokenHomeCelebration;
     const gameId = useStore((s) => s.gameId);
 
     useEffect(() => {
@@ -74,6 +78,7 @@ export function GameCanvas({
                 active: s.active.slice(),
                 lang: s.settings.lang,
                 onWinAnimationComplete: () => onWinCompleteRef.current?.(),
+                onTokenHomeCelebration: (seatIdx, kind) => onTokenHomeRef.current?.(seatIdx, kind),
             });
             sceneRef.current = scene;
 

@@ -3,8 +3,10 @@
 import { Application, Circle, Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
 import type { Stage } from './stage';
 import { DEFAULT_PLAYERS, store, shouldShowCaptureWarning, type PlayerCfg } from '../state/store';
+import { recordCompletedMatch, resolvePersonalSeat } from '../state/matchHistory';
 import { multiplayerClient } from '../network/multiplayerClient';
 import { recordMatchStarted } from '../sdk/runSdk';
+import { recordMissionEvent, recordMissionMatchCompleted } from '../sdk/progression';
 import { getActiveAdSession, preloadRewardedAd } from '../sdk/adService';
 import { bus, type NameplateBound } from './bus';
 import { tr, colorName } from '../i18n';
@@ -25,6 +27,12 @@ import {
     type LocomotionMode,
     type ResolvedTokenKind,
 } from './tokens';
+import {
+    MARVEL_HERO_TOKENS,
+    buildHeroVictoryPalette,
+    drawMarvelHeroGroundAura,
+    isMarvelHeroKind,
+} from './marvelTokens';
 import { TOKEN_URLS_BY_PLAYER, getCachedPawnTexture, loadPawnTexture } from './tokenAssets';
 import * as sfx from './sfx';
 import * as banter from './banter';
@@ -54,6 +62,7 @@ export interface SceneOpts {
     active: boolean[];
     lang: string;
     onWinAnimationComplete?: () => void;
+    onTokenHomeCelebration?: (seatIdx: number, kind: 'center_home') => void;
 }
 export interface Scene {
     destroy(): void;
@@ -304,7 +313,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         scale: number;
         playSfx: boolean;
     }
-    const MAX_FIREWORK_PARTICLES = 360;
+    const MAX_FIREWORK_PARTICLES = 480;
     const fireworkParticles: FireworkParticle[] = [];
     const pendingBursts: PendingBurst[] = [];
     let lastWinnerTriggered = -1;
@@ -454,11 +463,19 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         }
     }
 
-    function triggerVictoryFireworks(winnerIdx: number) {
+    function triggerVictoryFireworks(winnerIdx: number, charId?: ResolvedTokenKind) {
         if (dead) return;
         pendingBursts.length = 0;
         const seatColor = COLORS[winnerIdx] ?? 0xfacc15;
-        const palette = [seatColor, 0xfacc15, 0x22d3ee, 0xffffff, 0xf472b6, 0x34d399];
+        const resolvedCharId = charId ?? seatTokenKind(winnerIdx);
+        const heroMeta = isMarvelHeroKind(resolvedCharId) ? MARVEL_HERO_TOKENS[resolvedCharId] : undefined;
+        const heroAccent = heroMeta?.accentHex;
+        const palette = buildHeroVictoryPalette(seatColor, heroAccent);
+        const flankPalette =
+            typeof heroAccent === 'number'
+                ? [heroAccent, seatColor, 0xfacc15, 0xffffff]
+                : palette;
+        const boost = 1.18;
         const hub = P(7.5, 7.5, 0.45);
         const [bx, by] = BASE_CENTER[winnerIdx] ?? [7.5, 7.5];
         const basePt = P(bx, by, 0.45);
@@ -467,22 +484,24 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const c0 = P(0, 0), c1 = P(15, 0), c2 = P(15, 15), c3 = P(0, 15);
         const boardTopY = Math.min(c0.y, c1.y, c2.y, c3.y);
         const skyY = Math.max(54, Math.min(H * 0.32, boardTopY - 24));
-        const clampX = (x: number) => Math.max(60, Math.min(W - 60, x));
+        const clampX = (x: number) => Math.max(54, Math.min(W - 54, x));
         const baseNow = Date.now();
 
         if (prefersReducedMotion()) {
-            spawnFireworkBurstAt(hub.x, hub.y, palette, 0.9, 8, 14);
+            spawnFireworkBurstAt(hub.x, hub.y, palette, 0.9 * boost, 10, 16);
             return;
         }
 
-        const salvo: { offsetMs: number; sx: number; sy: number; scale: number }[] = [
-            { offsetMs: 0, sx: hub.x, sy: hub.y, scale: 1.25 },
-            { offsetMs: 220, sx: basePt.x, sy: basePt.y, scale: 1.1 },
-            { offsetMs: 430, sx: clampX(OX - S * 3.6), sy: skyY, scale: 1.0 },
-            { offsetMs: 680, sx: clampX(OX + S * 3.6), sy: skyY + 12, scale: 1.05 },
-            { offsetMs: 950, sx: clampX(OX), sy: Math.max(44, skyY - 26), scale: 1.3 },
-            { offsetMs: 1240, sx: hub.x, sy: hub.y - 16, scale: 1.2 },
-            { offsetMs: 1520, sx: basePt.x, sy: basePt.y - 12, scale: 1.1 },
+        const salvo: { offsetMs: number; sx: number; sy: number; scale: number; colors?: number[] }[] = [
+            { offsetMs: 0, sx: hub.x, sy: hub.y, scale: 1.25 * boost },
+            { offsetMs: 140, sx: clampX(W * 0.16), sy: Math.max(52, H * 0.34), scale: 1.08 * boost, colors: flankPalette },
+            { offsetMs: 180, sx: clampX(W * 0.84), sy: Math.max(52, H * 0.34), scale: 1.08 * boost, colors: flankPalette },
+            { offsetMs: 260, sx: basePt.x, sy: basePt.y, scale: 1.1 * boost },
+            { offsetMs: 460, sx: clampX(OX - S * 3.6), sy: skyY, scale: 1.02 * boost },
+            { offsetMs: 690, sx: clampX(OX + S * 3.6), sy: skyY + 12, scale: 1.06 * boost },
+            { offsetMs: 950, sx: clampX(OX), sy: Math.max(44, skyY - 26), scale: 1.3 * boost },
+            { offsetMs: 1240, sx: hub.x, sy: hub.y - 16, scale: 1.2 * boost },
+            { offsetMs: 1520, sx: basePt.x, sy: basePt.y - 12, scale: 1.1 * boost },
         ];
 
         for (const item of salvo) {
@@ -490,7 +509,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 fireAtMs: baseNow + item.offsetMs,
                 sx: item.sx,
                 sy: item.sy,
-                colors: palette,
+                colors: item.colors ?? palette,
                 scale: item.scale,
                 playSfx: true,
             });
@@ -518,6 +537,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     const [hx, hy] = boardPos(p, CENTER_HOME_POS, t);
                     const pt = P(hx, hy, 0.38);
                     triggerHomeEntryBurst(p, pt.x, pt.y);
+                    if (winner < 0 && !hasWon(tokens, p)) {
+                        opts.onTokenHomeCelebration?.(p, 'center_home');
+                    }
                 }
                 prevTokenPos[p][t] = cur;
             }
@@ -664,10 +686,16 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         if (gameStarted && inferredWinner >= 0 && lastWinnerTriggered !== inferredWinner) {
             lastWinnerTriggered = inferredWinner;
             if (winner < 0) winner = inferredWinner;
+            const winnerCharId = seatTokenKind(inferredWinner);
+            const winnerGender = resolveHumanGender(inferredWinner);
             if (!scenePaused && !store.get().paused) {
                 sfx.playVictoryCelebration();
+                if (winnerCharId !== 'default') {
+                    sfx.playCharacterAction(winnerCharId, winnerGender, 'center_home');
+                }
             }
-            triggerVictoryFireworks(inferredWinner);
+            opts.onTokenHomeCelebration?.(inferredWinner, 'center_home');
+            triggerVictoryFireworks(inferredWinner, winnerCharId);
             winAnimationPending = true;
             winAnimationStartMs = Date.now();
         }
@@ -1012,7 +1040,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
 
     const paintTokenShadow = (shG: Graphics, seatIdx: number, kind: ResolvedTokenKind) => {
         shG.clear();
-        if (isAnimalTokenKind(kind)) {
+        if (isAnimalTokenKind(kind) || isMarvelHeroKind(kind)) {
             const c = COLORS[seatIdx];
             shG.ellipse(0, 0, 0.58, 0.24).fill({ color: c, alpha: 0.30 });
             shG.ellipse(0, 0, 0.43, 0.17).fill({ color: mix(0x000000, c, 0.38), alpha: 0.48 });
@@ -1697,26 +1725,37 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     v.c.zIndex = -gr.d * 100 + (v.tween ? 500 : 0);
                 }
                 if (v.shadow?.position) v.shadow.position.set(gr.x + offX * 0.5, gr.y + offY * 0.5);
-                const shAirScale = isAnimalTokenKind(seatKind)
+                const shAirScale = isAnimalTokenKind(seatKind) || isMarvelHeroKind(seatKind)
                     ? Math.max(0.68, 1 - Math.min(0.32, v.vz * 0.22))
                     : (1 - Math.min(0.5, v.vz * 0.25));
                 if (v.shadow?.scale) v.shadow.scale.set(S * gr.k * crowd * TOKEN_SIZE_SCALE * shAirScale * sxMult, S * gr.k * crowd * TOKEN_SIZE_SCALE * shAirScale);
+                const isMarvel = isCustom && isMarvelHeroKind(seatKind);
+                const isMovingTok = !!v.tween || v.speedNorm > 0.06;
+                const marvelAuraActive = isMarvel && v.flash <= 0 && (v.movable || isMovingTok);
                 const targetRingMode: 'classic' | 'custom' | 'flash' =
                     v.flash > 0 ? 'flash' : (isCustom ? 'custom' : 'classic');
-                if (v.ringMode !== targetRingMode || (styleSwitched && targetRingMode === 'custom')) {
+                if (marvelAuraActive) {
+                    drawMarvelHeroGroundAura(v.ring, COLORS[p], timeSec, v.movable, isMovingTok);
+                    v.ring.tint = 0xffffff;
+                    v.ringMode = undefined;
+                } else if (v.ringMode !== targetRingMode || (styleSwitched && targetRingMode === 'custom')) {
                     paintTurnRing(v.ring, p, targetRingMode);
                     v.ringMode = targetRingMode;
                 }
                 const ringPulse = 0.5 + 0.5 * Math.sin(now / 160);
                 const baseRingScale = S * gr.k * crowd * TOKEN_SIZE_SCALE;
-                const ringScale = targetRingMode === 'custom'
-                    ? baseRingScale * (0.97 + 0.07 * ringPulse)
-                    : baseRingScale;
+                const ringScale = marvelAuraActive
+                    ? baseRingScale
+                    : targetRingMode === 'custom'
+                        ? baseRingScale * (0.97 + 0.07 * ringPulse)
+                        : baseRingScale;
                 if (v.ring?.position) v.ring.position.set(gr.x, gr.y);
                 if (v.ring?.scale) v.ring.scale.set(ringScale);
-                v.ring.visible = v.movable || v.flash > 0;
+                v.ring.visible = v.movable || v.flash > 0 || marvelAuraActive;
                 if (v.flash > 0) {
                     v.ring.alpha = 0.5 + 0.5 * Math.sin(now / 90);
+                } else if (marvelAuraActive) {
+                    v.ring.alpha = v.movable ? 0.86 + 0.14 * ringPulse : 0.78;
                 } else if (targetRingMode === 'custom') {
                     v.ring.alpha = 0.66 + 0.34 * ringPulse;
                 } else {
@@ -3739,6 +3778,15 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         });
     }
 
+    const isLocalMissionSeat = (seatIdx: number): boolean => {
+        if (isOnline()) {
+            return seatIdx === multiplayerClient.myPlayerIndex;
+        }
+        if (isAI(seatIdx)) return false;
+        const st = store.get();
+        return seatIdx === resolvePersonalSeat(st.players, active, false, undefined);
+    };
+
     // ---------------------------------------------------------------- the game flow
     async function rollDice(p: number, forced?: [number, number], expectedEpoch?: number): Promise<{ a: number; b: number; lucky: boolean }> {
         clearPendingTap();
@@ -3748,7 +3796,11 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         }
         let a = forced ? forced[0] : randDie();
         let b = forced ? forced[1] : randDie();
+        const rawRollSum = a + b;
         const lucky = luckySevenAllowed(tokens, p) && isLuckySum(a, b) && !(a === 6 && b === 6);
+        if (!isOnline() && isLocalMissionSeat(p) && rawRollSum === 7) {
+            recordMissionEvent('lucky7', 1);
+        }
         const dur = 850 / SPEED; // the dice tumble twice as long as the original 850 ms
         diceUsed = [true, true];
         diceColor = COLORS[p];
@@ -3898,6 +3950,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             sfx.capture();
             views[p][m.tok].celebrateUntil = now + 1100;
             sfx.playTokenEventSfx(kind, 'capture');
+            if (isLocalMissionSeat(p)) {
+                recordMissionEvent('capture', effectiveCaptureCount);
+            }
         }
         for (let ci = 0; ci < m.captures.length; ci++) {
             if (savedCaptureIndices.has(ci)) continue;
@@ -3925,6 +3980,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         if (m.reachesHome) {
             views[p][m.tok].celebrateUntil = now + 1100;
             if (!captured) sfx.playTokenEventSfx(kind, 'home');
+            if (isLocalMissionSeat(p)) {
+                recordMissionEvent('center_home', 1);
+            }
         } else if (prevPos < COLORED_PATH_START_POS && m.to >= COLORED_PATH_START_POS) {
             views[p][m.tok].celebrateUntil = now + 900;
             if (!captured) sfx.playTokenEventSfx(kind, 'home_stretch');
@@ -4504,6 +4562,26 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         }
         const startedAt = store.get().matchStartedAt ?? sceneStartedAt;
         const matchDurationSec = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : null;
+        if (!isOnline()) {
+            const st = store.get();
+            const historyRec = recordCompletedMatch({
+                matchKey: `local:${st.gameId}:${startedAt ?? sceneStartedAt}`,
+                result: ranking,
+                winner,
+                durationSec: matchDurationSec,
+                isOnline: false,
+                players: st.players,
+                active,
+                mode: st.mode,
+                lang,
+            });
+            if (historyRec) {
+                recordMissionMatchCompleted({
+                    matchKey: historyRec.matchKey,
+                    won: historyRec.won,
+                });
+            }
+        }
         store.patch({
             result: ranking,
             matchOver: true,
@@ -4744,6 +4822,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 rivalry: null,
                 grudges: createEmptyGrudges(),
                 rivalryBanner: null,
+                tokenCelebration: null,
                 localReactions: {},
                 nameplateBounds: [],
                 adBannerBound: null,

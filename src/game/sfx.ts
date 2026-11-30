@@ -1416,10 +1416,12 @@ export function stopSpeech() {
 import {
     isAnimalTokenKind,
     isHumanTokenKind,
+    isMarvelHeroKind,
     resolveSeatTokenKind,
     type AnimalTokenKind,
     type HumanGenderMode,
     type HumanTokenKind,
+    type MarvelHeroKind,
     type ResolvedTokenKind,
     type TokenStyleId,
 } from './tokens';
@@ -1820,12 +1822,102 @@ function playHumanSfx(kind: HumanTokenKind, mode: 'full' | 'step', volScale: num
     }
 }
 
+function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step', volScale: number) {
+    const a = audio();
+    if (!a) return;
+    const { c, out } = a;
+    const t0 = c.currentTime;
+    const v = characterDuckGain(volScale);
+    if (v <= 0.01) return;
+
+    const tone = (
+        freq0: number,
+        freq1: number,
+        off: number,
+        dur: number,
+        type: OscillatorType = 'sine',
+        amp = 0.25,
+    ) => {
+        const o = c.createOscillator();
+        const g = c.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq0, t0 + off);
+        if (freq1 !== freq0) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq1), t0 + off + dur);
+        g.gain.setValueAtTime(0.0001, t0 + off);
+        g.gain.linearRampToValueAtTime(amp * v, t0 + off + Math.min(0.02, dur * 0.2));
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + off + dur);
+        o.connect(g).connect(out);
+        o.start(t0 + off);
+        o.stop(t0 + off + dur + 0.02);
+    };
+
+    switch (kind) {
+        case 'hero_iron':
+            // Repulsor whine + plasma beam charge
+            tone(mode === 'step' ? 620 : 440, mode === 'step' ? 1180 : 1840, 0, mode === 'step' ? 0.09 : 0.24, 'sawtooth', 0.16);
+            if (mode === 'full') playFilteredNoiseBurst(c, out, t0 + 0.05, 0.22, 'bandpass', 1800, 3200, 3.0, 0.22 * v);
+            break;
+        case 'hero_cap':
+            // Vibranium shield metallic ring
+            clack(c, out, t0, 0.26 * v, 1650);
+            tone(1120, 1080, 0.01, mode === 'step' ? 0.1 : 0.34, 'triangle', 0.24);
+            if (mode === 'full') tone(1680, 1620, 0.015, 0.32, 'sine', 0.18);
+            break;
+        case 'hero_thor':
+            // Mjolnir thunder rumble + crackling lightning snap
+            tone(130, 44, 0, mode === 'step' ? 0.11 : 0.38, 'sawtooth', 0.24);
+            playFilteredNoiseBurst(c, out, t0 + 0.02, mode === 'step' ? 0.08 : 0.28, 'lowpass', 2400, 320, 1.4, 0.3 * v);
+            break;
+        case 'hero_hulk':
+            // Deep seismic ground smash
+            tone(105, 34, 0, mode === 'step' ? 0.12 : 0.32, 'sine', 0.42);
+            if (mode === 'full') playFilteredNoiseBurst(c, out, t0 + 0.02, 0.2, 'lowpass', 900, 180, 1.2, 0.28 * v);
+            break;
+        case 'hero_spidey':
+            // Crisp THWIP web-shoot snap
+            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.06 : 0.12, 'bandpass', 2400, 5200, 3.6, 0.28 * v);
+            tone(780, 1950, 0, 0.08, 'triangle', 0.18);
+            break;
+        case 'hero_panther':
+            // Kinetic Vibranium claw swipe + violet pulse
+            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.07 : 0.15, 'highpass', 2800, 6200, 2.5, 0.22 * v);
+            if (mode === 'full') tone(260, 150, 0.04, 0.22, 'triangle', 0.26);
+            break;
+        case 'hero_widow':
+            // Widow's Bite electric sting crackle
+            tone(920, 1480, 0, 0.07, 'square', 0.14);
+            if (mode === 'full') tone(1480, 2240, 0.08, 0.11, 'square', 0.14);
+            break;
+        case 'hero_strange':
+            // Mystical Eldritch golden mandala shimmer
+            tone(523.25, 523.25, 0, 0.2, 'sine', 0.2);
+            if (mode === 'full') {
+                tone(659.25, 659.25, 0.06, 0.24, 'triangle', 0.18);
+                tone(987.77, 1046.5, 0.12, 0.3, 'sine', 0.2);
+            }
+            break;
+        case 'hero_scarlet':
+            // Deep harmonic Chaos Magic warble
+            tone(220, 310, 0, mode === 'step' ? 0.11 : 0.34, 'sine', 0.26);
+            if (mode === 'full') tone(440, 290, 0.06, 0.32, 'triangle', 0.2);
+            break;
+        case 'hero_wolverine':
+            // Triple Adamantium SNIKT metallic blade unsheathe
+            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.06 : 0.14, 'highpass', 3600, 6800, 3.2, 0.26 * v);
+            tone(2400, 3200, 0, 0.08, 'triangle', 0.18);
+            if (mode === 'full') tone(3100, 2700, 0.045, 0.12, 'triangle', 0.16);
+            break;
+    }
+}
+
 export function playTokenStepSfx(kind: ResolvedTokenKind, stepIdx: number, totalSteps: number) {
     if (!soundOn() || kind === 'default') return;
     // Taper rapid footsteps on multi-tile moves to avoid ear fatigue
     if (totalSteps > 4 && stepIdx > 3 && stepIdx % 2 === 1) return;
     const taper = Math.max(0.28, 1 - stepIdx * 0.12);
-    if (isAnimalTokenKind(kind)) {
+    if (isMarvelHeroKind(kind)) {
+        playMarvelHeroSfx(kind, stepIdx === 0 ? 'full' : 'step', (stepIdx === 0 ? 0.85 : 0.52) * taper);
+    } else if (isAnimalTokenKind(kind)) {
         playAnimalVoice(kind, stepIdx === 0 ? 'full' : 'step', (stepIdx === 0 ? 0.85 : 0.55) * taper);
     } else if (isHumanTokenKind(kind)) {
         playHumanSfx(kind, stepIdx === 0 ? 'full' : 'step', (stepIdx === 0 ? 0.82 : 0.5) * taper);
@@ -1835,11 +1927,21 @@ export function playTokenStepSfx(kind: ResolvedTokenKind, stepIdx: number, total
 export function playTokenEventSfx(kind: ResolvedTokenKind, event: 'capture' | 'home_stretch' | 'home') {
     if (!soundOn() || kind === 'default') return;
     const vol = event === 'home' ? 1.0 : event === 'capture' ? 0.95 : 0.82;
-    if (isAnimalTokenKind(kind)) {
+    if (isMarvelHeroKind(kind)) {
+        playMarvelHeroSfx(kind, 'full', vol);
+    } else if (isAnimalTokenKind(kind)) {
         playAnimalVoice(kind, 'full', vol);
     } else if (isHumanTokenKind(kind)) {
         playHumanSfx(kind, 'full', vol);
     }
+}
+
+export function playCharacterAction(
+    kind: ResolvedTokenKind,
+    _gender: 'girl' | 'boy',
+    event: 'capture' | 'home_stretch' | 'home' | 'center_home',
+): void {
+    playTokenEventSfx(kind, event === 'center_home' ? 'home' : event);
 }
 
 export function playTokenPreviewSfx(styleId: TokenStyleId, seatIdx = 0, _genderMode: HumanGenderMode = 'auto') {
@@ -1849,7 +1951,9 @@ export function playTokenPreviewSfx(styleId: TokenStyleId, seatIdx = 0, _genderM
         tap();
         return;
     }
-    if (isAnimalTokenKind(kind)) {
+    if (isMarvelHeroKind(kind)) {
+        playMarvelHeroSfx(kind, 'full', 1.0);
+    } else if (isAnimalTokenKind(kind)) {
         playAnimalVoice(kind, 'full', 1.0);
     } else if (isHumanTokenKind(kind)) {
         playHumanSfx(kind, 'full', 1.0);

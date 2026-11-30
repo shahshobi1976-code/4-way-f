@@ -3,6 +3,8 @@ import type { ClientRoomState, RoomPlayer } from '../../server/roomManager';
 import type { AIPersonality, RivalryCalloutKind } from '../game/banter';
 import { createEmptyGrudges } from '../game/rules';
 import { DEFAULT_PLAYERS, store } from '../state/store';
+import { recordCompletedMatch } from '../state/matchHistory';
+import { recordMissionEvent, recordMissionMatchCompleted } from '../sdk/progression';
 import { bus } from '../game/bus';
 import { safeStorage, safeSessionStorage } from '../state/storage';
 import * as sfx from '../game/sfx';
@@ -355,6 +357,10 @@ class MultiplayerClient {
                     wishRollsRemaining: rp?.wishRollsRemaining ?? 0,
                     wishUsable: false,
                 });
+                const diceSum = (data.dice?.[0] ?? 0) + (data.dice?.[1] ?? 0);
+                if (data.lucky || diceSum === 7) {
+                    recordMissionEvent('lucky7', 1);
+                }
             }
             this.movableTokens = data.movableTokens || [];
             this.notify();
@@ -464,6 +470,26 @@ class MultiplayerClient {
                 popup: null,
                 wishUsable: false,
             });
+
+            const st = store.get();
+            const historyRec = recordCompletedMatch({
+                matchKey: `online:${this.roomCode || this.roomState?.code || 'room'}:${this.roomState?.startedAt ?? startedAt ?? 0}`,
+                result: rows,
+                winner: data.winner,
+                durationSec: matchDurationSec,
+                isOnline: true,
+                personalSeat: this.myPlayerIndex,
+                players: st.players,
+                active: [0, 1, 2, 3].map((i) => !!(this.roomState?.players[i])),
+                mode: 4,
+                lang: st.settings.lang,
+            });
+            if (historyRec) {
+                recordMissionMatchCompleted({
+                    matchKey: historyRec.matchKey,
+                    won: historyRec.won,
+                });
+            }
 
             if (bus.onRemoteGameOver) {
                 bus.onRemoteGameOver(data.winner, data.rankings);
@@ -864,6 +890,26 @@ class MultiplayerClient {
             wishRollsRemaining: myWishDelay,
             wishUsable: !!myWish && !myP?.wishUsed && myWishDelay === 0 && state.currentTurn === this.myPlayerIndex,
         });
+        if (isGameOver && remoteRows && typeof state.winner === 'number' && state.winner >= 0) {
+            const historyRec = recordCompletedMatch({
+                matchKey: `online:${state.code || this.roomCode || 'room'}:${state.startedAt ?? startedAt}`,
+                result: remoteRows,
+                winner: state.winner,
+                durationSec: matchDurationSec,
+                isOnline: true,
+                personalSeat: this.myPlayerIndex,
+                players: store.get().players,
+                active,
+                mode: 4,
+                lang: store.get().settings.lang,
+            });
+            if (historyRec) {
+                recordMissionMatchCompleted({
+                    matchKey: historyRec.matchKey,
+                    won: historyRec.won,
+                });
+            }
+        }
     }
 
     public subscribe(listener: NetworkListener): () => void {

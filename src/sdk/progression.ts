@@ -35,6 +35,55 @@ export interface UnlockedRewardResult {
     allUnlocked?: boolean;
 }
 
+export type DailyMissionTaskId =
+    | 'win_match'
+    | 'capture_tokens'
+    | 'roll_lucky7'
+    | 'center_home'
+    | 'play_matches';
+
+export type DailyMissionEvent = 'win' | 'capture' | 'lucky7' | 'center_home' | 'play';
+
+export interface DailyMissionTask {
+    id: DailyMissionTaskId;
+    title: string;
+    icon: string;
+    event: DailyMissionEvent;
+    progress: number;
+    target: number;
+    rewardGems: number;
+}
+
+export interface DailyMissionsState {
+    dateKey: string;
+    tasks: DailyMissionTask[];
+    claimedAll: boolean;
+}
+
+export interface DailyStreakState {
+    count: number;
+    lastCompletedDateKey: string | null;
+    streakCurrency: number;
+}
+
+export interface DailyChestClaimResult {
+    ok: boolean;
+    alreadyClaimed?: boolean;
+    incomplete?: boolean;
+    gemsAwarded: number;
+    streakCount: number;
+    streakCurrency: number;
+    bonusUnlockedReward: UnlockedRewardResult | null;
+}
+
+export interface GemUnlockResult {
+    ok: boolean;
+    cost: number;
+    remainingCurrency: number;
+    reward?: UnlockedRewardResult;
+    reason?: string;
+}
+
 export interface ProgressionState {
     unlockedTokens: TokenStyleId[];
     unlockedBgs: number[];
@@ -44,13 +93,82 @@ export interface ProgressionState {
     lastDailyClaimAt: number;
     bonusProgress: number; // 0..2; reaching 3 grants 1 bonus unlock from rotation & resets to 0
     lastRewardSummary: UnlockedRewardResult | null;
+    dailyMissions: DailyMissionsState;
+    dailyStreak: DailyStreakState;
+    recordedMissionMatchKeys: string[];
+}
+
+export const DAILY_CHEST_BASE_GEMS = 50;
+
+export const DAILY_MISSION_POOL: readonly Omit<DailyMissionTask, 'progress'>[] = [
+    { id: 'win_match', title: 'Win 1 match', icon: '🏆', event: 'win', target: 1, rewardGems: 30 },
+    { id: 'capture_tokens', title: 'Capture 2 opponent tokens', icon: '⚔️', event: 'capture', target: 2, rewardGems: 25 },
+    { id: 'roll_lucky7', title: 'Roll a Lucky 7', icon: '✨', event: 'lucky7', target: 1, rewardGems: 25 },
+    { id: 'center_home', title: 'Move 1 token to Center Home', icon: '🏠', event: 'center_home', target: 1, rewardGems: 25 },
+    { id: 'play_matches', title: 'Play 2 matches', icon: '🎲', event: 'play', target: 2, rewardGems: 20 },
+];
+
+export function getLocalDateKey(now = Date.now()): string {
+    const d = new Date(now);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+export function getPreviousLocalDateKey(dateKey: string): string {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    const dt = new Date(y || 2026, (m || 1) - 1, d || 1);
+    dt.setDate(dt.getDate() - 1);
+    return getLocalDateKey(dt.getTime());
+}
+
+export function getMsUntilLocalMidnight(now = Date.now()): number {
+    const d = new Date(now);
+    const nextMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0);
+    return Math.max(0, nextMidnight.getTime() - now);
+}
+
+export function generateDailyMissionsForDate(dateKey: string): DailyMissionTask[] {
+    let hash = 0;
+    for (let i = 0; i < dateKey.length; i++) {
+        hash = (hash * 31 + dateKey.charCodeAt(i)) >>> 0;
+    }
+    const pool = DAILY_MISSION_POOL.slice();
+    // Deterministic Fisher-Yates shuffle keyed by calendar date so every day offers a fresh 3-task mix
+    for (let i = pool.length - 1; i > 0; i--) {
+        hash = (hash * 1664525 + 1013904223) >>> 0;
+        const j = hash % (i + 1);
+        const tmp = pool[i];
+        pool[i] = pool[j];
+        pool[j] = tmp;
+    }
+    return pool.slice(0, 3).map((t) => ({ ...t, progress: 0 }));
+}
+
+function defaultDailyMissions(now = Date.now()): DailyMissionsState {
+    const dateKey = getLocalDateKey(now);
+    return {
+        dateKey,
+        tasks: generateDailyMissionsForDate(dateKey),
+        claimedAll: false,
+    };
+}
+
+function defaultDailyStreak(): DailyStreakState {
+    return {
+        count: 0,
+        lastCompletedDateKey: null,
+        streakCurrency: 0,
+    };
 }
 
 const VALID_TOKEN_IDS = new Set<string>(TOKEN_STYLE_LIST.map((t) => t.id));
 const VALID_BOARD_IDS = new Set<string>(BOARD_THEME_LIST.map((b) => b.id));
 const VALID_DICE_IDS = new Set<string>(DICE_STYLE_LIST.map((d) => d.id));
+const VALID_MISSION_IDS = new Set<string>(DAILY_MISSION_POOL.map((m) => m.id));
 
-function defaultProgression(): ProgressionState {
+function defaultProgression(now = Date.now()): ProgressionState {
     return {
         unlockedTokens: ['default'],
         unlockedBgs: [0],
@@ -60,11 +178,63 @@ function defaultProgression(): ProgressionState {
         lastDailyClaimAt: 0,
         bonusProgress: 0,
         lastRewardSummary: null,
+        dailyMissions: defaultDailyMissions(now),
+        dailyStreak: defaultDailyStreak(),
+        recordedMissionMatchKeys: [],
     };
 }
 
-function sanitizeProgression(raw: unknown): ProgressionState {
-    const def = defaultProgression();
+function sanitizeDailyMissions(raw: unknown, now = Date.now()): DailyMissionsState {
+    const todayKey = getLocalDateKey(now);
+    if (!raw || typeof raw !== 'object') return defaultDailyMissions(now);
+    const obj = raw as Partial<DailyMissionsState>;
+    const dateKey = typeof obj.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.dateKey) ? obj.dateKey : todayKey;
+    if (dateKey !== todayKey) {
+        return defaultDailyMissions(now);
+    }
+    const rawTasks = Array.isArray(obj.tasks) ? obj.tasks : [];
+    const byId = new Map<string, DailyMissionTask>();
+    for (const rt of rawTasks) {
+        if (!rt || typeof rt !== 'object') continue;
+        const id = (rt as Partial<DailyMissionTask>).id;
+        if (typeof id !== 'string' || !VALID_MISSION_IDS.has(id)) continue;
+        const template = DAILY_MISSION_POOL.find((m) => m.id === id)!;
+        const prog =
+            typeof (rt as Partial<DailyMissionTask>).progress === 'number' && Number.isFinite((rt as Partial<DailyMissionTask>).progress)
+                ? Math.max(0, Math.min(template.target, Math.floor((rt as Partial<DailyMissionTask>).progress!)))
+                : 0;
+        byId.set(id, { ...template, progress: prog });
+    }
+    const tasks =
+        byId.size === 3
+            ? Array.from(byId.values())
+            : generateDailyMissionsForDate(todayKey).map((t) => byId.get(t.id) ?? t);
+
+    return {
+        dateKey: todayKey,
+        tasks,
+        claimedAll: !!obj.claimedAll,
+    };
+}
+
+function sanitizeDailyStreak(raw: unknown): DailyStreakState {
+    if (!raw || typeof raw !== 'object') return defaultDailyStreak();
+    const obj = raw as Partial<DailyStreakState>;
+    return {
+        count: typeof obj.count === 'number' && Number.isFinite(obj.count) && obj.count >= 0 ? Math.floor(obj.count) : 0,
+        lastCompletedDateKey:
+            typeof obj.lastCompletedDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.lastCompletedDateKey)
+                ? obj.lastCompletedDateKey
+                : null,
+        streakCurrency:
+            typeof obj.streakCurrency === 'number' && Number.isFinite(obj.streakCurrency) && obj.streakCurrency >= 0
+                ? Math.floor(obj.streakCurrency)
+                : 0,
+    };
+}
+
+function sanitizeProgression(raw: unknown, now = Date.now()): ProgressionState {
+    const def = defaultProgression(now);
     if (!raw || typeof raw !== 'object') return def;
     const obj = raw as Partial<ProgressionState>;
 
@@ -88,6 +258,10 @@ function sanitizeProgression(raw: unknown): ProgressionState {
         : [];
     if (!dices.includes('classic')) dices.unshift('classic');
 
+    const matchKeys = Array.isArray(obj.recordedMissionMatchKeys)
+        ? obj.recordedMissionMatchKeys.filter((k): k is string => typeof k === 'string' && k.length > 0).slice(-60)
+        : [];
+
     return {
         unlockedTokens: Array.from(new Set(tokens)),
         unlockedBgs: Array.from(new Set(bgs)),
@@ -100,6 +274,9 @@ function sanitizeProgression(raw: unknown): ProgressionState {
                 ? Math.min(BONUS_PROGRESS_GOAL - 1, Math.floor(obj.bonusProgress))
                 : 0,
         lastRewardSummary: obj.lastRewardSummary && typeof obj.lastRewardSummary === 'object' ? obj.lastRewardSummary : null,
+        dailyMissions: sanitizeDailyMissions(obj.dailyMissions, now),
+        dailyStreak: sanitizeDailyStreak(obj.dailyStreak),
+        recordedMissionMatchKeys: matchKeys,
     };
 }
 
@@ -130,6 +307,25 @@ export function subscribeProgression(cb: () => void): () => void {
     return () => {
         listeners.delete(cb);
     };
+}
+
+export function ensureDailyMissionsCurrent(now = Date.now(), notify = true): ProgressionState {
+    const todayKey = getLocalDateKey(now);
+    if (progState.dailyMissions.dateKey !== todayKey) {
+        progState = {
+            ...progState,
+            dailyMissions: defaultDailyMissions(now),
+        };
+        if (notify) saveAndNotify();
+        else {
+            try {
+                safeStorage.setItem(PROGRESSION_KEY, JSON.stringify(progState));
+            } catch {
+                /* ignore */
+            }
+        }
+    }
+    return progState;
 }
 
 export function getProgression(): ProgressionState {
@@ -375,4 +571,223 @@ export function unlockSpecificItem(category: UnlockCategory, itemId: string | nu
     };
     saveAndNotify();
     return summary;
+}
+
+export function getEffectiveStreakCount(now = Date.now()): number {
+    const todayKey = getLocalDateKey(now);
+    const yesterdayKey = getPreviousLocalDateKey(todayKey);
+    const last = progState.dailyStreak.lastCompletedDateKey;
+    if (!last || (last !== todayKey && last !== yesterdayKey)) {
+        return 0;
+    }
+    return progState.dailyStreak.count;
+}
+
+export function areAllDailyMissionsComplete(missions = progState.dailyMissions): boolean {
+    return missions.tasks.length > 0 && missions.tasks.every((t) => t.progress >= t.target);
+}
+
+/** Advance today's matching mission(s) cleanly and cap at target */
+export function recordMissionEvent(
+    event: DailyMissionEvent,
+    amount = 1,
+    now = Date.now(),
+): { updated: boolean; tasks: DailyMissionTask[] } {
+    const safeAmount = Math.max(0, Math.floor(amount));
+    if (safeAmount <= 0) return { updated: false, tasks: progState.dailyMissions.tasks };
+
+    ensureDailyMissionsCurrent(now, false);
+    let updated = false;
+    const nextTasks = progState.dailyMissions.tasks.map((task) => {
+        if (task.event !== event || task.progress >= task.target) return task;
+        updated = true;
+        return {
+            ...task,
+            progress: Math.min(task.target, task.progress + safeAmount),
+        };
+    });
+
+    if (updated) {
+        progState = {
+            ...progState,
+            dailyMissions: {
+                ...progState.dailyMissions,
+                tasks: nextTasks,
+            },
+        };
+        saveAndNotify();
+    }
+    return { updated, tasks: progState.dailyMissions.tasks };
+}
+
+/** Record match completion once per matchKey (immune to online resyncs) */
+export function recordMissionMatchCompleted(opts: {
+    matchKey: string;
+    won: boolean;
+    now?: number;
+}): boolean {
+    if (!opts.matchKey) return false;
+    const now = opts.now ?? Date.now();
+    ensureDailyMissionsCurrent(now, false);
+    if (progState.recordedMissionMatchKeys.includes(opts.matchKey)) {
+        return false;
+    }
+    const nextKeys = [...progState.recordedMissionMatchKeys, opts.matchKey].slice(-60);
+    let updated = false;
+    const nextTasks = progState.dailyMissions.tasks.map((task) => {
+        const shouldInc = task.event === 'play' || (opts.won && task.event === 'win');
+        if (!shouldInc || task.progress >= task.target) return task;
+        updated = true;
+        return {
+            ...task,
+            progress: Math.min(task.target, task.progress + 1),
+        };
+    });
+
+    progState = {
+        ...progState,
+        recordedMissionMatchKeys: nextKeys,
+        dailyMissions: updated
+            ? {
+                  ...progState.dailyMissions,
+                  tasks: nextTasks,
+              }
+            : progState.dailyMissions,
+    };
+    saveAndNotify();
+    return true;
+}
+
+/** Claim the Daily Chest once all 3 tasks are complete: updates streak, grants Gems, and advances bonus unlock progress */
+export function claimDailyMissionChest(now = Date.now()): DailyChestClaimResult {
+    ensureDailyMissionsCurrent(now, false);
+    if (progState.dailyMissions.claimedAll) {
+        return {
+            ok: false,
+            alreadyClaimed: true,
+            gemsAwarded: 0,
+            streakCount: progState.dailyStreak.count,
+            streakCurrency: progState.dailyStreak.streakCurrency,
+            bonusUnlockedReward: null,
+        };
+    }
+    if (!areAllDailyMissionsComplete(progState.dailyMissions)) {
+        return {
+            ok: false,
+            incomplete: true,
+            gemsAwarded: 0,
+            streakCount: getEffectiveStreakCount(now),
+            streakCurrency: progState.dailyStreak.streakCurrency,
+            bonusUnlockedReward: null,
+        };
+    }
+
+    const todayKey = getLocalDateKey(now);
+    const yesterdayKey = getPreviousLocalDateKey(todayKey);
+    const prevLast = progState.dailyStreak.lastCompletedDateKey;
+    const nextStreakCount =
+        prevLast === todayKey
+            ? Math.max(1, progState.dailyStreak.count)
+            : prevLast === yesterdayKey
+            ? progState.dailyStreak.count + 1
+            : 1;
+
+    const taskGemSum = progState.dailyMissions.tasks.reduce((sum, t) => sum + t.rewardGems, 0);
+    const streakBonus = Math.min(50, nextStreakCount * 10);
+    const gemsAwarded = DAILY_CHEST_BASE_GEMS + taskGemSum + streakBonus;
+    const nextCurrency = progState.dailyStreak.streakCurrency + gemsAwarded;
+
+    // Advance existing bonusProgress meter toward a free catalog unlock
+    const nextBonus = progState.bonusProgress + 1;
+    let unlockedReward: UnlockedRewardResult | null = null;
+    let finalBonusProgress = nextBonus;
+    if (nextBonus >= BONUS_PROGRESS_GOAL) {
+        const preview = getDailyRewardPreview();
+        if (preview.nextItem) {
+            applyUnlock(preview.nextItem.category, preview.nextItem.itemId);
+            unlockedReward = preview.nextItem;
+        }
+        finalBonusProgress = 0;
+    }
+
+    progState = {
+        ...progState,
+        bonusProgress: finalBonusProgress,
+        lastRewardSummary: unlockedReward || progState.lastRewardSummary,
+        dailyMissions: {
+            ...progState.dailyMissions,
+            claimedAll: true,
+        },
+        dailyStreak: {
+            count: nextStreakCount,
+            lastCompletedDateKey: todayKey,
+            streakCurrency: nextCurrency,
+        },
+    };
+    saveAndNotify();
+    return {
+        ok: true,
+        gemsAwarded,
+        streakCount: nextStreakCount,
+        streakCurrency: nextCurrency,
+        bonusUnlockedReward: unlockedReward,
+    };
+}
+
+export function getUnlockGemCost(category: UnlockCategory, itemId: string | number): number {
+    if (category === 'bg') return 60;
+    if (category === 'dice') return 65;
+    if (category === 'board') return 75;
+    const id = String(itemId);
+    if (id === 'hero_mix') return 120;
+    if (id.startsWith('hero_')) return 95;
+    return 80;
+}
+
+function isItemUnlocked(category: UnlockCategory, itemId: string | number): boolean {
+    if (category === 'token') return progState.unlockedTokens.includes(itemId as TokenStyleId);
+    if (category === 'bg') return progState.unlockedBgs.includes(Number(itemId));
+    if (category === 'board') return progState.unlockedBoardThemes.includes(itemId as BoardThemeId);
+    return progState.unlockedDiceStyles.includes(itemId as DiceStyleId);
+}
+
+/** Spend Streak Gems to directly unlock any locked catalog item */
+export function unlockWithStreakCurrency(category: UnlockCategory, itemId: string | number): GemUnlockResult {
+    const cost = getUnlockGemCost(category, itemId);
+    if (isItemUnlocked(category, itemId)) {
+        return {
+            ok: false,
+            cost,
+            remainingCurrency: progState.dailyStreak.streakCurrency,
+            reason: 'Already unlocked',
+        };
+    }
+    if (progState.dailyStreak.streakCurrency < cost) {
+        const needed = cost - progState.dailyStreak.streakCurrency;
+        return {
+            ok: false,
+            cost,
+            remainingCurrency: progState.dailyStreak.streakCurrency,
+            reason: `Need ${needed} more 💎 Gems`,
+        };
+    }
+    progState = {
+        ...progState,
+        dailyStreak: {
+            ...progState.dailyStreak,
+            streakCurrency: progState.dailyStreak.streakCurrency - cost,
+        },
+    };
+    const reward = unlockSpecificItem(category, itemId);
+    return {
+        ok: true,
+        cost,
+        remainingCurrency: progState.dailyStreak.streakCurrency,
+        reward,
+    };
+}
+
+export function resetProgressionForTest(now = Date.now()): void {
+    progState = defaultProgression(now);
+    saveAndNotify();
 }
