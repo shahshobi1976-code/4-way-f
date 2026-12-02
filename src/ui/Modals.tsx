@@ -96,7 +96,7 @@ function TokenMiniPortrait({ tokenStyle, gender }: { tokenStyle: TokenStyleId; g
             ref={canvasRef}
             width={96}
             height={96}
-            className="w-10 h-10 rounded-xl bg-slate-950/80 border border-white/15 shrink-0"
+            className="w-10 h-10 rounded-xl bg-[#02070A] border border-[#0297DE]/50 shrink-0"
             aria-hidden="true"
         />
     );
@@ -109,7 +109,7 @@ function MusicPicker() {
     return (
         <>
             <Toggle on={s.music} onChange={setMusicOn} label="🎵 Music" />
-            <div className="text-[11px] font-bold text-cyan-200 mt-1 mb-1">🎶 Soundtracks</div>
+            <div className="text-[11px] font-bold text-[#38bdf8] mt-1 mb-1">🎶 Soundtracks</div>
             <div className="grid grid-cols-2" style={{ gap: U(6) }}>
                 {BGM_TRACKS.map((track) => (
                     <Chip
@@ -122,16 +122,16 @@ function MusicPicker() {
                 ))}
             </div>
             <input ref={fileRef} type="file" accept="audio/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setSong(f); e.target.value = ''; }} />
-            <button onClick={() => fileRef.current?.click()} className="w-full rounded-xl bg-cyan-500/20 font-bold text-cyan-200 cursor-pointer" style={{ marginTop: U(14), padding: U(12), fontSize: U(22) }}>
+            <button onClick={() => fileRef.current?.click()} className="btn-sec-blue w-full rounded-xl cursor-pointer" style={{ marginTop: U(14), padding: U(12), fontSize: U(22) }}>
                 📁 Choose a song from my device
             </button>
             {s.songName && (
-                <div className="flex items-center justify-between rounded-xl bg-white/5" style={{ marginTop: U(8), padding: U(10), fontSize: U(20) }}>
-                    <span className="truncate">🎶 {s.songName}</span>
-                    <button onClick={() => clearSong()} className="font-bold text-red-300">Remove my song</button>
+                <div className="flex items-center justify-between rounded-xl bg-[#05121d] border border-[#0297DE]/30" style={{ marginTop: U(8), padding: U(10), fontSize: U(20) }}>
+                    <span className="truncate text-[#f8fafc]">🎶 {s.songName}</span>
+                    <button onClick={() => clearSong()} className="font-bold text-[#FC734D] hover:text-[#ff8866] cursor-pointer">Remove my song</button>
                 </div>
             )}
-            <p className="text-white/50" style={{ fontSize: U(17), marginTop: U(8) }}>Your song is used only while the game is open; it is not uploaded or saved.</p>
+            <p className="text-slate-300/70" style={{ fontSize: U(17), marginTop: U(8) }}>Your song is used only while the game is open; it is not uploaded or saved.</p>
         </>
     );
 }
@@ -202,8 +202,8 @@ function Settings() {
             <div
                 key={key}
                 className={`flex items-center justify-between gap-1 rounded-xl border ${
-                    amberBorder ? 'border-amber-400/25 bg-slate-900/85' : 'border-white/15 bg-slate-900/80'
-                } px-2 py-1.5 text-[11px] font-bold text-white/75`}
+                    amberBorder ? 'border-[#ffb703]/35 bg-[#05121d]' : 'border-[#0297DE]/25 bg-[#05121d]'
+                } px-2 py-1.5 text-[11px] font-bold text-[#f8fafc]/85`}
             >
                 <span className="truncate flex-1 min-w-0">🔒 {label}</span>
                 <div className="flex items-center gap-1 shrink-0">
@@ -213,8 +213,8 @@ function Settings() {
                         title={`Unlock ${itemLabel} for ${gemCost} Streak Gems`}
                         className={`px-1.5 py-0.5 rounded text-[9px] font-black whitespace-nowrap cursor-pointer transition-all ${
                             canAfford
-                                ? 'bg-fuchsia-500/30 hover:bg-fuchsia-500/45 border border-fuchsia-300/60 text-fuchsia-100'
-                                : 'bg-white/10 hover:bg-white/15 border border-white/15 text-fuchsia-200/70'
+                                ? 'dice-silver-badge hover:brightness-110'
+                                : 'bg-[#081f30] border border-[#0297DE]/35 text-[#38bdf8]/80 hover:bg-[#0297DE]/20'
                         }`}
                     >
                         💎 {gemCost}
@@ -223,7 +223,7 @@ function Settings() {
                         type="button"
                         onClick={() => watchAdUnlock(category, itemId, itemLabel, onUnlocked)}
                         title={`Unlock ${itemLabel} (Watch Ad)`}
-                        className="px-1.5 py-0.5 rounded bg-amber-400/20 hover:bg-amber-400/35 border border-amber-300/40 text-amber-200 text-[9px] font-black whitespace-nowrap cursor-pointer transition-all"
+                        className="px-1.5 py-0.5 rounded bg-[#FC734D] hover:bg-[#ff8866] text-[#02070A] text-[9px] font-black whitespace-nowrap cursor-pointer transition-all"
                     >
                         Unlock (Ad)
                     </button>
@@ -241,15 +241,15 @@ function Settings() {
 
     return (
         <Modal title="⚙️ Settings" onClose={close} wide={landscape}>
-            <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-fuchsia-400/35 bg-gradient-to-r from-fuchsia-950/60 via-slate-900/80 to-cyan-950/60 px-2.5 py-1.5">
-                <div className="flex items-center gap-2 text-xs font-black text-white">
-                    <span>💎 {prog.dailyStreak.streakCurrency} Streak Gems</span>
-                    <span className="text-[10px] font-bold text-orange-200">🔥 {getEffectiveStreakCount()}d Streak</span>
+            <div className="frost-card mb-2 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5">
+                <div className="flex items-center gap-2 text-xs font-black text-[#f8fafc]">
+                    <span className="dice-silver-badge px-2 py-0.5 rounded-md text-[10px]">💎 {prog.dailyStreak.streakCurrency} Streak Gems</span>
+                    <span className="text-[10px] font-bold text-[#FC734D]">🔥 {getEffectiveStreakCount()}d Streak</span>
                 </div>
                 <button
                     type="button"
                     onClick={() => store.patch({ modal: 'missions' })}
-                    className="rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/50 px-2 py-0.5 text-[10px] font-black text-cyan-100 cursor-pointer"
+                    className="btn-sec-blue rounded-lg px-2 py-0.5 text-[10px] cursor-pointer"
                 >
                     🎯 Earn Gems
                 </button>
@@ -259,10 +259,10 @@ function Settings() {
                 <div className="flex flex-col gap-2">
                     <Toggle on={s.rotate} onChange={(v) => store.patchSettings({ rotate: v })} label="Rotate board to player" />
                     
-                    <div className="rounded-xl bg-white/5 p-2 flex flex-col gap-1">
-                        <div className="flex justify-between font-bold text-white text-xs">
+                    <div className="rounded-xl bg-[#05121d] border border-[#0297DE]/25 p-2 flex flex-col gap-1">
+                        <div className="flex justify-between font-bold text-[#f8fafc] text-xs">
                             <span>Camera tilt</span>
-                            <span className="text-cyan-300">{s.tilt}°</span>
+                            <span className="text-[#38bdf8]">{s.tilt}°</span>
                         </div>
                         <input
                             type="range"
@@ -270,9 +270,9 @@ function Settings() {
                             max={90}
                             value={s.tilt}
                             onChange={(e) => store.patchSettings({ tilt: Number(e.target.value) })}
-                            className="w-full accent-cyan-400 h-1.5 cursor-pointer"
+                            className="w-full accent-[#0297DE] h-1.5 cursor-pointer"
                         />
-                        <div className="flex justify-between text-[10px] text-white/50">
+                        <div className="flex justify-between text-[10px] text-slate-300/70">
                             <span>low angle</span>
                             <span>top view</span>
                         </div>
@@ -280,8 +280,8 @@ function Settings() {
 
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-cyan-200">⏱️ Turn Timer</span>
-                            <span className="font-bold text-cyan-300 text-[11px]">
+                            <span className="font-bold text-[#38bdf8]">⏱️ Turn Timer</span>
+                            <span className="font-bold text-[#38bdf8] text-[11px]">
                                 {s.timerEnabled ? `⏳ ${s.timerSec}s` : '♾️ Off'}
                             </span>
                         </div>
@@ -302,11 +302,11 @@ function Settings() {
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-1">
-                        <span className="font-bold text-cyan-200 shrink-0 text-xs">🌐 Language</span>
+                        <span className="font-bold text-[#38bdf8] shrink-0 text-xs">🌐 Language</span>
                         <select
                             value={s.lang}
                             onChange={(e) => store.patchSettings({ lang: e.target.value })}
-                            className="flex-1 rounded-lg border border-cyan-400/50 bg-[#0e1530] text-white px-2 py-1 text-xs outline-none"
+                            className="flex-1 rounded-lg border border-[#0297DE]/50 bg-[#02070A] text-[#f8fafc] px-2 py-1 text-xs outline-none focus:border-[#38bdf8]"
                         >
                             {LANGS.map((l) => (
                                 <option key={l.code} value={l.code}>
@@ -317,12 +317,12 @@ function Settings() {
                     </div>
 
                     <div className="flex flex-col gap-1 pt-1">
-                        <span className="font-bold text-cyan-200 text-xs">⚠️ Capture Warning (Compulsory Rule)</span>
+                        <span className="font-bold text-[#38bdf8] text-xs">⚠️ Capture Warning (Compulsory Rule)</span>
                         <select
                             aria-label="Capture Warning (Compulsory Rule)"
                             value={s.captureWarningMode || 'first3'}
                             onChange={(e) => store.patchSettings({ captureWarningMode: e.target.value as 'first3' | 'always' | 'off' })}
-                            className="w-full rounded-lg border border-cyan-400/50 bg-[#0e1530] text-white px-2 py-1.5 text-xs outline-none"
+                            className="w-full rounded-lg border border-[#0297DE]/50 bg-[#02070A] text-[#f8fafc] px-2 py-1.5 text-xs outline-none focus:border-[#38bdf8]"
                         >
                             <option value="first3">Newcomers (First 3 Matches per Player)</option>
                             <option value="always">Always ON</option>
@@ -345,8 +345,8 @@ function Settings() {
 
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center justify-between">
-                            <span className="font-bold text-cyan-200 text-xs">🖼️ Background Arena</span>
-                            <span className="text-[10px] font-bold text-amber-300/90">
+                            <span className="font-bold text-[#38bdf8] text-xs">🖼️ Background Arena</span>
+                            <span className="text-[10px] font-bold text-[#FC734D]">
                                 {prog.unlockedBgs.length}/{BG_NAMES.length}
                             </span>
                         </div>
@@ -366,8 +366,8 @@ function Settings() {
 
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center justify-between">
-                            <span className="font-bold text-cyan-200 text-xs">🏁 Board Layout</span>
-                            <span className="text-[10px] font-bold text-amber-300/90">
+                            <span className="font-bold text-[#38bdf8] text-xs">🏁 Board Layout</span>
+                            <span className="text-[10px] font-bold text-[#FC734D]">
                                 {prog.unlockedBoardThemes.length}/{BOARD_THEME_LIST.length}
                             </span>
                         </div>
@@ -396,12 +396,12 @@ function Settings() {
                         </div>
                     </div>
 
-                    <div className="flex flex-col gap-1.5 rounded-xl bg-white/5 border border-white/10 p-2">
+                    <div className="flex flex-col gap-1.5 rounded-xl bg-[#05121d] border border-[#0297DE]/30 p-2">
                         <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                                 <TokenMiniPortrait tokenStyle={activeTokenStyleId} gender={activeGenderMode} />
-                                <span className="font-bold text-cyan-200 text-xs truncate">
-                                    🎭 Token Style <span className="text-amber-300/90 text-[10px]">({prog.unlockedTokens.length}/{TOKEN_STYLE_LIST.length})</span>
+                                <span className="font-bold text-[#38bdf8] text-xs truncate">
+                                    🎭 Token Style <span className="text-[#FC734D] text-[10px]">({prog.unlockedTokens.length}/{TOKEN_STYLE_LIST.length})</span>
                                 </span>
                             </div>
                             <button
@@ -411,7 +411,7 @@ function Settings() {
                                     previewSeatRef.current = (previewSeatRef.current + 1) % 4;
                                     sfx.playTokenPreviewSfx(activeTokenStyleId, seat, activeGenderMode);
                                 }}
-                                className="px-2 py-0.5 rounded-lg bg-amber-400/20 border border-amber-400/60 text-amber-200 font-extrabold text-[10px] hover:bg-amber-400/35 cursor-pointer shrink-0"
+                                className="px-2 py-0.5 rounded-lg bg-[#ffb703]/20 border border-[#ffb703]/60 text-[#ffb703] font-extrabold text-[10px] hover:bg-[#ffb703]/35 cursor-pointer shrink-0"
                             >
                                 🔊 Preview
                             </button>
@@ -448,7 +448,7 @@ function Settings() {
 
                         {(tokenCategoryTab === 'all' || tokenCategoryTab === 'marvel') && (
                             <>
-                                <div className="text-[10px] font-bold text-amber-300/90 pt-0.5">
+                                <div className="text-[10px] font-bold text-[#FC734D] pt-0.5">
                                     Marvel Superheroes
                                 </div>
                                 <div className="grid grid-cols-2 gap-1">
@@ -485,7 +485,7 @@ function Settings() {
                         {(tokenCategoryTab === 'all' || tokenCategoryTab === 'human') && (
                             <>
                                 <div className="flex items-center justify-between gap-1 pt-0.5">
-                                    <span className="text-[10px] font-bold text-cyan-200/90">Human Style</span>
+                                    <span className="text-[10px] font-bold text-[#38bdf8]">Human Style</span>
                                     <div className="grid grid-cols-3 gap-1">
                                         {(['auto', 'girl', 'boy'] as HumanGenderMode[]).map((gm) => (
                                             <Chip
@@ -499,7 +499,7 @@ function Settings() {
                                     </div>
                                 </div>
 
-                                <div className="text-[10px] font-bold text-white/60">Human 3D Characters</div>
+                                <div className="text-[10px] font-bold text-slate-300">Human 3D Characters</div>
                                 <div className="grid grid-cols-2 gap-1">
                                     {humanTokens.map((tk) => {
                                         const unlocked = prog.unlockedTokens.includes(tk.id);
@@ -532,7 +532,7 @@ function Settings() {
 
                         {(tokenCategoryTab === 'all' || tokenCategoryTab === 'animal') && (
                             <>
-                                <div className="text-[10px] font-bold text-white/60 pt-0.5">Articulated 3D Animals</div>
+                                <div className="text-[10px] font-bold text-slate-300 pt-0.5">Articulated 3D Animals</div>
                                 <div className="grid grid-cols-2 gap-1">
                                     {animalTokens.map((tk) => {
                                         const unlocked = prog.unlockedTokens.includes(tk.id);
@@ -566,8 +566,8 @@ function Settings() {
 
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center justify-between">
-                            <span className="font-bold text-cyan-200 text-xs">🎲 Dice Layout / Skins</span>
-                            <span className="text-[10px] font-bold text-amber-300/90">
+                            <span className="font-bold text-[#38bdf8] text-xs">🎲 Dice Layout / Skins</span>
+                            <span className="text-[10px] font-bold text-[#FC734D]">
                                 {prog.unlockedDiceStyles.length}/{DICE_STYLE_LIST.length}
                             </span>
                         </div>
@@ -598,7 +598,7 @@ function Settings() {
                     </div>
 
                     <div className="flex flex-col gap-1">
-                        <span className="font-bold text-cyan-200 text-xs">🎤 Microphone</span>
+                        <span className="font-bold text-[#38bdf8] text-xs">🎤 Microphone</span>
                         <MicrophoneSettingsRow />
                     </div>
 
@@ -609,7 +609,7 @@ function Settings() {
                     <button
                         type="button"
                         onClick={() => store.patch({ modal: 'history' })}
-                        className="w-full min-h-[40px] py-2 px-3 rounded-xl bg-cyan-500/15 border border-cyan-400/40 font-extrabold text-cyan-200 hover:bg-cyan-500/25 transition-colors text-xs cursor-pointer flex items-center justify-center gap-2"
+                        className="btn-sec-blue w-full min-h-[40px] py-2 px-3 rounded-xl text-xs cursor-pointer flex items-center justify-center gap-2"
                     >
                         <span>📊</span>
                         <span>Match History &amp; Stats</span>
@@ -636,7 +636,7 @@ function Settings() {
                                     tokenCelebration: null,
                                 });
                             }}
-                            className="w-full py-2 rounded-xl bg-red-500/25 border border-red-500/40 font-extrabold text-red-200 hover:bg-red-500/40 transition-colors text-xs uppercase tracking-wider mt-1 cursor-pointer"
+                            className="w-full py-2 rounded-xl bg-[#ff1e42]/20 border border-[#ff1e42]/55 font-extrabold text-[#ff8866] hover:bg-[#ff1e42]/35 transition-colors text-xs uppercase tracking-wider mt-1 cursor-pointer"
                         >
                             ← Exit to Main Menu
                         </button>
@@ -674,14 +674,14 @@ function Tournament() {
         <Modal title={`🏆 ${tr(lang, 'tour')}`} onClose={close} slim>
             <div className="flex flex-col items-center justify-center text-center py-2 px-1">
                 <span className="text-4xl mb-1">🏆</span>
-                <p className="font-black text-amber-300 text-lg sm:text-xl mb-1">{tr(lang, 'soon')}</p>
-                <p className="text-white/70 text-xs max-w-xs mb-3">
+                <p className="font-black text-[#FC734D] text-lg sm:text-xl mb-1">{tr(lang, 'soon')}</p>
+                <p className="text-slate-300 text-xs max-w-xs mb-3">
                     Championship tournament brackets and arena cups are preparing. Check back soon!
                 </p>
                 <button
                     type="button"
                     onClick={close}
-                    className="w-full max-w-xs py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider shadow hover:brightness-110 active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="btn-cta-orange w-full max-w-xs py-2 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                     <span>←</span>
                     <span>Return to Main Window</span>
@@ -716,17 +716,17 @@ function Wish({ idx }: { idx: number }) {
     };
     return (
         <Modal title={`✨ ${colorName(lang, idx)} – ${tr(lang, 'wishSet')}`} onClose={close}>
-            <p className="text-white/75 text-xs sm:text-sm">
+            <p className="text-slate-300 text-xs sm:text-sm">
                 Pick two dice numbers (any pair except 6 &amp; 6). Setting or changing your Wish enters a <strong>4-roll countdown</strong>. Watch an Ad to roll your Wish — once rolled, there is <strong>no more Wish</strong> for the rest of the match.
             </p>
-            <div style={{ margin: `${U(14)} 0 ${U(6)}` }}>Die 1</div><Sel v={a} on={setA} />
-            <div style={{ margin: `${U(14)} 0 ${U(6)}` }}>Die 2</div><Sel v={b} on={setB} />
-            {bad && <div className="font-bold text-red-300" style={{ marginTop: U(10) }}>6 &amp; 6 is not allowed.</div>}
+            <div className="text-[#38bdf8] font-bold" style={{ margin: `${U(14)} 0 ${U(6)}` }}>Die 1</div><Sel v={a} on={setA} />
+            <div className="text-[#38bdf8] font-bold" style={{ margin: `${U(14)} 0 ${U(6)}` }}>Die 2</div><Sel v={b} on={setB} />
+            {bad && <div className="font-bold text-[#ff8866]" style={{ marginTop: U(10) }}>6 &amp; 6 is not allowed.</div>}
             <div className="flex" style={{ gap: U(10), marginTop: U(18) }}>
-                <button disabled={bad} onClick={() => applyWish([a, b])} className={`flex-1 rounded-xl font-black cursor-pointer ${bad ? 'bg-gray-600 text-gray-400 cursor-not-allowed' : 'bg-amber-400 text-black'}`} style={{ padding: U(12) }}>
+                <button disabled={bad} onClick={() => applyWish([a, b])} className={`flex-1 rounded-xl font-black cursor-pointer ${bad ? 'bg-[#081f30] text-slate-400 cursor-not-allowed' : 'btn-cta-orange'}`} style={{ padding: U(12) }}>
                     Save ({a}, {b}) • 4 Rolls
                 </button>
-                <button onClick={() => applyWish(null)} className="flex-1 rounded-xl bg-white/15 font-bold cursor-pointer" style={{ padding: U(12) }}>Clear Wish</button>
+                <button onClick={() => applyWish(null)} className="btn-sec-blue flex-1 rounded-xl cursor-pointer" style={{ padding: U(12) }}>Clear Wish</button>
             </div>
         </Modal>
     );
@@ -845,7 +845,7 @@ function Profile({ idx }: { idx: number }) {
     return (
         <Modal title={`${p.avatar} ${nm}`} onClose={close}>
             <div className="flex items-center justify-between gap-2">
-                <div className="font-bold" style={{ color: p.ai ? '#9fb0ff' : '#5dff9a' }}>
+                <div className="font-bold" style={{ color: p.ai ? '#38bdf8' : '#00ff66' }}>
                     {p.ai ? 'AI • Playing' : roomPlayer && !roomPlayer.connected ? 'Offline • Grace' : '● Online • Playing'}
                 </div>
 
@@ -858,7 +858,7 @@ function Profile({ idx }: { idx: number }) {
                                     close();
                                     bus.openWhisperModal?.([idx]);
                                 }}
-                                className="px-2.5 py-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/60 text-purple-200 font-black text-xs cursor-pointer"
+                                className="px-2.5 py-1 rounded-lg bg-[#c026ff]/25 hover:bg-[#c026ff]/40 border border-[#c026ff]/65 text-[#f8fafc] font-black text-xs cursor-pointer"
                             >
                                 🤫 Whisper
                             </button>
@@ -871,8 +871,8 @@ function Profile({ idx }: { idx: number }) {
                             }}
                             className={`px-2.5 py-1 rounded-lg border font-black text-xs cursor-pointer ${
                                 isMuted
-                                    ? 'bg-red-950/80 border-red-400 text-red-200'
-                                    : 'bg-white/10 border-white/20 text-slate-200'
+                                    ? 'bg-[#05121d] border-[#ff1e42] text-[#ff8866]'
+                                    : 'bg-[#05121d] border-[#0297DE]/40 text-slate-200'
                             }`}
                         >
                             {isMuted ? '🔇 Muted' : '🔊 Sound On'}
@@ -882,15 +882,15 @@ function Profile({ idx }: { idx: number }) {
             </div>
 
             {recentClips.length > 0 && (
-                <div className="mt-2 p-2 rounded-xl bg-white/5 border border-white/10 flex flex-col gap-1">
-                    <div className="text-[11px] font-black uppercase text-cyan-300">Recent Voice Clips</div>
+                <div className="mt-2 p-2 rounded-xl bg-[#05121d] border border-[#0297DE]/30 flex flex-col gap-1">
+                    <div className="text-[11px] font-black uppercase text-[#38bdf8]">Recent Voice Clips</div>
                     <div className="flex flex-wrap gap-1.5">
                         {recentClips.map((c) => (
                             <button
                                 key={c.id}
                                 type="button"
                                 onClick={() => multiplayerClient.playClipById(c.id)}
-                                className="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-bold cursor-pointer"
+                                className="px-2 py-1 rounded-lg bg-[#00ff66]/15 border border-[#00ff66]/55 text-[#00ff66] text-xs font-bold cursor-pointer"
                             >
                                 {c.kind === 'whisper_in' ? '🤫' : '▶'} {c.duration || 1}s
                             </button>
@@ -901,7 +901,7 @@ function Profile({ idx }: { idx: number }) {
 
             <div className="grid grid-cols-4" style={{ gap: U(8), margin: `${U(12)} 0` }}>
                 {REACTIONS.map((r) => (
-                    <button key={r} onClick={() => sendReactionEmoji(r)} className="rounded-xl bg-white/10 cursor-pointer" style={{ height: U(56), fontSize: U(30) }}>
+                    <button key={r} onClick={() => sendReactionEmoji(r)} className="rounded-xl bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/25 cursor-pointer" style={{ height: U(56), fontSize: U(30) }}>
                         {r}
                     </button>
                 ))}
@@ -918,7 +918,7 @@ function Profile({ idx }: { idx: number }) {
                         }
                     }}
                     placeholder="Type a message…"
-                    className="min-w-0 flex-1 rounded-xl border border-white/20 bg-white/10 text-white"
+                    className="min-w-0 flex-1 rounded-xl border border-[#0297DE]/45 bg-[#02070A] text-[#f8fafc] outline-none focus:border-[#38bdf8]"
                     style={{ padding: U(10), fontSize: U(20) }}
                 />
                 <button
@@ -926,7 +926,7 @@ function Profile({ idx }: { idx: number }) {
                         sendTextOrPhrase(text);
                         setText('');
                     }}
-                    className="rounded-xl bg-cyan-400 font-black text-black cursor-pointer"
+                    className="btn-sec-blue rounded-xl cursor-pointer"
                     style={{ padding: `0 ${U(18)}`, fontSize: U(24) }}
                 >
                     ➔
@@ -935,7 +935,7 @@ function Profile({ idx }: { idx: number }) {
             <button
                 onClick={toggleRec}
                 disabled={sendingVoice}
-                className={`w-full rounded-xl font-bold cursor-pointer ${recording ? 'bg-red-500 animate-pulse' : 'bg-white/15'}`}
+                className={`w-full rounded-xl font-bold cursor-pointer ${recording ? 'bg-[#ff1e42] text-white animate-pulse' : 'btn-sec-blue'}`}
                 style={{ marginTop: U(10), padding: U(10), fontSize: U(20) }}
             >
                 {sendingVoice
@@ -944,15 +944,15 @@ function Profile({ idx }: { idx: number }) {
                     ? `⏹ Tap to send (${(elapsedMs / 1000).toFixed(1)}s / 6.5s)`
                     : '🎤 VOICE MSG (Max 6.5s)'}
             </button>
-            {err && <div className="text-red-300 text-xs font-bold" style={{ marginTop: U(6) }}>⚠️ {err}</div>}
+            {err && <div className="text-[#ff8866] text-xs font-bold" style={{ marginTop: U(6) }}>⚠️ {err}</div>}
             <div className="grid grid-cols-2" style={{ gap: U(6), marginTop: U(10) }}>
                 {quickPhrases(lang).map((q) => (
-                    <button key={q.text} onClick={() => sendTextOrPhrase(q.text)} className="rounded-lg bg-white/10 text-left cursor-pointer" style={{ padding: U(8), fontSize: U(15) }}>
+                    <button key={q.text} onClick={() => sendTextOrPhrase(q.text)} className="rounded-lg bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/20 text-left cursor-pointer text-slate-200" style={{ padding: U(8), fontSize: U(15) }}>
                         {q.icon} {q.text}
                     </button>
                 ))}
             </div>
-            <button onClick={close} className="w-full rounded-xl bg-white/20 font-bold cursor-pointer" style={{ marginTop: U(12), padding: U(10), fontSize: U(22) }}>CLOSE</button>
+            <button onClick={close} className="btn-sec-blue w-full rounded-xl cursor-pointer" style={{ marginTop: U(12), padding: U(10), fontSize: U(22) }}>CLOSE</button>
         </Modal>
     );
 }
@@ -965,10 +965,10 @@ function MicrophoneSettingsRow() {
     const isChecking = micPermission === 'checking';
 
     return (
-        <div className="rounded-xl bg-white/5 border border-white/10 p-2 flex flex-col gap-1.5">
+        <div className="rounded-xl bg-[#05121d] border border-[#0297DE]/30 p-2 flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                    <div className={`text-[11px] font-extrabold truncate ${isGranted ? 'text-emerald-300' : micPermission === 'denied' ? 'text-red-300' : 'text-amber-200'}`}>
+                    <div className={`text-[11px] font-extrabold truncate ${isGranted ? 'text-[#00ff66]' : micPermission === 'denied' ? 'text-[#ff8866]' : 'text-[#FC734D]'}`}>
                         {isGranted
                             ? `✓ Connected${micDeviceLabel ? `: ${micDeviceLabel}` : ''}`
                             : isChecking
@@ -986,15 +986,15 @@ function MicrophoneSettingsRow() {
                     onClick={() => void requestMicrophonePermission()}
                     className={`shrink-0 px-2.5 py-1 rounded-lg font-black text-[10px] cursor-pointer transition-all disabled:opacity-50 ${
                         isGranted
-                            ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30'
-                            : 'bg-cyan-400 text-slate-950 hover:brightness-110'
+                            ? 'bg-[#00ff66]/15 border border-[#00ff66]/55 text-[#00ff66] hover:bg-[#00ff66]/25'
+                            : 'btn-sec-blue'
                     }`}
                 >
                     {isChecking ? 'Checking...' : isGranted ? 'Re-test Mic' : 'Connect Mic'}
                 </button>
             </div>
             {micError && (
-                <div className="text-[10px] text-amber-300 font-semibold leading-snug">
+                <div className="text-[10px] text-[#FC734D] font-semibold leading-snug">
                     {micError}
                 </div>
             )}
@@ -1029,17 +1029,17 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
                 <div
                     className={`w-14 h-14 rounded-2xl border-2 flex items-center justify-center text-3xl shadow-lg ${
                         isGranted
-                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                            ? 'bg-[#00ff66]/15 border-[#00ff66] text-[#00ff66]'
                             : isDenied
-                            ? 'bg-red-500/20 border-red-400 text-red-300'
-                            : 'bg-cyan-500/20 border-cyan-400/70 text-cyan-200'
+                            ? 'bg-[#ff1e42]/15 border-[#ff1e42] text-[#ff8866]'
+                            : 'bg-[#05121d] border-[#0297DE]/70 text-[#38bdf8]'
                     }`}
                 >
                     {isGranted ? '✅' : isDenied ? '🔇' : '🎤'}
                 </div>
 
                 <div className="space-y-1">
-                    <div className="font-black text-sm text-white">
+                    <div className="font-black text-sm text-[#f8fafc]">
                         {isGranted
                             ? 'Microphone Connected!'
                             : isDenied
@@ -1054,7 +1054,7 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
                 </div>
 
                 {micError && (
-                    <div className="w-full rounded-xl bg-red-950/70 border border-red-400/50 px-3 py-2 text-[11px] font-bold text-red-200 text-left">
+                    <div className="w-full rounded-xl bg-[#05121d] border border-[#ff1e42]/55 px-3 py-2 text-[11px] font-bold text-[#ff8866] text-left">
                         ⚠️ {micError}
                     </div>
                 )}
@@ -1064,11 +1064,11 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
                         type="button"
                         disabled={isChecking}
                         onClick={() => void handleAllow()}
-                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer flex items-center justify-center gap-1.5"
+                        className="btn-cta-orange w-full py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all disabled:opacity-60 cursor-pointer flex items-center justify-center gap-1.5"
                     >
                         {isChecking ? (
                             <>
-                                <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                                <span className="w-3.5 h-3.5 border-2 border-[#02070A] border-t-transparent rounded-full animate-spin" />
                                 <span>Connecting Microphone...</span>
                             </>
                         ) : isDenied ? (
@@ -1083,7 +1083,7 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
                             <button
                                 type="button"
                                 onClick={() => void probeMicrophoneStatus()}
-                                className="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-cyan-200 font-bold text-xs cursor-pointer"
+                                className="btn-sec-blue flex-1 py-2 rounded-xl text-xs cursor-pointer"
                             >
                                 Re-check
                             </button>
@@ -1091,7 +1091,7 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
                         <button
                             type="button"
                             onClick={handleSkip}
-                            className="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 font-bold text-xs cursor-pointer"
+                            className="btn-sec-blue flex-1 py-2 rounded-xl text-xs cursor-pointer"
                         >
                             Continue Without Mic
                         </button>
@@ -1135,60 +1135,60 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
 
     return (
         <Modal title="Match History" onClose={onClose} wide>
-            <div className="flex flex-col gap-3 text-xs sm:text-sm text-white">
+            <div className="flex flex-col gap-3 text-xs sm:text-sm text-[#f8fafc]">
                 {/* Career Summary Grid (6 Core Metrics) */}
                 <section aria-label="Career summary statistics" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                    <div className="frost-card rounded-xl px-3 py-2.5">
                         <div className="text-[11px] font-semibold text-slate-300">Total Games</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-white mt-0.5">
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#f8fafc] mt-0.5">
                             {summary.totalGames}
                         </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                    <div className="frost-card rounded-xl px-3 py-2.5">
                         <div className="text-[11px] font-semibold text-slate-300">Wins / Losses</div>
                         <div className="text-base sm:text-lg font-black font-mono tabular-nums mt-0.5 flex items-baseline gap-1.5">
-                            <span className="text-emerald-300">{summary.wins}W</span>
-                            <span className="text-slate-500">/</span>
-                            <span className="text-rose-300">{summary.losses}L</span>
-                            <span className="text-[11px] font-semibold text-cyan-200/80">
+                            <span className="text-[#00ff66]">{summary.wins}W</span>
+                            <span className="text-slate-400">/</span>
+                            <span className="text-[#ff8866]">{summary.losses}L</span>
+                            <span className="text-[11px] font-semibold text-[#38bdf8]">
                                 ({summary.winRatePct}%)
                             </span>
                         </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                    <div className="frost-card rounded-xl px-3 py-2.5">
                         <div className="text-[11px] font-semibold text-slate-300">Captures Made</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-emerald-300 mt-0.5">
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#00ff66] mt-0.5">
                             {summary.totalCapturesMade}
                         </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                    <div className="frost-card rounded-xl px-3 py-2.5">
                         <div className="text-[11px] font-semibold text-slate-300">Times Captured</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-rose-300 mt-0.5">
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#ff8866] mt-0.5">
                             {summary.totalTimesCaptured}
                         </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                    <div className="frost-card rounded-xl px-3 py-2.5">
                         <div className="text-[11px] font-semibold text-slate-300">Fastest Match (Min)</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-amber-200 mt-0.5">
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#ffb703] mt-0.5">
                             {summary.minDurationSec !== null ? formatMatchDuration(summary.minDurationSec) : '—'}
                         </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                    <div className="frost-card rounded-xl px-3 py-2.5">
                         <div className="text-[11px] font-semibold text-slate-300">Longest Match (Max)</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-cyan-200 mt-0.5">
+                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#38bdf8] mt-0.5">
                             {summary.maxDurationSec !== null ? formatMatchDuration(summary.maxDurationSec) : '—'}
                         </div>
                     </div>
                 </section>
 
                 {/* Filter Bar + Clear History Action */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
-                    <div className="flex items-center gap-1 p-1 rounded-lg bg-black/35 border border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#0297DE]/25">
+                    <div className="flex items-center gap-1 p-1 rounded-lg bg-[#02070A] border border-[#0297DE]/30">
                         {(
                             [
                                 { id: 'all', label: `All (${records.length})` },
@@ -1203,8 +1203,8 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                 onClick={() => setFilter(tab.id)}
                                 className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     filter === tab.id
-                                        ? 'bg-cyan-400 text-slate-950'
-                                        : 'text-slate-300 hover:text-white hover:bg-white/10'
+                                        ? 'bg-[#0297DE] text-[#02070A] font-black'
+                                        : 'text-slate-300 hover:text-white hover:bg-[#081f30]'
                                 }`}
                             >
                                 {tab.label}
@@ -1223,14 +1223,14 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                             setConfirmClear(false);
                                             setExpandedId(null);
                                         }}
-                                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-500 text-white font-bold text-xs hover:bg-rose-400 transition-colors whitespace-nowrap cursor-pointer"
+                                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#ff1e42] text-white font-bold text-xs hover:brightness-110 transition-colors whitespace-nowrap cursor-pointer"
                                     >
                                         Confirm Clear
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setConfirmClear(false)}
-                                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/10 text-slate-200 font-bold text-xs hover:bg-white/20 transition-colors whitespace-nowrap cursor-pointer"
+                                        className="btn-sec-blue min-h-[36px] px-3 py-1.5 rounded-lg text-xs whitespace-nowrap cursor-pointer"
                                     >
                                         Cancel
                                     </button>
@@ -1239,7 +1239,7 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                 <button
                                     type="button"
                                     onClick={() => setConfirmClear(true)}
-                                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-400/35 bg-rose-500/10 text-rose-200 font-bold text-xs hover:bg-rose-500/20 transition-colors whitespace-nowrap cursor-pointer"
+                                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#ff1e42]/45 bg-[#ff1e42]/15 text-[#ff8866] font-bold text-xs hover:bg-[#ff1e42]/25 transition-colors whitespace-nowrap cursor-pointer"
                                 >
                                     Clear History
                                 </button>
@@ -1250,18 +1250,18 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
 
                 {/* Match Records List */}
                 {records.length === 0 ? (
-                    <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-8 text-center">
-                        <div className="text-base font-bold text-white">No completed matches yet</div>
+                    <div className="frost-card rounded-xl px-4 py-8 text-center">
+                        <div className="text-base font-bold text-[#f8fafc]">No completed matches yet</div>
                         <p className="text-xs text-slate-300 mt-1 max-w-sm mx-auto">
                             Finish a local or online match and your wins, losses, captures, and match durations will appear here.
                         </p>
                     </div>
                 ) : filtered.length === 0 ? (
-                    <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-6 text-center text-xs text-slate-300">
+                    <div className="frost-card rounded-xl px-4 py-6 text-center text-xs text-slate-300">
                         No matches found for this filter.
                     </div>
                 ) : (
-                    <div className="divide-y divide-white/10 rounded-xl border border-white/10 bg-black/25 overflow-hidden">
+                    <div className="divide-y divide-[#0297DE]/20 rounded-xl border border-[#0297DE]/30 bg-[#05121d] overflow-hidden">
                         {filtered.map((rec) => {
                             const isExpanded = expandedId === rec.id;
                             return (
@@ -1269,15 +1269,15 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2 flex-wrap text-xs">
-                                                <span className={`font-black ${rec.won ? 'text-emerald-300' : 'text-rose-300'}`}>
+                                                <span className={`font-black ${rec.won ? 'text-[#00ff66]' : 'text-[#ff8866]'}`}>
                                                     {rec.won ? 'Win' : 'Loss'}
                                                 </span>
-                                                <span className="text-slate-500" aria-hidden="true">·</span>
+                                                <span className="text-slate-400" aria-hidden="true">·</span>
                                                 <span className="text-slate-300 font-medium">{rec.mode}-Way</span>
-                                                <span className="text-slate-500" aria-hidden="true">·</span>
+                                                <span className="text-slate-400" aria-hidden="true">·</span>
                                                 <span className="text-slate-300 font-medium">{rec.isOnline ? 'Online' : 'Local'}</span>
-                                                <span className="text-slate-500" aria-hidden="true">·</span>
-                                                <span className="text-slate-400 tabular-nums">{formatHistoryDate(rec.playedAt)}</span>
+                                                <span className="text-slate-400" aria-hidden="true">·</span>
+                                                <span className="text-slate-300/80 tabular-nums">{formatHistoryDate(rec.playedAt)}</span>
                                             </div>
                                             <div className="flex items-center gap-2 mt-1 min-w-0">
                                                 <span
@@ -1286,7 +1286,7 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                                     aria-hidden="true"
                                                 />
                                                 <span className="text-base shrink-0">{rec.winnerAvatar || '👑'}</span>
-                                                <span className="font-bold text-white truncate">
+                                                <span className="font-bold text-[#f8fafc] truncate">
                                                     Winner: {rec.winnerName}
                                                 </span>
                                             </div>
@@ -1295,18 +1295,18 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                         <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                                             <div className="flex items-center gap-3 font-mono tabular-nums text-xs">
                                                 <div className="text-right">
-                                                    <div className="text-[10px] text-slate-400 font-sans">Time</div>
-                                                    <div className="font-bold text-amber-200">
+                                                    <div className="text-[10px] text-slate-300 font-sans">Time</div>
+                                                    <div className="font-bold text-[#ffb703]">
                                                         {rec.durationSec !== null ? formatMatchDuration(rec.durationSec) : '—'}
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
-                                                    <div className="text-[10px] text-slate-400 font-sans">Captures</div>
-                                                    <div className="font-bold text-emerald-300">{rec.personalCaptures}</div>
+                                                    <div className="text-[10px] text-slate-300 font-sans">Captures</div>
+                                                    <div className="font-bold text-[#00ff66]">{rec.personalCaptures}</div>
                                                 </div>
                                                 <div className="text-right">
-                                                    <div className="text-[10px] text-slate-400 font-sans">Captured</div>
-                                                    <div className="font-bold text-rose-300">{rec.personalTimesCaptured}</div>
+                                                    <div className="text-[10px] text-slate-300 font-sans">Captured</div>
+                                                    <div className="font-bold text-[#ff8866]">{rec.personalTimesCaptured}</div>
                                                 </div>
                                             </div>
 
@@ -1314,7 +1314,7 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                                 type="button"
                                                 onClick={() => setExpandedId(isExpanded ? null : rec.id)}
                                                 aria-expanded={isExpanded}
-                                                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-cyan-200 font-bold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                                className="btn-sec-blue min-h-[36px] px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer"
                                             >
                                                 {isExpanded ? 'Hide' : 'Details'}
                                             </button>
@@ -1322,10 +1322,10 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                     </div>
 
                                     {isExpanded && (
-                                        <div className="mt-2.5 pt-2 border-t border-white/10 overflow-x-auto">
+                                        <div className="mt-2.5 pt-2 border-t border-[#0297DE]/20 overflow-x-auto">
                                             <table className="w-full text-left border-collapse text-xs">
                                                 <thead>
-                                                    <tr className="text-[11px] text-slate-400 border-b border-white/10">
+                                                    <tr className="text-[11px] text-slate-300 border-b border-[#0297DE]/20">
                                                         <th scope="col" className="py-1.5 pr-2 font-semibold">Rank</th>
                                                         <th scope="col" className="py-1.5 pr-2 font-semibold">Player</th>
                                                         <th scope="col" className="py-1.5 px-2 text-right font-semibold">Progress</th>
@@ -1333,7 +1333,7 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                                         <th scope="col" className="py-1.5 pl-2 text-right font-semibold">Captured</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody className="divide-y divide-white/5">
+                                                <tbody className="divide-y divide-[#0297DE]/15">
                                                     {rec.players.map((pl) => (
                                                         <tr key={pl.idx} className={!pl.isActive ? 'opacity-50' : ''}>
                                                             <td className="py-1.5 pr-2 font-mono font-bold tabular-nums text-slate-200">
@@ -1347,21 +1347,21 @@ export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
                                                                         aria-hidden="true"
                                                                     />
                                                                     <span className="shrink-0">{pl.avatar}</span>
-                                                                    <span className="font-semibold text-white truncate max-w-[130px]">
+                                                                    <span className="font-semibold text-[#f8fafc] truncate max-w-[130px]">
                                                                         {pl.name}
                                                                     </span>
                                                                     {pl.idx === rec.personalSeat && (
-                                                                        <span className="text-[10px] font-semibold text-cyan-300">(You)</span>
+                                                                        <span className="text-[10px] font-semibold text-[#38bdf8]">(You)</span>
                                                                     )}
                                                                 </div>
                                                             </td>
                                                             <td className="py-1.5 px-2 text-right font-mono tabular-nums text-slate-200">
                                                                 {pl.isActive ? `${pl.pct}%` : '—'}
                                                             </td>
-                                                            <td className="py-1.5 px-2 text-right font-mono font-bold tabular-nums text-emerald-300">
+                                                            <td className="py-1.5 px-2 text-right font-mono font-bold tabular-nums text-[#00ff66]">
                                                                 {pl.isActive ? pl.captures : '—'}
                                                             </td>
-                                                            <td className="py-1.5 pl-2 text-right font-mono font-bold tabular-nums text-rose-300">
+                                                            <td className="py-1.5 pl-2 text-right font-mono font-bold tabular-nums text-[#ff8866]">
                                                                 {pl.isActive ? pl.timesCaptured : '—'}
                                                             </td>
                                                         </tr>
@@ -1422,21 +1422,21 @@ function DailyMissionsModal({ onClose }: { onClose: () => void }) {
             <div className="flex flex-col gap-3 text-xs">
                 {/* Summary Bar: Streak, Balance, Reset Countdown */}
                 <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-xl border border-orange-400/40 bg-orange-950/35 px-2.5 py-2 text-center">
-                        <div className="text-[10px] font-bold text-orange-200/80 uppercase">Daily Streak</div>
-                        <div className="text-sm sm:text-base font-black text-orange-300 mt-0.5">
+                    <div className="frost-card rounded-xl !border-[#FC734D]/55 px-2.5 py-2 text-center">
+                        <div className="text-[10px] font-bold text-[#ff8866] uppercase">Daily Streak</div>
+                        <div className="text-sm sm:text-base font-black text-[#FC734D] mt-0.5">
                             🔥 {streakCount}-Day Streak
                         </div>
                     </div>
-                    <div className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-950/35 px-2.5 py-2 text-center">
-                        <div className="text-[10px] font-bold text-fuchsia-200/80 uppercase">Streak Gems</div>
-                        <div className="text-sm sm:text-base font-black text-fuchsia-200 mt-0.5">
+                    <div className="frost-card rounded-xl px-2.5 py-2 text-center">
+                        <div className="text-[10px] font-bold text-slate-300 uppercase">Streak Gems</div>
+                        <div className="mt-1 inline-block dice-silver-badge px-2.5 py-0.5 rounded-md text-xs sm:text-sm">
                             💎 {prog.dailyStreak.streakCurrency}
                         </div>
                     </div>
-                    <div className="rounded-xl border border-cyan-400/35 bg-cyan-950/35 px-2.5 py-2 text-center">
-                        <div className="text-[10px] font-bold text-cyan-200/80 uppercase">Resets In</div>
-                        <div className="text-sm sm:text-base font-black font-mono text-cyan-200 mt-0.5">
+                    <div className="frost-card rounded-xl px-2.5 py-2 text-center">
+                        <div className="text-[10px] font-bold text-[#38bdf8] uppercase">Resets In</div>
+                        <div className="text-sm sm:text-base font-black font-mono text-[#38bdf8] mt-0.5">
                             ⏳ {resetCountdown}
                         </div>
                     </div>
@@ -1450,36 +1450,36 @@ function DailyMissionsModal({ onClose }: { onClose: () => void }) {
                         return (
                             <div
                                 key={task.id}
-                                className={`rounded-xl border px-3 py-2 transition-all ${
+                                className={`rounded-xl border px-3 py-2 transition-all bg-[#05121d] ${
                                     done
-                                        ? 'border-emerald-400/55 bg-emerald-950/35'
-                                        : 'border-white/12 bg-white/5'
+                                        ? 'border-[#00ff66]/65'
+                                        : 'border-[#0297DE]/30'
                                 }`}
                             >
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 min-w-0">
                                         <span className="text-base" aria-hidden="true">{task.icon}</span>
-                                        <span className="font-extrabold text-white truncate">{task.title}</span>
+                                        <span className="font-extrabold text-[#f8fafc] truncate">{task.title}</span>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
-                                        <span className="rounded-md bg-fuchsia-500/20 border border-fuchsia-400/35 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-200">
+                                        <span className="dice-silver-badge rounded-md px-1.5 py-0.5 text-[10px]">
                                             +{task.rewardGems} 💎
                                         </span>
                                         <span
                                             className={`font-black text-xs ${
-                                                done ? 'text-emerald-300' : 'text-cyan-200'
+                                                done ? 'text-[#00ff66]' : 'text-[#38bdf8]'
                                             }`}
                                         >
                                             {done ? '✅ Done' : `${task.progress}/${task.target}`}
                                         </span>
                                     </div>
                                 </div>
-                                <div className="mt-1.5 h-2 w-full rounded-full bg-slate-900/90 overflow-hidden border border-white/10">
+                                <div className="mt-1.5 h-2 w-full rounded-full bg-[#02070A] overflow-hidden border border-[#0297DE]/25">
                                     <div
                                         className={`h-full rounded-full transition-all duration-300 ${
                                             done
-                                                ? 'bg-gradient-to-r from-emerald-400 to-teal-300'
-                                                : 'bg-gradient-to-r from-cyan-400 to-amber-400'
+                                                ? 'bg-gradient-to-r from-[#00ff66] to-[#00f5d4]'
+                                                : 'bg-gradient-to-r from-[#0297DE] to-[#FC734D]'
                                         }`}
                                         style={{ width: `${pct}%` }}
                                     />
@@ -1491,10 +1491,10 @@ function DailyMissionsModal({ onClose }: { onClose: () => void }) {
 
                 {/* Claim Feedback */}
                 {claimBanner && (
-                    <div className="rounded-xl border border-amber-300/65 bg-gradient-to-r from-amber-500/25 via-emerald-500/20 to-fuchsia-500/20 px-3 py-2 text-center font-black text-amber-100">
-                        🎉 Claimed +{claimBanner.gemsAwarded} 💎 Streak Gems! (🔥 {claimBanner.streakCount}-Day Streak)
+                    <div className="frost-card rounded-xl !border-[#FC734D]/70 px-3 py-2 text-center font-black text-[#f8fafc]">
+                        🎉 Claimed +{claimBanner.gemsAwarded} 💎 Streak Gems! (<span className="text-[#FC734D]">🔥 {claimBanner.streakCount}-Day Streak</span>)
                         {claimBanner.bonusUnlockedReward && (
-                            <div className="text-emerald-200 text-[11px] mt-0.5">
+                            <div className="text-[#00ff66] text-[11px] mt-0.5">
                                 🎁 Bonus Meter Unlocked: {claimBanner.bonusUnlockedReward.itemIcon}{' '}
                                 {claimBanner.bonusUnlockedReward.itemName}!
                             </div>
@@ -1510,10 +1510,10 @@ function DailyMissionsModal({ onClose }: { onClose: () => void }) {
                         onClick={handleClaimChest}
                         className={`flex-1 min-h-[42px] rounded-xl font-black text-xs sm:text-sm px-4 py-2 transition-all ${
                             claimedToday
-                                ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 cursor-default'
+                                ? 'bg-[#00ff66]/15 border border-[#00ff66]/50 text-[#00ff66] cursor-default'
                                 : allComplete
-                                ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 text-slate-950 shadow-lg hover:brightness-110 active:scale-[0.98] cursor-pointer'
-                                : 'bg-white/10 border border-white/15 text-white/50 cursor-not-allowed'
+                                ? 'btn-cta-orange cursor-pointer'
+                                : 'bg-[#05121d] border border-[#0297DE]/25 text-slate-300/60 cursor-not-allowed'
                         }`}
                     >
                         {claimedToday
@@ -1526,13 +1526,13 @@ function DailyMissionsModal({ onClose }: { onClose: () => void }) {
                     <button
                         type="button"
                         onClick={() => store.patch({ modal: 'settings' })}
-                        className="min-h-[42px] rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/20 hover:bg-fuchsia-500/35 px-3 py-2 font-black text-xs text-fuchsia-100 cursor-pointer transition-colors"
+                        className="btn-sec-blue min-h-[42px] rounded-xl px-3 py-2 text-xs cursor-pointer transition-colors"
                     >
                         🛍️ Spend 💎 Gems
                     </button>
                 </div>
 
-                <div className="text-[10px] text-center text-white/55 font-semibold">
+                <div className="text-[10px] text-center text-slate-300/75 font-semibold">
                     Daily Chest also advances your Bonus Unlock meter ({prog.bonusProgress}/{BONUS_PROGRESS_GOAL}) alongside Daily Spin.
                 </div>
             </div>

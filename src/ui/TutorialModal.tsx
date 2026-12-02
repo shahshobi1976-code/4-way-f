@@ -51,7 +51,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'STEP 2 — Before the Match',
             content:
                 'Before the match begins, choose your Lucky Wish numbers (any two dice numbers except 6 and 6) to use once per match. The room host also sets the optional turn timer (60s, 90s, 120s, or Off). Ensure your audio and board preferences are ready before hitting start.',
-            accentColor: '#38bdf8',
+            accentColor: '#0297DE',
         }),
         applyLoc('w3', {
             part: 'walkthrough',
@@ -69,7 +69,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
                 '5. Full-Roll Entry Rule: You can never enter your coloured path, reach Centre Home (56), or win on a single die if another die would stay unspent and unusable.',
                 '6. Earn an extra turn on unlimited 6+6, capture, entering Gul, or Lucky 7; otherwise play passes clockwise.',
             ],
-            accentColor: '#a855f7',
+            accentColor: '#c026ff',
         }),
         applyLoc('w4', {
             part: 'walkthrough',
@@ -85,7 +85,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
                 '• Lucky 7 Bonus: With 0 tokens on the open track and at least 1 token in base, rolling 4 + 3 = 7 converts into 6 + 6 with an extra turn.',
                 '• Exit Base: Roll 6 and 2, bring a token out with 6, move 2 spaces, then play passes clockwise.',
             ],
-            accentColor: '#f59e0b',
+            accentColor: '#ffb703',
         }),
         applyLoc('w5', {
             part: 'walkthrough',
@@ -102,7 +102,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
                 '✓ Use star squares for sanctuary when opponents close in.',
                 '✓ Watch rival progress bars and stop the leader from getting all 4 tokens onto their coloured home path!',
             ],
-            accentColor: '#10b981',
+            accentColor: '#00ff66',
         }),
 
         // ----------------------------------------------------
@@ -116,7 +116,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 1 — The Goal (Coloured Path Win)',
             content:
                 'Move all four of your tokens clockwise around the track and onto your coloured home path (or into the centre home). The first player to get all 4 tokens onto their coloured home path wins immediately!',
-            accentColor: '#10b981',
+            accentColor: '#00ff66',
         }),
         applyLoc('g2', {
             part: 'rules',
@@ -136,7 +136,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 3 — Sixes & Unlimited Double 6s',
             content:
                 'A single 6 brings one token out of base onto your start square. Rolling a double 6 (6 and 6) awards an extra turn—with no consecutive limit! A single 6 does not award an extra turn.',
-            accentColor: '#eab308',
+            accentColor: '#ffb703',
         }),
         applyLoc('g4', {
             part: 'rules',
@@ -146,7 +146,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 4 — Capturing and the Reroll',
             content:
                 'Landing on a non-safe open square captures opponent tokens there when your tokens on that square equal or outnumber theirs (myCount >= otherCount). Every capture sends opponents back to base and grants you an extra turn.',
-            accentColor: '#f43f5e',
+            accentColor: '#ff1e42',
         }),
         applyLoc('g5', {
             part: 'rules',
@@ -156,7 +156,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 5 — Safe Places',
             content:
                 'A token cannot be captured when it is on a start square, on a star square, on its coloured home path, or in base. Star squares are safe for every player on the board.',
-            accentColor: '#ffd84a',
+            accentColor: '#ffb703',
         }),
         {
             part: 'rules',
@@ -165,7 +165,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             badge: tr(lang, 'guideDoubleBadge'),
             title: tr(lang, 'guideDoubleTitle'),
             content: tr(lang, 'guideDoubleContent'),
-            accentColor: '#38bdf8',
+            accentColor: '#00f5d4',
         },
         {
             part: 'rules',
@@ -174,7 +174,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             badge: tr(lang, 'guideSacrificeBadge'),
             title: tr(lang, 'guideSacrificeTitle'),
             content: tr(lang, 'guideSacrificeContent'),
-            accentColor: '#fb7185',
+            accentColor: '#ff2a85',
         },
         applyLoc('g8', {
             part: 'rules',
@@ -184,7 +184,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 8 — Compulsory Capture Penalty',
             content:
                 'Capturing on non-safe open squares is compulsory. Options include single-die captures, 2-die total captures (final square only), and 2-token pair captures. If a total or pair option exists, 1 capture is required; otherwise you must achieve the most independent single-die captures possible (each die used once). If captures made < required after your move, every token that had an option and did not capture goes back to base. You can adjust Capture Warning mode in Settings.',
-            accentColor: '#ef4444',
+            accentColor: '#ff1e42',
         }),
         applyLoc('g9', {
             part: 'rules',
@@ -194,7 +194,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 9 — Centre Home (Gul or Pass?)',
             content:
                 'Reaching Centre Home (56) requires an exact roll, and neither Gul nor coloured-path entry is allowed on 1 die if the second die would be left unspent and unplayable (e.g., 3 tokens inside and the 4th outside token 6 steps away rolling 6+4 or 6+2 must either spend the 4 or 2 on an inner token first or use the combined total if it fits). The "Gul or Pass?" popup opens only when 1 active runner reaches 56 on the full roll. GUL finishes the token in Centre Home and awards a Bonus Turn. PASS keeps the token safely on its coloured home path, spends the dice, and passes the turn without a bonus turn. Auto-Pass & Multi-Token: Unplayable single-die Gul rolls auto-pass, 2+ active tokens on track enter Gul directly without a prompt, and if the Turn Timer expires on the prompt, it automatically resolves as PASS instead of entering Gul.',
-            accentColor: '#ec4899',
+            accentColor: '#ff2a85',
         }),
         applyLoc('g10', {
             part: 'rules',
@@ -204,7 +204,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 10 — Lucky 7',
             content:
                 'When zero tokens are on the open track AND at least 1 token is still in base (1–4 in base, remaining tokens on the coloured home path or in centre home), rolling 1+6, 2+5, or 3+4 converts to 6+6 with an extra turn.',
-            accentColor: '#ffd84a',
+            accentColor: '#ffb703',
         }),
         applyLoc('g11', {
             part: 'rules',
@@ -214,7 +214,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 11 — Lucky Wish',
             content:
                 'Before the match, choose two dice numbers (6 and 6 is not allowed). Once per match on any turn, tap the Golden Star to roll those exact two numbers instead of a random roll.',
-            accentColor: '#f59e0b',
+            accentColor: '#ff5e00',
         }),
         applyLoc('g12', {
             part: 'rules',
@@ -224,7 +224,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 12 — Optional Turn Timer',
             content:
                 'Choose an optional turn timer before play: 60s, 90s, 120s, or Off. When the timer is active and reaches 0, the game automatically plays the turn to keep the match moving.',
-            accentColor: '#a855f7',
+            accentColor: '#c026ff',
         }),
         applyLoc('g13', {
             part: 'rules',
@@ -234,7 +234,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             title: 'GUIDE 13 — How the Match Ends',
             content:
                 'The match ends immediately as soon as one player gets all 4 tokens onto their coloured home path (or centre home) with no unspent dice left behind—if 3 tokens are already inside, the final outside token cannot win with a single die while another die stays unspent unless an inner token spends that die first or the combined sum lands within 56. Remaining players are ranked by their progress percentage.',
-            accentColor: '#10b981',
+            accentColor: '#00ff66',
         }),
     ];
 }
@@ -293,7 +293,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-3 select-none"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#02070A]/88 backdrop-blur-md p-2 sm:p-3 select-none"
             onPointerDown={(e) => {
                 if (e.target === e.currentTarget) onClose();
             }}
@@ -301,7 +301,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
             {/* Main Modal Box corresponding to #guide-popup */}
             <div
                 id="guide-popup"
-                className="relative flex w-full max-h-[94vh] max-h-[94dvh] flex-col overflow-hidden rounded-2xl border-2 border-cyan-400/60 bg-gradient-to-b from-[#111936] via-[#0b1026] to-[#070a1a] shadow-[0_0_40px_rgba(0,240,255,0.35)] p-3 sm:p-4.5"
+                className="frost-box relative flex w-full max-h-[94vh] max-h-[94dvh] flex-col overflow-hidden rounded-2xl border-2 border-[#0297DE]/70 shadow-[0_0_40px_rgba(2,151,222,0.32)] p-3 sm:p-4.5"
                 style={{
                     maxWidth: landscape ? 'min(96vw, 680px)' : 'min(94vw, 450px)',
                 }}
@@ -317,12 +317,12 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                 }}
             >
                 {/* Header bar: Title + Skip */}
-                <div className="flex items-center justify-between pb-2 border-b border-white/10 shrink-0">
+                <div className="flex items-center justify-between pb-2 border-b border-[#0297DE]/25 shrink-0">
                     <div className="flex items-center gap-2">
                         <span className="text-base sm:text-lg">📖</span>
                         <h2
                             id="guide-main-title"
-                            className="font-black tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-indigo-300 to-amber-300 text-xs sm:text-sm"
+                            className="font-black tracking-wide text-[#f8fafc] text-xs sm:text-sm"
                         >
                             {tr(lang, 'guideTitle')}
                         </h2>
@@ -331,7 +331,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                     <button
                         id="guide-skip-btn"
                         onClick={onClose}
-                        className="rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold transition-all px-2.5 py-0.5 text-[11px] tracking-wider cursor-pointer"
+                        className="rounded-full bg-[#081f30] hover:bg-[#FC734D] hover:text-[#02070A] border border-[#0297DE]/45 text-[#f8fafc] font-bold transition-all px-2.5 py-0.5 text-[11px] tracking-wider cursor-pointer"
                     >
                         {tr(lang, 'guideSkip')}
                     </button>
@@ -344,8 +344,8 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                         onClick={() => setCurrentSlide(0)}
                         className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-black tracking-wide transition-all cursor-pointer text-center ${
                             card.part === 'walkthrough'
-                                ? 'bg-cyan-500/25 border border-cyan-400 text-cyan-200 shadow-[0_0_10px_rgba(0,240,255,0.2)]'
-                                : 'bg-slate-900/60 border border-white/10 text-slate-400 hover:text-slate-200'
+                                ? 'bg-[#0297DE]/25 border border-[#38bdf8] text-[#f8fafc] shadow-[0_0_12px_rgba(2,151,222,0.28)]'
+                                : 'bg-[#05121d] border border-[#0297DE]/20 text-[#94a3b8] hover:text-[#f8fafc]'
                         }`}
                     >
                         {tr(lang, 'guideTabWalkthrough')}
@@ -355,8 +355,8 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                         onClick={() => setCurrentSlide(5)}
                         className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-black tracking-wide transition-all cursor-pointer text-center ${
                             card.part === 'rules'
-                                ? 'bg-indigo-500/25 border border-indigo-400 text-indigo-200 shadow-[0_0_10px_rgba(99,102,241,0.2)]'
-                                : 'bg-slate-900/60 border border-white/10 text-slate-400 hover:text-slate-200'
+                                ? 'bg-[#FC734D]/20 border border-[#FC734D] text-[#f8fafc] shadow-[0_0_12px_rgba(252,115,77,0.28)]'
+                                : 'bg-[#05121d] border border-[#0297DE]/20 text-[#94a3b8] hover:text-[#f8fafc]'
                         }`}
                     >
                         {tr(lang, 'guideTabRules')}
@@ -367,7 +367,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                 <div
                     ref={scrollContainerRef}
                     id="tutorial-slider"
-                    className="flex-1 overflow-y-auto overscroll-contain pr-1 my-1 scrollbar-thin scrollbar-thumb-cyan-500/30"
+                    className="flex-1 overflow-y-auto overscroll-contain pr-1 my-1"
                     style={{ minHeight: '180px', maxHeight: landscape ? '42vh' : '52vh' }}
                 >
                     <div className="flex flex-col items-center text-center py-1">
@@ -375,9 +375,9 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                         <div
                             className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black tracking-widest uppercase mb-2 shadow"
                             style={{
-                                backgroundColor: `${card.accentColor}20`,
+                                backgroundColor: `${card.accentColor}22`,
                                 color: card.accentColor,
-                                border: `1px solid ${card.accentColor}60`,
+                                border: `1px solid ${card.accentColor}75`,
                             }}
                         >
                             <span>★</span>
@@ -395,23 +395,23 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                             className="slide-title font-black tracking-wide text-sm sm:text-base mt-1"
                             style={{
                                 color: card.accentColor,
-                                textShadow: `0 0 12px ${card.accentColor}80`,
+                                textShadow: `0 0 12px ${card.accentColor}70`,
                             }}
                         >
                             {card.title}
                         </h3>
 
                         {/* Main Description Text */}
-                        <p className="slide-desc text-slate-200 font-medium leading-relaxed text-xs sm:text-[13px] max-w-lg mt-1.5 px-2 text-center sm:text-left">
+                        <p className="slide-desc text-[#f8fafc]/95 font-medium leading-relaxed text-xs sm:text-[13px] max-w-lg mt-1.5 px-2 text-center sm:text-left">
                             {card.content}
                         </p>
 
                         {/* Optional Bullets / Steps list */}
                         {card.bullets && card.bullets.length > 0 && (
-                            <div className="mt-2.5 w-full max-w-lg bg-slate-950/70 border border-white/10 rounded-xl p-2.5 text-left flex flex-col gap-1.5">
+                            <div className="mt-2.5 w-full max-w-lg bg-[#05121d] border border-[#0297DE]/30 rounded-xl p-2.5 text-left flex flex-col gap-1.5">
                                 {card.bullets.map((b, idx) => (
-                                    <div key={idx} className="text-[11px] sm:text-xs text-slate-200 leading-snug font-medium flex items-start gap-1.5">
-                                        <span className="text-cyan-400 font-bold shrink-0">•</span>
+                                    <div key={idx} className="text-[11px] sm:text-xs text-[#f8fafc] leading-snug font-medium flex items-start gap-1.5">
+                                        <span className="text-[#FC734D] font-bold shrink-0">•</span>
                                         <span>{b.replace(/^[•✓\d.]\s*/, '')}</span>
                                     </div>
                                 ))}
@@ -421,10 +421,10 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                 </div>
 
                 {/* Slider Navigation (Previous, Dots Indicators, Next) */}
-                <div className="tutorial-nav flex items-center justify-between pt-2 border-t border-white/10 shrink-0">
+                <div className="tutorial-nav flex items-center justify-between pt-2 border-t border-[#0297DE]/25 shrink-0">
                     <button
                         id="tutorial-prev"
-                        className="nav-btn rounded-xl bg-white/10 hover:bg-white/20 text-white font-black transition-all flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer w-8 h-8 text-sm"
+                        className="nav-btn rounded-xl bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/35 text-[#f8fafc] font-black transition-all flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer w-8 h-8 text-sm"
                         onClick={prevSlide}
                         disabled={currentSlide === 0}
                         aria-label={tr(lang, 'guidePrev')}
@@ -440,8 +440,8 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                                 aria-label={`Card ${idx + 1}`}
                                 className={`dot transition-all duration-300 rounded-full cursor-pointer shrink-0 ${
                                     idx === currentSlide
-                                        ? 'w-4 h-2 bg-gradient-to-r from-cyan-400 to-indigo-400 shadow-[0_0_6px_rgba(0,240,255,0.8)]'
-                                        : 'w-1.5 h-1.5 bg-white/25 hover:bg-white/45'
+                                        ? 'w-4 h-2 bg-[#0297DE] shadow-[0_0_8px_rgba(2,151,222,0.85)]'
+                                        : 'w-1.5 h-1.5 bg-[#94a3b8]/40 hover:bg-[#38bdf8]'
                                 }`}
                             />
                         ))}
@@ -449,7 +449,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
 
                     <button
                         id="tutorial-next"
-                        className="nav-btn rounded-xl bg-white/10 hover:bg-white/20 text-white font-black transition-all flex items-center justify-center cursor-pointer w-8 h-8 text-sm"
+                        className="nav-btn rounded-xl bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/35 text-[#f8fafc] font-black transition-all flex items-center justify-center cursor-pointer w-8 h-8 text-sm"
                         onClick={nextSlide}
                         aria-label={tr(lang, 'guideNext')}
                     >
@@ -461,7 +461,7 @@ export function TutorialModal({ onClose }: { onClose: () => void }) {
                 <button
                     id="guide-close-btn"
                     onClick={nextSlide}
-                    className="w-full mt-2.5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-500 hover:from-cyan-300 hover:to-indigo-400 font-black text-slate-950 text-xs sm:text-sm shadow-[0_0_20px_rgba(0,240,255,0.3)] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+                    className="btn-cta-orange w-full mt-2.5 py-2.5 rounded-xl font-black text-xs sm:text-sm active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
                 >
                     {isLastSlide ? (
                         <>

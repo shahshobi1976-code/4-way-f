@@ -79,17 +79,20 @@ function DailyRewardCard({ compact = false }: { compact?: boolean }) {
     return (
         <div
             id="daily-reward-card"
-            className={`w-full rounded-xl border border-amber-400/50 bg-gradient-to-r from-amber-950/60 via-slate-950/85 to-cyan-950/60 backdrop-blur-md shadow-lg ${
+            className={`frost-box w-full rounded-xl ${
                 compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
             }`}
         >
             <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-black text-amber-300 uppercase tracking-wide truncate">
-                        <span>🎡 Day {dayNum} Daily Spin</span>
-                        <span className="text-cyan-300">• {catMeta.icon} {catMeta.dayLabel}</span>
+                    <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-black uppercase tracking-wide truncate">
+                        <span className="dice-silver-badge rounded px-1.5 py-0.2 text-[9px] font-black shrink-0">
+                            🎡 DAY {dayNum}
+                        </span>
+                        <span className="text-[#f8fafc] truncate">Daily Spin</span>
+                        <span className="text-[#38bdf8] truncate">• {catMeta.icon} {catMeta.dayLabel}</span>
                     </div>
-                    <div className="text-[10px] text-white/75 truncate font-semibold">
+                    <div className="text-[10px] text-[#94a3b8] truncate font-semibold mt-0.5">
                         {flashReward
                             ? `Unlocked: ${flashReward.itemIcon} ${flashReward.itemName}!`
                             : errorMsg
@@ -107,8 +110,8 @@ function DailyRewardCard({ compact = false }: { compact?: boolean }) {
                         onClick={handleClaimDaily}
                         className={`rounded-lg font-black text-[10px] sm:text-xs px-2.5 py-1 transition-all whitespace-nowrap ${
                             ready
-                                ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow cursor-pointer hover:brightness-110 active:scale-95'
-                                : 'bg-white/10 text-cyan-200/80 border border-white/15 cursor-not-allowed font-mono'
+                                ? 'btn-cta-orange cursor-pointer active:scale-95'
+                                : 'bg-[#05121d] text-[#94a3b8] border border-[#0297DE]/30 cursor-not-allowed font-mono'
                         }`}
                     >
                         {ready ? '🎁 Claim' : `⏳ ${formatCountdown(cooldownMs)}`}
@@ -118,7 +121,7 @@ function DailyRewardCard({ compact = false }: { compact?: boolean }) {
                         type="button"
                         onClick={handleWatchBonusAd}
                         title="Watch Rewarded Ad for Bonus Unlock Progress"
-                        className="rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-200 font-black text-[10px] px-2 py-1 transition-all cursor-pointer whitespace-nowrap"
+                        className="btn-sec-blue rounded-lg font-black text-[10px] px-2 py-1 transition-all cursor-pointer whitespace-nowrap"
                     >
                         🎬 +{prog.bonusProgress}/{BONUS_PROGRESS_GOAL}
                     </button>
@@ -154,20 +157,22 @@ function DailyMissionsPill() {
             id="daily-missions-pill"
             type="button"
             onClick={() => store.patch({ modal: 'missions' })}
-            className={`w-full rounded-xl border px-2.5 py-1.5 flex items-center justify-between gap-2 backdrop-blur-md shadow transition-all cursor-pointer active:scale-[0.99] ${
+            className={`frost-box w-full rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 transition-all cursor-pointer active:scale-[0.99] hover:bg-[#05121d] ${
                 chestReady
-                    ? 'border-amber-300/80 bg-gradient-to-r from-amber-500/25 via-emerald-950/75 to-cyan-950/75 hover:brightness-110'
-                    : 'border-cyan-400/35 bg-slate-950/75 hover:border-cyan-300/65 hover:bg-slate-900/85'
+                    ? '!border-[#FC734D] shadow-[0_0_20px_rgba(252,115,77,0.35)]'
+                    : 'hover:!border-[#38bdf8]'
             }`}
         >
             <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-xs sm:text-sm" aria-hidden="true">🎯</span>
-                <span className="font-black text-[11px] sm:text-xs text-white truncate">
+                <span className="font-black text-[11px] sm:text-xs text-[#f8fafc] truncate">
                     Daily Missions
                 </span>
                 <span
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${
-                        allDone ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/40' : 'bg-cyan-400/15 text-cyan-200 border border-cyan-400/30'
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-black border ${
+                        allDone
+                            ? 'bg-[#00ff66]/15 text-[#00ff66] border-[#00ff66]/45'
+                            : 'bg-[#081f30] text-[#38bdf8] border-[#0297DE]/45'
                     }`}
                 >
                     {doneCount}/{tasks.length}
@@ -175,20 +180,20 @@ function DailyMissionsPill() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-                <span className="rounded-md bg-orange-500/20 border border-orange-400/40 px-1.5 py-0.5 text-[10px] font-black text-orange-200">
+                <span className="rounded-md bg-[#FC734D]/15 border border-[#FC734D]/50 px-1.5 py-0.5 text-[10px] font-black text-[#FC734D]">
                     🔥 {streakCount}d
                 </span>
-                <span className="rounded-md bg-fuchsia-500/20 border border-fuchsia-400/40 px-1.5 py-0.5 text-[10px] font-black text-fuchsia-200">
+                <span className="dice-silver-badge rounded-md px-1.5 py-0.5 text-[10px] font-black">
                     💎 {gems}
                 </span>
                 {chestReady ? (
-                    <span className="rounded-md bg-gradient-to-r from-amber-400 to-yellow-300 px-1.5 py-0.5 text-[10px] font-black text-slate-950 animate-pulse">
+                    <span className="btn-cta-orange rounded-md px-1.5 py-0.5 text-[10px] font-black animate-pulse">
                         🎁 Claim
                     </span>
                 ) : prog.dailyMissions.claimedAll ? (
-                    <span className="text-[10px] font-black text-emerald-300">✅</span>
+                    <span className="text-[10px] font-black text-[#00ff66]">✅</span>
                 ) : (
-                    <span className="text-cyan-300 font-bold text-xs">→</span>
+                    <span className="text-[#0297DE] font-bold text-xs">→</span>
                 )}
             </div>
         </button>
@@ -207,7 +212,7 @@ export function MainMenu() {
             ? `${historyRecords.length} ${historyRecords.length === 1 ? 'game' : 'games'} · ${T('historyD')}`
             : T('historyD');
 
-    const primaryItem = { label: T('pass'), sub: T('passD'), on: () => store.patch({ phase: 'setup' }) };
+    const primaryItem = { label: T('pass'), sub: T('passD'), on: () => store.patch({ phase: 'setup' }), isPrimary: true };
     const splitItems = [
         { label: T('tour'), sub: T('tourD'), on: () => store.patch({ modal: 'tournament' }) },
         { label: T('history'), sub: historySub, on: () => store.patch({ modal: 'history' }) },
@@ -218,30 +223,55 @@ export function MainMenu() {
         { label: T('settings'), sub: T('settingsD'), on: () => store.patch({ modal: 'settings' }) },
     ];
 
-    const renderMenuBtn = (it: { label: string; sub: string; on: () => void }, compactBtn = false) => (
-        <button
-            key={it.label}
-            type="button"
-            onClick={it.on}
-            className={`flex items-center justify-between rounded-xl border border-cyan-300/30 ${
-                landscape ? 'bg-black/65 hover:bg-slate-900/80' : 'bg-black/75 hover:bg-slate-900/90'
-            } hover:border-cyan-400/60 ${
-                compactBtn ? 'px-3 py-2 sm:py-2.5' : landscape ? 'px-4 py-2 sm:py-2.5' : 'px-4 py-2'
-            } text-left backdrop-blur transition-all active:scale-[0.98] shadow cursor-pointer group min-w-0`}
-        >
-            <div className="min-w-0 flex-1">
-                <div className="font-black tracking-wide text-white group-hover:text-cyan-200 text-xs sm:text-sm truncate">
-                    {it.label}
+    const renderMenuBtn = (it: { label: string; sub: string; on: () => void; isPrimary?: boolean }, compactBtn = false) => {
+        if (it.isPrimary) {
+            return (
+                <button
+                    key={it.label}
+                    type="button"
+                    onClick={it.on}
+                    className={`btn-cta-orange flex items-center justify-between rounded-xl ${
+                        compactBtn ? 'px-3 py-2 sm:py-2.5' : landscape ? 'px-4 py-2 sm:py-2.5' : 'px-4 py-2.5'
+                    } text-left transition-all active:scale-[0.98] cursor-pointer group min-w-0`}
+                >
+                    <div className="min-w-0 flex-1">
+                        <div className="font-black tracking-wide text-[#02070A] text-xs sm:text-sm truncate">
+                            ▶ {it.label}
+                        </div>
+                        <div className="text-[#02070A]/80 font-bold text-[10px] sm:text-xs truncate">
+                            {it.sub}
+                        </div>
+                    </div>
+                    <span className="text-[#02070A] font-black text-sm group-hover:translate-x-0.5 transition-all shrink-0 ml-2">
+                        →
+                    </span>
+                </button>
+            );
+        }
+
+        return (
+            <button
+                key={it.label}
+                type="button"
+                onClick={it.on}
+                className={`frost-card flex items-center justify-between rounded-xl ${
+                    compactBtn ? 'px-3 py-2 sm:py-2.5' : landscape ? 'px-4 py-2 sm:py-2.5' : 'px-4 py-2'
+                } text-left transition-all active:scale-[0.98] cursor-pointer group min-w-0`}
+            >
+                <div className="min-w-0 flex-1">
+                    <div className="font-black tracking-wide text-[#f8fafc] group-hover:text-[#38bdf8] text-xs sm:text-sm truncate">
+                        {it.label}
+                    </div>
+                    <div className="text-[#94a3b8] text-[10px] sm:text-xs truncate">
+                        {it.sub}
+                    </div>
                 </div>
-                <div className="text-white/60 text-[10px] sm:text-xs truncate">
-                    {it.sub}
-                </div>
-            </div>
-            <span className="text-cyan-400 font-bold text-xs opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0 ml-2">
-                →
-            </span>
-        </button>
-    );
+                <span className="text-[#0297DE] font-bold text-xs opacity-80 group-hover:opacity-100 group-hover:text-[#38bdf8] group-hover:translate-x-0.5 transition-all shrink-0 ml-2">
+                    →
+                </span>
+            </button>
+        );
+    };
 
     if (landscape) {
         /* LANDSCAPE MOBILE & WEB SCREEN ADJUSTMENT: Fits perfectly without crawling */
@@ -249,9 +279,9 @@ export function MainMenu() {
             <div className="menu circuit absolute inset-0 flex items-center justify-center p-3 sm:p-6 overflow-hidden select-none">
                 <div className="w-full max-w-5xl h-full max-h-[96dvh] grid grid-cols-12 gap-3 sm:gap-6 items-center">
                     {/* Left Column: Branding, Thumbnail, Title & Mode */}
-                    <div className="col-span-5 flex flex-col items-center justify-between text-center p-2.5 sm:p-3 bg-slate-950/60 rounded-2xl border border-cyan-400/30 backdrop-blur-md h-full max-h-[92dvh] overflow-hidden">
+                    <div className="frost-box col-span-5 flex flex-col items-center justify-between text-center p-2.5 sm:p-3 rounded-2xl h-full max-h-[92dvh] overflow-hidden">
                         <div
-                            className="flex items-center justify-center relative mb-2 shrink-0 w-full max-w-[190px] aspect-[16/9] rounded-xl overflow-hidden border border-amber-500/50 shadow-lg shadow-amber-950/60"
+                            className="flex items-center justify-center relative mb-2 shrink-0 w-full max-w-[190px] aspect-[16/9] rounded-xl overflow-hidden border border-[#0297DE]/65 shadow-[0_0_24px_rgba(2,151,222,0.35)]"
                         >
                             <img
                                 src="/assets/aistudio/image_745468f3_92e66563.jpg"
@@ -260,29 +290,32 @@ export function MainMenu() {
                             />
                         </div>
 
-                        <h1 className="glow-title font-black leading-none text-amber-300 text-xl sm:text-2xl tracking-tight">
-                            LUDO DETHRONED
+                        <h1 className="glow-title font-black leading-none text-xl sm:text-2xl tracking-tight">
+                            <span className="text-[#f8fafc]">LUDO </span>
+                            <span className="text-[#FC734D]">DETHRONED</span>
                         </h1>
-                        <div className="font-black tracking-[0.3em] text-cyan-300 text-[11px] sm:text-xs mt-0.5">
+                        <div className="font-black tracking-[0.3em] text-[#38bdf8] text-[11px] sm:text-xs mt-0.5">
                             3D • 4 WAY
                         </div>
 
-                        <div className="font-semibold text-cyan-100/90 text-[10px] sm:text-xs mt-0.5 line-clamp-1">
+                        <div className="font-semibold text-[#94a3b8] text-[10px] sm:text-xs mt-0.5 line-clamp-1">
                             {T('subtitle')}
                         </div>
-                        <div className="font-black text-red-500 text-[10px] sm:text-xs mt-0.5 line-clamp-1" style={{ textShadow: '0 0 10px rgba(255,40,40,0.8)' }}>
+                        <div className="font-black text-[#FC734D] text-[10px] sm:text-xs mt-0.5 line-clamp-1">
                             {T('tagline')}
                         </div>
 
                         {/* Mode Selector */}
-                        <div className="flex gap-2 mt-1.5">
+                        <div className="flex gap-2 mt-1.5 bg-[#05121d] p-1 rounded-xl border border-[#0297DE]/35">
                             {([4, 2] as const).map((m) => (
                                 <button
                                     key={m}
                                     type="button"
                                     onClick={() => store.patch({ mode: m })}
-                                    className={`px-3 py-0.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                                        mode === m ? 'bg-cyan-400 text-black shadow ring-1 ring-cyan-300 font-black' : 'bg-white/10 text-white hover:bg-white/15'
+                                    className={`px-3 py-0.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                                        mode === m
+                                            ? 'bg-[#0297DE] text-[#02070A] shadow-[0_0_12px_rgba(2,151,222,0.55)] font-black'
+                                            : 'text-[#94a3b8] hover:text-[#f8fafc] hover:bg-[#081f30]'
                                     }`}
                                 >
                                     {m === 4 ? T('four') : T('two')}
@@ -295,7 +328,7 @@ export function MainMenu() {
                             {[`🎲🎲 ${T('badge2')}`, `👥 ${T('badge4')}`, `✨7 ${T('badge7')}`].map((b) => (
                                 <span
                                     key={b}
-                                    className="rounded-full border border-cyan-300/40 bg-cyan-400/10 font-bold text-cyan-200 text-[9px] px-2 py-0.5"
+                                    className="dice-silver-badge rounded-full font-black text-[9px] px-2 py-0.5"
                                 >
                                     {b}
                                 </span>
@@ -324,7 +357,7 @@ export function MainMenu() {
             {/* Top Branding Section */}
             <div className="flex flex-col items-center text-center shrink-0 pt-1">
                 <div className="flex flex-col items-center text-center gap-1.5">
-                    <div className="flex items-center justify-center relative shrink-0 w-full max-w-[230px] aspect-[16/9] rounded-2xl overflow-hidden border-2 border-amber-500/60 shadow-xl shadow-amber-950/70">
+                    <div className="flex items-center justify-center relative shrink-0 w-full max-w-[230px] aspect-[16/9] rounded-2xl overflow-hidden border-2 border-[#0297DE]/70 shadow-[0_0_28px_rgba(2,151,222,0.35)]">
                         <img
                             src="/assets/aistudio/image_745468f3_92e66563.jpg"
                             alt="Ludo Dethroned Logo"
@@ -333,28 +366,26 @@ export function MainMenu() {
                     </div>
 
                     <div className="text-center">
-                        <h1 className="glow-title font-black leading-none text-amber-300 text-2xl sm:text-3xl tracking-tight">
-                            LUDO DETHRONED
+                        <h1 className="glow-title font-black leading-none text-2xl sm:text-3xl tracking-tight">
+                            <span className="text-[#f8fafc]">LUDO </span>
+                            <span className="text-[#FC734D]">DETHRONED</span>
                         </h1>
-                        <div className="font-black tracking-[0.28em] text-cyan-300 text-xs mt-1">
+                        <div className="font-black tracking-[0.28em] text-[#38bdf8] text-xs mt-1">
                             3D • 4 WAY
                         </div>
                     </div>
                 </div>
 
-                <div className="font-semibold text-cyan-100/90 text-xs mt-1.5 line-clamp-1">
+                <div className="font-semibold text-[#94a3b8] text-xs mt-1.5 line-clamp-1">
                     {T('subtitle')}
                 </div>
-                <div
-                    className="font-black text-[10px] sm:text-xs mt-0.5 line-clamp-1"
-                    style={{ color: '#ed74de', textShadow: '0 0 10px rgba(237,116,222,0.8)' }}
-                >
+                <div className="font-black text-[#FC734D] text-[10px] sm:text-xs mt-0.5 line-clamp-1">
                     {T('tagline')}
                 </div>
 
                 {/* Mode Selector & Badges Row */}
                 <div className="flex items-center justify-center gap-2 mt-2 flex-wrap">
-                    <div className="flex gap-1 bg-slate-950/70 p-0.5 rounded-xl border border-white/10 shadow-inner">
+                    <div className="flex gap-1 bg-[#05121d] p-0.5 rounded-xl border border-[#0297DE]/40 shadow-inner">
                         {([4, 2] as const).map((m) => (
                             <button
                                 key={m}
@@ -362,8 +393,8 @@ export function MainMenu() {
                                 onClick={() => store.patch({ mode: m })}
                                 className={`px-2.5 py-1 rounded-lg font-black text-xs transition-all cursor-pointer ${
                                     mode === m
-                                        ? 'bg-cyan-400 text-black shadow ring-1 ring-cyan-300'
-                                        : 'text-white/70 hover:text-white hover:bg-white/10'
+                                        ? 'bg-[#0297DE] text-[#02070A] shadow-[0_0_10px_rgba(2,151,222,0.5)]'
+                                        : 'text-[#94a3b8] hover:text-[#f8fafc] hover:bg-[#081f30]'
                                 }`}
                             >
                                 {m === 4 ? T('four') : T('two')}
@@ -375,7 +406,7 @@ export function MainMenu() {
                         {[`🎲🎲 ${T('badge2')}`, `👥 ${T('badge4')}`, `✨7 ${T('badge7')}`].map((b) => (
                             <span
                                 key={b}
-                                className="rounded-full border border-cyan-300/40 bg-cyan-400/10 font-bold text-cyan-200 text-[9px] px-2 py-0.5"
+                                className="dice-silver-badge rounded-full font-black text-[9px] px-2 py-0.5"
                             >
                                 {b}
                             </span>
@@ -390,7 +421,7 @@ export function MainMenu() {
                 <DailyMissionsPill />
             </div>
 
-            {/* Menu Items: Space removed between them, tightly grouped and centered, NO icons */}
+            {/* Menu Items: Space removed between them, tightly grouped and centered */}
             <div className="flex-1 flex flex-col justify-center gap-1 sm:gap-1.5 my-auto w-full max-w-[430px] mx-auto min-h-0">
                 {renderMenuBtn(primaryItem)}
                 <div className="grid grid-cols-2 gap-1 sm:gap-1.5">
@@ -400,7 +431,7 @@ export function MainMenu() {
             </div>
 
             {/* Bottom subtle status line */}
-            <div className="text-center text-[10px] text-white/40 pb-0.5 shrink-0">
+            <div className="text-center text-[10px] text-[#94a3b8] pb-0.5 shrink-0">
                 Ludo Dethroned 3D • Ready to Play
             </div>
         </div>

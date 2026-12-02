@@ -75,46 +75,46 @@ export function PostGameSummary({
         {
             medal: '1st',
             icon: '🥇',
-            cardCls: 'border-amber-400/60 bg-gradient-to-b from-amber-500/20 via-amber-500/5 to-slate-900/90',
-            textCls: 'text-amber-300',
+            cardCls: 'border-[#ffb703]/70 bg-[#05121d]',
+            textCls: 'text-[#ffb703]',
         },
         {
             medal: '2nd',
             icon: '🥈',
-            cardCls: 'border-slate-300/35 bg-gradient-to-b from-slate-300/12 via-slate-400/5 to-slate-900/90',
-            textCls: 'text-slate-200',
+            cardCls: 'border-[#e2e8f0]/45 bg-[#05121d]',
+            textCls: 'text-[#e2e8f0]',
         },
         {
             medal: '3rd',
             icon: '🥉',
-            cardCls: 'border-orange-400/35 bg-gradient-to-b from-orange-500/12 via-orange-500/5 to-slate-900/90',
-            textCls: 'text-orange-200',
+            cardCls: 'border-[#FC734D]/60 bg-[#05121d]',
+            textCls: 'text-[#FC734D]',
         },
     ];
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm overflow-y-auto p-3 sm:p-5 select-none"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#02070A]/84 backdrop-blur-sm overflow-y-auto p-3 sm:p-5 select-none"
             role="dialog"
             aria-modal="true"
             aria-label="Post-game summary leaderboard"
         >
-            <div className="winner-card-enter relative w-full max-w-2xl my-auto rounded-2xl border border-amber-400/55 bg-gradient-to-b from-[#131b3d]/98 via-[#0c122d]/98 to-[#070a18]/98 text-white shadow-[0_24px_80px_rgba(0,0,0,0.75)] overflow-hidden">
+            <div className="frost-box winner-card-enter relative w-full max-w-2xl my-auto rounded-2xl border border-[#0297DE]/65 text-[#f8fafc] shadow-[0_24px_80px_rgba(2,7,10,0.85)] overflow-hidden">
                 {/* Champion Header */}
-                <div className="px-4 sm:px-6 pt-5 pb-4 border-b border-white/10 bg-gradient-to-r from-amber-500/12 via-yellow-400/10 to-cyan-500/10">
+                <div className="px-4 sm:px-6 pt-5 pb-4 border-b border-[#0297DE]/30 bg-[#05121d]/90">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                             <div
-                                className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shrink-0 border border-white/25 shadow-inner"
+                                className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shrink-0 border border-[#0297DE]/50 shadow-inner"
                                 style={{ backgroundColor: `${hex(COLORS[winnerIdx])}33` }}
                             >
                                 <span>{players[winnerIdx]?.avatar || '👑'}</span>
                             </div>
                             <div className="min-w-0">
-                                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-amber-300/90">
+                                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-[#FC734D]">
                                     Match Complete • Champion
                                 </div>
-                                <h2 className="text-xl sm:text-2xl font-black text-white truncate flex items-center gap-2">
+                                <h2 className="text-xl sm:text-2xl font-black text-[#f8fafc] truncate flex items-center gap-2">
                                     <span>👑 {nm(winnerIdx)} Wins!</span>
                                     <span
                                         className="inline-block w-2.5 h-2.5 rounded-sm shrink-0 border border-white/50"
@@ -122,7 +122,7 @@ export function PostGameSummary({
                                         aria-hidden="true"
                                     />
                                 </h2>
-                                <p className="text-xs sm:text-sm font-semibold text-cyan-200/90 mt-0.5">
+                                <p className="text-xs sm:text-sm font-semibold text-[#38bdf8] mt-0.5">
                                     {personalWon
                                         ? `You finished #1 — Victory! (${personalRow.captures} captures)`
                                         : `Your finish: #${personalRow.rankIdx + 1} (${nm(personalRow.idx)} • ${personalRow.pct}%)`}
@@ -131,19 +131,19 @@ export function PostGameSummary({
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 shrink-0">
-                            <div className="rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-center">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                            <div className="rounded-xl border border-[#0297DE]/35 bg-[#02070A]/80 px-3 py-2 text-center">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">
                                     Match Time
                                 </div>
-                                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-amber-200">
+                                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-[#ffb703]">
                                     {formatMatchDuration(matchDurationSec)}
                                 </div>
                             </div>
-                            <div className="rounded-xl border border-white/15 bg-black/35 px-3 py-2 text-center">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                            <div className="rounded-xl border border-[#0297DE]/35 bg-[#02070A]/80 px-3 py-2 text-center">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">
                                     Total Captures
                                 </div>
-                                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-emerald-300">
+                                <div className="text-base sm:text-lg font-black font-mono tabular-nums text-[#00ff66]">
                                     {totalCaptures}
                                 </div>
                             </div>
@@ -300,7 +300,7 @@ export function PostGameSummary({
                         <button
                             type="button"
                             onClick={onWatchFireworks}
-                            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 active:scale-[0.98] text-amber-200 font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-amber-300 focus-visible:outline-offset-2"
+                            className="dice-silver-badge min-h-[44px] px-4 py-2.5 rounded-xl active:scale-[0.98] font-black text-sm transition-all cursor-pointer flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-[#38bdf8] focus-visible:outline-offset-2"
                         >
                             <span>🎆</span>
                             <span>Watch Fireworks</span>
@@ -309,7 +309,7 @@ export function PostGameSummary({
                         <button
                             type="button"
                             onClick={onMainMenu}
-                            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-cyan-400/40 bg-cyan-500/20 hover:bg-cyan-500/30 active:scale-[0.98] text-white font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-cyan-300 focus-visible:outline-offset-2"
+                            className="btn-sec-blue min-h-[44px] px-4 py-2.5 rounded-xl active:scale-[0.98] font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-[#38bdf8] focus-visible:outline-offset-2"
                         >
                             <span>🏠</span>
                             <span>Main Menu</span>
@@ -318,7 +318,7 @@ export function PostGameSummary({
                         <button
                             type="button"
                             onClick={onPlayAgain}
-                            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:brightness-110 active:scale-[0.98] text-slate-950 font-black text-sm shadow-[0_0_20px_rgba(52,211,153,0.35)] transition-all cursor-pointer flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2"
+                            className="btn-cta-orange min-h-[44px] px-4 py-2.5 rounded-xl active:scale-[0.98] font-black text-sm transition-all cursor-pointer flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2"
                         >
                             <span>🔄</span>
                             <span>{isMultiplayer ? 'Play Again' : tr(lang, 'again') || 'Play Again'}</span>

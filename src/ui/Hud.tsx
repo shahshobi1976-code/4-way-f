@@ -44,8 +44,8 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
                 disabled={!canPause}
                 onClick={handlePauseClick}
                 title={canPause ? 'Tap to Pause Match' : 'Pause disabled in Online Match'}
-                className={`relative overflow-hidden rounded-full border border-cyan-400/40 bg-[#0a0d26]/85 shadow-lg backdrop-blur-md flex items-center justify-center text-xs font-bold text-cyan-200 select-none whitespace-nowrap ${
-                    canPause ? 'pointer-events-auto cursor-pointer hover:border-cyan-300 active:scale-95 transition-transform' : 'pointer-events-none'
+                className={`relative overflow-hidden rounded-full border border-[#0297DE]/55 bg-[#02070A]/85 shadow-[0_0_16px_rgba(2,151,222,0.22)] backdrop-blur-md flex items-center justify-center text-xs font-bold text-[#38bdf8] select-none whitespace-nowrap ${
+                    canPause ? 'pointer-events-auto cursor-pointer hover:border-[#38bdf8] active:scale-95 transition-transform' : 'pointer-events-none'
                 }`}
                 style={{
                     height: compact ? U(24) : U(38),
@@ -53,7 +53,7 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
                     padding: compact ? `0 ${U(8)}` : `0 ${U(12)}`,
                 }}
             >
-                <div className="flex items-center gap-1 font-bold tracking-wide text-cyan-200">
+                <div className="flex items-center gap-1 font-bold tracking-wide text-[#38bdf8]">
                     <span style={{ fontSize: compact ? U(12) : U(18) }}>♾️</span>
                     <span style={{ fontSize: compact ? U(11) : U(16) }}>No Timer</span>
                     {canPause && <span className="opacity-80" style={{ fontSize: U(10) }}>⏸</span>}
@@ -68,14 +68,14 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
     const seconds = turnSecondsLeft;
     const pct = Math.max(0, Math.min(100, (seconds / Math.max(1, total)) * 100));
 
-    // Dynamic color: green/teal when calm, amber under 25s, pulsing red under 10s
+    // Dynamic color: Electric Blue/Neon Green when calm, Cantaloupe/Gold under 25s, Neon Crimson under 10s
     const isCritical = seconds <= 10;
     const isWarning = seconds <= 25;
     const barGradient = isCritical
-        ? 'from-red-600 via-rose-500 to-red-400'
+        ? 'from-[#ff1e42] via-[#FC734D] to-[#ff8866]'
         : isWarning
-        ? 'from-amber-600 via-amber-500 to-yellow-400'
-        : 'from-emerald-600 via-teal-500 to-emerald-400';
+        ? 'from-[#FC734D] via-[#ffb703] to-[#ff8866]'
+        : 'from-[#0284c7] via-[#0297DE] to-[#38bdf8]';
 
     return (
         <button
@@ -85,8 +85,10 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
             title={canPause ? 'Tap to Pause Match' : 'Pause disabled in Online Match'}
             className={`relative overflow-hidden rounded-full border-2 transition-all duration-300 shadow-xl backdrop-blur-md flex items-center justify-center select-none ${
                 isCritical
-                    ? 'border-red-400/80 bg-red-950/80 shadow-red-500/30'
-                    : 'border-emerald-400/60 bg-[#0a0d26]/90 shadow-emerald-500/20'
+                    ? 'border-[#ff1e42]/85 bg-[#02070A]/90 shadow-[0_0_18px_rgba(255,30,66,0.35)]'
+                    : isWarning
+                    ? 'border-[#FC734D]/80 bg-[#02070A]/90 shadow-[0_0_16px_rgba(252,115,77,0.3)]'
+                    : 'border-[#0297DE]/70 bg-[#02070A]/90 shadow-[0_0_16px_rgba(2,151,222,0.28)]'
             } ${canPause ? 'pointer-events-auto cursor-pointer hover:brightness-110 active:scale-95' : 'pointer-events-none'}`}
             style={{
                 height: U(20),
@@ -97,20 +99,20 @@ function TurnTimer({ compact = false }: { compact?: boolean }) {
         >
             {/* Smooth animated progress fill */}
             <div
-                className={`absolute left-0 top-0 bottom-0 bg-gradient-to-r ${barGradient} opacity-60 transition-[width] duration-300 ease-linear`}
+                className={`absolute left-0 top-0 bottom-0 bg-gradient-to-r ${barGradient} opacity-65 transition-[width] duration-300 ease-linear`}
                 style={{ width: `${pct}%` }}
             />
             {/* Glowing gold timer text */}
-            <div className="relative z-10 flex items-center gap-1 font-black text-amber-300 tracking-wider drop-shadow-[0_0_8px_rgba(250,204,21,0.8)]">
+            <div className="relative z-10 flex items-center gap-1 font-black text-[#ffb703] tracking-wider drop-shadow-[0_0_8px_rgba(255,183,3,0.75)]">
                 <span style={{ fontSize: U(11) }}>⏳</span>
                 <span
-                    className={`font-mono leading-none ${isCritical ? 'text-red-200 animate-pulse' : 'text-amber-200'}`}
+                    className={`font-mono leading-none ${isCritical ? 'text-[#ff8866] animate-pulse' : 'text-[#ffb703]'}`}
                     style={{ fontSize: compact ? U(12) : U(13) }}
                 >
                     {seconds}s
                 </span>
-                {!compact && <span className="text-[9px] text-white/60 font-semibold leading-none">/{total}s</span>}
-                {canPause && <span className="text-white/80 leading-none" style={{ fontSize: U(9) }}>⏸</span>}
+                {!compact && <span className="text-[9px] text-slate-300 font-semibold leading-none">/{total}s</span>}
+                {canPause && <span className="text-[#f8fafc]/85 leading-none" style={{ fontSize: U(9) }}>⏸</span>}
             </div>
         </button>
     );
@@ -246,8 +248,8 @@ function LuckyWishButton({ compact = false }: { compact?: boolean }) {
             title={wishUsable ? 'Click to activate Lucky Wish!' : 'Lucky Wish not available'}
             className={`flex items-center rounded-full border-2 font-black transition-all select-none ${
                 wishUsable
-                    ? 'pulse-wish border-amber-300 bg-gradient-to-r from-amber-400 to-orange-500 text-black shadow-lg scale-105 active:scale-95 cursor-pointer'
-                    : 'border-white/20 bg-black/70 text-white/50 cursor-not-allowed'
+                    ? 'pulse-wish border-[#ffb703] bg-gradient-to-r from-[#FC734D] to-[#ff8866] text-[#02070A] shadow-lg scale-105 active:scale-95 cursor-pointer'
+                    : 'border-[#0297DE]/30 bg-[#02070A]/80 text-slate-300/60 cursor-not-allowed'
             }`}
             style={{
                 height: compact ? U(40) : U(64),
@@ -287,8 +289,11 @@ function LandscapeTopHud() {
                         fontSize: 'clamp(13px, calc(var(--u) * 20), 28px)',
                     }}
                 >
-                    <span className="glow-title text-amber-300">LUDO DETHRONED</span>{' '}
-                    <span className="text-cyan-300 tracking-[0.24em]">4 WAY</span>
+                    <span className="glow-title">
+                        <span className="text-[#f8fafc]">LUDO </span>
+                        <span className="text-[#FC734D]">DETHRONED</span>
+                    </span>{' '}
+                    <span className="text-[#38bdf8] tracking-[0.24em]">4 WAY</span>
                 </h1>
             </div>
 
@@ -396,9 +401,9 @@ function NameplateOverlays() {
                             aria-label={`Player ${nb.seatIdx + 1} nameplate`}
                             className={`nameplate-hit-btn pointer-events-auto w-full h-full rounded-lg cursor-pointer transition-all bg-transparent ${
                                 isVoice
-                                    ? 'ring-2 ring-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.75)]'
+                                    ? 'ring-2 ring-[#00ff66] shadow-[0_0_16px_rgba(0,255,102,0.7)]'
                                     : isWhisper
-                                    ? 'ring-2 ring-purple-400 shadow-[0_0_14px_rgba(192,132,252,0.75)]'
+                                    ? 'ring-2 ring-[#c026ff] shadow-[0_0_14px_rgba(192,38,255,0.75)]'
                                     : ''
                             }`}
                             onPointerDown={() => {
@@ -445,7 +450,7 @@ function NameplateOverlays() {
                                     bus.openWhisperModal?.([nb.seatIdx]);
                                 }}
                                 title="Send Private Voice Whisper"
-                                className={`pointer-events-auto absolute ${whisperPosClass} z-10 w-5 h-5 rounded-full bg-purple-950/90 border border-purple-400/70 text-[10px] flex items-center justify-center shadow hover:scale-110 transition-transform cursor-pointer`}
+                                className={`pointer-events-auto absolute ${whisperPosClass} z-10 w-5 h-5 rounded-full bg-[#02070A]/90 border border-[#c026ff]/75 text-[10px] flex items-center justify-center shadow hover:scale-110 transition-transform cursor-pointer`}
                             >
                                 🤫
                             </button>
@@ -453,19 +458,19 @@ function NameplateOverlays() {
 
                         {/* Pulsing Speaking / Whispering / Muted badges */}
                         {isVoice && (
-                            <div className={`pointer-events-none absolute ${statusPosClass} z-10 px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black shadow animate-pulse flex items-center gap-0.5`}>
+                            <div className={`pointer-events-none absolute ${statusPosClass} z-10 px-1.5 py-0.5 rounded-full bg-[#00ff66] text-[#02070A] text-[10px] font-black shadow animate-pulse flex items-center gap-0.5`}>
                                 <span>🔊</span>
                             </div>
                         )}
                         {!isVoice && isWhisper && (
-                            <div className={`pointer-events-none absolute ${statusPosClass} z-10 px-1.5 py-0.5 rounded-full bg-purple-500 text-white text-[10px] font-black shadow animate-pulse flex items-center gap-0.5`}>
+                            <div className={`pointer-events-none absolute ${statusPosClass} z-10 px-1.5 py-0.5 rounded-full bg-[#c026ff] text-white text-[10px] font-black shadow animate-pulse flex items-center gap-0.5`}>
                                 <span>🤫</span>
                             </div>
                         )}
                         {isMuted && (
                             <div
                                 title="Seat muted"
-                                className={`pointer-events-none absolute ${mutedPosClass} z-10 px-1 py-0.2 rounded-full bg-red-950/90 border border-red-400/60 text-red-200 text-[9px] font-black shadow`}
+                                className={`pointer-events-none absolute ${mutedPosClass} z-10 px-1 py-0.2 rounded-full bg-[#02070A]/95 border border-[#ff1e42]/70 text-[#ff8866] text-[9px] font-black shadow`}
                             >
                                 🔇
                             </div>
@@ -601,19 +606,19 @@ function WhisperComposerModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 select-none"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#02070A]/78 backdrop-blur-sm p-4 select-none"
             onClick={onClose}
         >
             <div
-                className="w-full max-w-sm rounded-2xl border border-purple-400/50 bg-slate-950/95 p-4 text-slate-100 shadow-[0_0_40px_rgba(168,85,247,0.35)] flex flex-col gap-3"
+                className="frost-box w-full max-w-sm rounded-2xl !border-[#c026ff]/60 p-4 text-[#f8fafc] shadow-[0_0_40px_rgba(192,38,255,0.28)] flex flex-col gap-3"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <div className="flex items-center justify-between border-b border-[#0297DE]/25 pb-2">
                     <div className="flex items-center gap-2">
                         <span className="text-xl">🤫</span>
                         <div>
-                            <div className="text-sm font-black text-purple-200 tracking-wide">Private Voice Whisper</div>
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-sm font-black text-[#f8fafc] tracking-wide">Private Voice Whisper</div>
+                            <div className="text-[10px] text-slate-300">
                                 {secretMode ? '🕶️ Hidden Mode (Room cannot see whispers)' : '👁️ Transparent Mode (Room sees who whispered)'}
                             </div>
                         </div>
@@ -621,7 +626,7 @@ function WhisperComposerModal({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="text-slate-400 hover:text-white font-black text-sm cursor-pointer px-1"
+                        className="text-slate-300 hover:text-white font-black text-sm cursor-pointer px-1"
                     >
                         ✕
                     </button>
@@ -629,11 +634,11 @@ function WhisperComposerModal({
 
                 {/* 3 Opponent Targets */}
                 <div className="flex flex-col gap-1.5">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-[#38bdf8]">
                         Select Recipients (1 or more connected players)
                     </div>
                     {eligibleCount === 0 ? (
-                        <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-amber-200/90 font-semibold text-center">
+                        <div className="p-2.5 rounded-xl bg-[#05121d] border border-[#0297DE]/30 text-xs text-[#ffb703] font-semibold text-center">
                             No connected human opponents available right now (AI bots and disconnected seats cannot receive whispers).
                         </div>
                     ) : (
@@ -651,10 +656,10 @@ function WhisperComposerModal({
                                         onClick={() => toggleSeat(s)}
                                         className={`flex items-center justify-between px-2.5 py-2 rounded-xl border text-left transition-all ${
                                             !ok
-                                                ? 'border-slate-800 bg-slate-900/40 opacity-50 cursor-not-allowed'
+                                                ? 'border-[#081f30] bg-[#02070A]/60 opacity-50 cursor-not-allowed'
                                                 : active
                                                 ? `${st.ring} ${st.bg} text-white shadow cursor-pointer`
-                                                : 'border-white/10 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer'
+                                                : 'border-[#0297DE]/25 bg-[#05121d] hover:bg-[#081f30] text-slate-200 cursor-pointer'
                                         }`}
                                     >
                                         <div className="flex items-center gap-2 min-w-0">
@@ -677,7 +682,7 @@ function WhisperComposerModal({
                                         {ok && (
                                             <span
                                                 className={`w-5 h-5 rounded-md border flex items-center justify-center text-xs font-black ${
-                                                    active ? 'bg-purple-500 border-purple-300 text-white' : 'border-slate-600 text-transparent'
+                                                    active ? 'bg-[#c026ff] border-[#c026ff] text-white' : 'border-[#0297DE]/45 text-transparent'
                                                 }`}
                                             >
                                                 ✓
@@ -691,21 +696,21 @@ function WhisperComposerModal({
                 </div>
 
                 {localErr && (
-                    <div className="px-2.5 py-1.5 rounded-lg bg-red-950/70 border border-red-500/40 text-red-200 text-xs font-bold">
+                    <div className="px-2.5 py-1.5 rounded-lg bg-[#05121d] border border-[#ff1e42]/60 text-[#ff8866] text-xs font-bold">
                         ⚠️ {localErr}
                     </div>
                 )}
 
                 {recording && (
-                    <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-red-950/60 border border-red-400/50">
+                    <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#05121d] border border-[#ff1e42]/65">
                         <div className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-red-400 animate-ping" />
-                            <span className="font-mono text-xs font-black text-red-200">
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#ff1e42] animate-ping" />
+                            <span className="font-mono text-xs font-black text-[#ff8866]">
                                 {(elapsedMs / 1000).toFixed(1)}s / 5.5s
                             </span>
                         </div>
-                        <div className="w-24 h-2 bg-slate-800 rounded-full overflow-hidden">
-                            <div className="h-full bg-purple-400 transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
+                        <div className="w-24 h-2 bg-[#02070A] rounded-full overflow-hidden border border-[#0297DE]/30">
+                            <div className="h-full bg-[#c026ff] transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
                         </div>
                         <button
                             type="button"
@@ -735,8 +740,8 @@ function WhisperComposerModal({
                         onPointerCancel={() => stopWhisperRec(true)}
                         className={`flex-1 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                             recording
-                                ? 'bg-red-600 text-white ring-2 ring-red-300 animate-pulse'
-                                : 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white hover:brightness-110'
+                                ? 'bg-[#ff1e42] text-white ring-2 ring-[#ff8866] animate-pulse'
+                                : 'bg-gradient-to-r from-[#c026ff] to-[#0297DE] text-white hover:brightness-110'
                         }`}
                     >
                         {sending
@@ -920,8 +925,11 @@ export function Hud() {
                                 fontSize: 'clamp(16px, calc(var(--u) * 20), 28px)',
                             }}
                         >
-                            <span className="glow-title text-amber-300">LUDO DETHRONED</span>{' '}
-                            <span className="text-cyan-300 tracking-[0.16em]">4 WAY</span>
+                            <span className="glow-title">
+                                <span className="text-[#f8fafc]">LUDO </span>
+                                <span className="text-[#FC734D]">DETHRONED</span>
+                            </span>{' '}
+                            <span className="text-[#38bdf8] tracking-[0.16em]">4 WAY</span>
                         </h1>
                     </div>
 
@@ -945,7 +953,7 @@ export function Hud() {
                     id="ad-banner"
                     role="region"
                     aria-label="Sponsored advertisement"
-                    className={`pointer-events-none absolute z-20 flex flex-col items-center justify-center border-cyan-400/35 bg-[#090f24]/85 backdrop-blur-sm shadow-[0_0_24px_rgba(0,0,0,0.45)] overflow-hidden select-none ${
+                    className={`pointer-events-none absolute z-20 flex flex-col items-center justify-center border-[#0297DE]/45 bg-[#02070A]/90 backdrop-blur-sm shadow-[0_0_24px_rgba(2,151,222,0.18)] overflow-hidden select-none ${
                         adBannerBound.w > adBannerBound.h ? 'border-b rounded-none' : 'border rounded-xl'
                     }`}
                     style={{
@@ -958,41 +966,41 @@ export function Hud() {
                     }}
                 >
                     <div
-                        className={`w-full h-full border-cyan-400/20 bg-slate-950/65 flex items-center justify-between overflow-hidden ${
+                        className={`w-full h-full border-[#0297DE]/25 bg-[#05121d]/85 flex items-center justify-between overflow-hidden ${
                             adBannerBound.w > adBannerBound.h ? 'border-y px-4 py-2 rounded-none' : 'rounded-lg border px-2.5 py-1.5'
                         }`}
                     >
                         {adBannerBound.w > adBannerBound.h ? (
                             <div className="flex items-center justify-between w-full gap-3">
-                                <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black tracking-wider uppercase shrink-0">
+                                <span className="dice-silver-badge px-2 py-0.5 rounded text-[10px] tracking-wider uppercase shrink-0">
                                     SPONSORED
                                 </span>
                                 <div className="flex flex-col items-center text-center min-w-0">
-                                    <span className="text-xs sm:text-sm font-extrabold text-slate-200/90 tracking-wide truncate">
+                                    <span className="text-xs sm:text-sm font-extrabold text-[#f8fafc] tracking-wide truncate">
                                         Partner Placement
                                     </span>
-                                    <span className="text-[10px] text-slate-400/80 leading-tight truncate">
+                                    <span className="text-[10px] text-slate-300 leading-tight truncate">
                                         Safe Display Zone
                                     </span>
                                 </div>
-                                <span className="text-[10px] font-semibold text-cyan-300/60 uppercase tracking-widest shrink-0">
+                                <span className="text-[10px] font-semibold text-[#38bdf8]/75 uppercase tracking-widest shrink-0">
                                     AD
                                 </span>
                             </div>
                         ) : (
                             <div className="flex flex-col items-center justify-between w-full h-full py-1.5 text-center">
-                                <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black tracking-wider uppercase">
+                                <span className="dice-silver-badge px-2 py-0.5 rounded text-[9px] tracking-wider uppercase">
                                     SPONSORED
                                 </span>
                                 <div className="flex flex-col items-center gap-1 px-2">
-                                    <span className="text-xs font-extrabold text-slate-200/85 tracking-wide">
+                                    <span className="text-xs font-extrabold text-[#f8fafc] tracking-wide">
                                         Sponsored Space
                                     </span>
-                                    <span className="text-[10px] text-slate-400/80 leading-tight">
+                                    <span className="text-[10px] text-slate-300 leading-tight">
                                         Safe Display Zone
                                     </span>
                                 </div>
-                                <span className="text-[9px] font-semibold text-cyan-300/60 uppercase tracking-widest">
+                                <span className="text-[9px] font-semibold text-[#38bdf8]/75 uppercase tracking-widest">
                                     AD
                                 </span>
                             </div>
@@ -1008,7 +1016,7 @@ export function Hud() {
             {isMultiplayer && activeVoiceSeat !== null && (
                 <div
                     id="live-voice-hud"
-                    className="pointer-events-none absolute z-30 flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/90 border border-emerald-400/70 text-emerald-200 text-xs font-black shadow-lg"
+                    className="pointer-events-none absolute z-30 flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#02070A]/90 border border-[#00ff66]/70 text-[#00ff66] text-xs font-black shadow-lg"
                     style={
                         landscape
                             ? { top: '20px', right: 'min(508px, 47vw)' }
@@ -1019,7 +1027,7 @@ export function Hud() {
                               }
                     }
                 >
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    <span className="w-2 h-2 rounded-full bg-[#00ff66] animate-ping" />
                     <span>🔊 {nm(activeVoiceSeat)}</span>
                 </div>
             )}
@@ -1041,7 +1049,7 @@ export function Hud() {
                     <button
                         type="button"
                         onClick={() => multiplayerClient.playClipById(blockedAutoplayClip.id)}
-                        className="px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-xl border border-emerald-200 flex items-center gap-1.5 animate-pulse cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-full bg-[#00ff66] hover:brightness-110 text-[#02070A] font-black text-xs shadow-xl border border-white/40 flex items-center gap-1.5 animate-pulse cursor-pointer"
                     >
                         <span>🔊</span>
                         <span>Tap to hear: {blockedAutoplayClip.label}</span>
@@ -1064,10 +1072,10 @@ export function Hud() {
                     <div
                         className={`px-3.5 py-1.5 rounded-full text-xs font-black shadow-xl border backdrop-blur-md flex items-center gap-1.5 ${
                             toastNotice.kind === 'error'
-                                ? 'bg-red-950/90 border-red-400/70 text-red-100'
+                                ? 'bg-[#02070A]/95 border-[#ff1e42]/80 text-[#ff8866]'
                                 : toastNotice.kind === 'warn'
-                                ? 'bg-amber-950/90 border-amber-400/70 text-amber-100'
-                                : 'bg-slate-900/90 border-cyan-400/70 text-cyan-100'
+                                ? 'bg-[#02070A]/95 border-[#FC734D]/80 text-[#FC734D]'
+                                : 'bg-[#02070A]/95 border-[#0297DE]/75 text-[#38bdf8]'
                         }`}
                     >
                         <span>{toastNotice.kind === 'error' ? '⚠️' : toastNotice.kind === 'warn' ? '🔔' : '💬'}</span>
@@ -1088,7 +1096,7 @@ export function Hud() {
                             : '88px',
                     }}
                 >
-                    <div className="pointer-events-none mb-2 px-4 py-1.5 rounded-full bg-red-600/90 text-white font-extrabold text-xs sm:text-sm shadow-lg animate-pulse flex items-center gap-2">
+                    <div className="pointer-events-none mb-2 px-4 py-1.5 rounded-full bg-[#ff1e42]/90 text-white font-extrabold text-xs sm:text-sm shadow-lg animate-pulse flex items-center gap-2">
                         <span>⚠️</span> <span>{offlineNotice}</span>
                     </div>
                 </div>
@@ -1104,10 +1112,10 @@ export function Hud() {
                         width: 'max-content',
                     }}
                 >
-                    <div className="bg-slate-900/40 backdrop-blur-md border border-cyan-400/50 shadow-xl px-4 py-2 rounded-2xl flex items-center gap-2.5 text-white">
+                    <div className="frost-box px-4 py-2 rounded-2xl flex items-center gap-2.5 text-[#f8fafc]">
                         <span className="text-2xl">{recentChat.avatar}</span>
                         <div>
-                            <div className="text-[10px] uppercase font-bold text-cyan-300">{cleanPlayerName(recentChat.name)}</div>
+                            <div className="text-[10px] uppercase font-bold text-[#38bdf8]">{cleanPlayerName(recentChat.name)}</div>
                             <div className="text-sm font-extrabold">{recentChat.emoji} {recentChat.text}</div>
                         </div>
                     </div>
@@ -1117,15 +1125,15 @@ export function Hud() {
             {/* Quick Emoji, Chat, Voice Log & Private Whisper Menu */}
             {chatOpen && (
                 <div
-                    className="absolute z-35 bg-slate-900/95 border border-cyan-500/40 rounded-2xl p-3 shadow-2xl backdrop-blur-md flex flex-col gap-2 w-[290px] sm:w-[330px] max-h-[75vh] pointer-events-auto"
+                    className="frost-box absolute z-35 rounded-2xl p-3 flex flex-col gap-2 w-[290px] sm:w-[330px] max-h-[75vh] pointer-events-auto"
                     style={
                         landscape
                             ? { left: U(12), top: U(64) }
                             : { right: U(8), bottom: U(60) }
                     }
                 >
-                    <div className="flex items-center justify-between pb-1 border-b border-slate-800">
-                        <span className="text-xs font-black uppercase text-cyan-400">
+                    <div className="flex items-center justify-between pb-1 border-b border-[#0297DE]/25">
+                        <span className="text-xs font-black uppercase text-[#38bdf8]">
                             {isMultiplayer ? 'Banter, Voice & Whispers' : 'Quick Banter & Reactions'}
                         </span>
                         <div className="flex items-center gap-1.5">
@@ -1133,7 +1141,7 @@ export function Hud() {
                                 <button
                                     type="button"
                                     onClick={() => bus.openWhisperModal?.([])}
-                                    className="px-2 py-0.5 rounded-full bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/60 text-purple-200 text-[10px] font-black cursor-pointer"
+                                    className="px-2 py-0.5 rounded-full bg-[#c026ff]/25 hover:bg-[#c026ff]/40 border border-[#c026ff]/65 text-[#f8fafc] text-[10px] font-black cursor-pointer"
                                     title="Send Private Voice Whisper"
                                 >
                                     🤫 Whisper
@@ -1142,7 +1150,7 @@ export function Hud() {
                             <button
                                 type="button"
                                 onClick={() => store.patch({ chatOpen: false })}
-                                className="text-slate-400 hover:text-white text-xs font-bold cursor-pointer"
+                                className="text-slate-300 hover:text-white text-xs font-bold cursor-pointer"
                             >
                                 ✕
                             </button>
@@ -1156,7 +1164,7 @@ export function Hud() {
                                 key={em}
                                 type="button"
                                 onClick={() => sendQuickEmoji(em)}
-                                className="w-8 h-8 text-lg bg-white/5 hover:bg-cyan-500/20 rounded-lg flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
+                                className="w-8 h-8 text-lg bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/25 rounded-lg flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
                             >
                                 {em}
                             </button>
@@ -1165,7 +1173,7 @@ export function Hud() {
 
                     {/* Live Chat & Voice Feed (Online Mode) */}
                     {isMultiplayer && chatLog.length > 0 && (
-                        <div className="max-h-32 overflow-y-auto flex flex-col gap-1 pr-1 border-y border-slate-800 py-1.5">
+                        <div className="max-h-32 overflow-y-auto flex flex-col gap-1 pr-1 border-y border-[#0297DE]/25 py-1.5">
                             {chatLog.slice(-20).map((entry) => {
                                 const hasClip =
                                     (entry.kind === 'voice' || entry.kind === 'whisper_in' || entry.kind === 'whisper_out') &&
@@ -1177,14 +1185,14 @@ export function Hud() {
                                         key={entry.id}
                                         className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg text-[11px] ${
                                             isSystemRow
-                                                ? 'bg-amber-950/45 border border-amber-400/35 text-amber-100 italic'
+                                                ? 'bg-[#05121d] border border-[#FC734D]/45 text-[#ff8866] italic'
                                                 : isWhisperRow
-                                                ? 'bg-purple-950/50 border border-purple-500/30 text-purple-100'
-                                                : 'bg-slate-950/70 text-slate-200'
+                                                ? 'bg-[#05121d] border border-[#c026ff]/45 text-[#f8fafc]'
+                                                : 'bg-[#05121d] text-slate-200 border border-[#0297DE]/20'
                                         }`}
                                     >
                                         <div className="min-w-0 truncate">
-                                            <span className={`font-black mr-1 ${isSystemRow ? 'text-amber-300' : 'text-cyan-300'}`}>
+                                            <span className={`font-black mr-1 ${isSystemRow ? 'text-[#FC734D]' : 'text-[#38bdf8]'}`}>
                                                 {isSystemRow ? '🎯' : `${cleanPlayerName(entry.sender)}:`}
                                             </span>
                                             <span>
@@ -1196,7 +1204,7 @@ export function Hud() {
                                             <button
                                                 type="button"
                                                 onClick={() => multiplayerClient.playClipById(entry.id)}
-                                                className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 text-[10px] font-black cursor-pointer"
+                                                className="shrink-0 px-1.5 py-0.5 rounded bg-[#00ff66]/20 hover:bg-[#00ff66]/35 border border-[#00ff66]/55 text-[#00ff66] text-[10px] font-black cursor-pointer"
                                             >
                                                 ▶ {entry.duration || 1}s
                                             </button>
@@ -1214,7 +1222,7 @@ export function Hud() {
                                 key={ph}
                                 type="button"
                                 onClick={() => sendQuickPhrase(ph)}
-                                className="text-left text-[11px] font-semibold px-2 py-1 rounded-lg bg-white/5 hover:bg-cyan-500/20 text-slate-200 hover:text-cyan-200 transition-all truncate cursor-pointer"
+                                className="text-left text-[11px] font-semibold px-2 py-1 rounded-lg bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/20 text-slate-200 hover:text-[#38bdf8] transition-all truncate cursor-pointer"
                             >
                                 {ph}
                             </button>
@@ -1222,7 +1230,7 @@ export function Hud() {
                     </div>
 
                     {/* Custom text input */}
-                    <div className="flex gap-1.5 pt-1 border-t border-slate-800">
+                    <div className="flex gap-1.5 pt-1 border-t border-[#0297DE]/25">
                         <input
                             type="text"
                             maxLength={isMultiplayer ? 120 : 60}
@@ -1230,12 +1238,12 @@ export function Hud() {
                             onChange={(e) => setCustomChat(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && sendCustomMessage()}
                             placeholder="Type a message..."
-                            className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white outline-none focus:border-cyan-400"
+                            className="flex-1 bg-[#02070A] border border-[#0297DE]/45 rounded-lg px-2 py-1 text-xs text-[#f8fafc] outline-none focus:border-[#38bdf8]"
                         />
                         <button
                             type="button"
                             onClick={sendCustomMessage}
-                            className="px-2.5 py-1 bg-cyan-500 text-slate-950 rounded-lg font-black text-xs cursor-pointer"
+                            className="btn-sec-blue px-2.5 py-1 rounded-lg text-xs cursor-pointer"
                         >
                             Send
                         </button>
@@ -1266,29 +1274,29 @@ export function Hud() {
                         }}
                     >
                         <div
-                            className="pop pointer-events-none rounded-3xl border-2 text-center backdrop-blur-md shadow-[0_8px_32px_0_rgba(239,68,68,0.4)] select-none"
+                            className="pop pointer-events-none rounded-3xl border-2 text-center backdrop-blur-md shadow-[0_8px_32px_0_rgba(255,30,66,0.45)] select-none"
                             style={{
                                 padding: `${U(16)} ${U(26)}`,
-                                borderColor: 'rgba(248, 113, 113, 0.65)',
+                                borderColor: 'rgba(255, 30, 66, 0.72)',
                                 maxWidth: U(560),
-                                background: 'rgba(50, 10, 20, 0.40)',
+                                background: 'rgba(2, 7, 10, 0.85)',
                             }}
                         >
-                            <div className="flex items-center justify-center gap-2 font-black text-red-300 drop-shadow-[0_0_12px_rgba(239,68,68,0.9)] animate-pulse" style={{ fontSize: U(34) }}>
+                            <div className="flex items-center justify-center gap-2 font-black text-[#ff1e42] drop-shadow-[0_0_12px_rgba(255,30,66,0.85)] animate-pulse" style={{ fontSize: U(34) }}>
                                 <span>🚨</span>
                                 <span>⚠️ {popup.title} ⚠️</span>
                                 <span>🚨</span>
                             </div>
-                            <div className="text-white font-extrabold tracking-wide" style={{ fontSize: U(22), marginTop: U(8) }}>
+                            <div className="text-[#f8fafc] font-extrabold tracking-wide" style={{ fontSize: U(22), marginTop: U(8) }}>
                                 {popup.sub}
                             </div>
-                            <div className="inline-block rounded-full bg-red-600/30 border border-red-500/50 text-red-200 font-bold px-3 py-1" style={{ fontSize: U(14), marginTop: U(8) }}>
+                            <div className="inline-block rounded-full bg-[#ff1e42]/20 border border-[#ff1e42]/55 text-[#ff8866] font-bold px-3 py-1" style={{ fontSize: U(14), marginTop: U(8) }}>
                                 ⚠️ Missed mandatory capture! Token sent back to Base!
                             </div>
                             <div className="flex justify-center" style={{ marginTop: U(12) }}>
                                 <button
                                     onClick={() => store.patch({ popup: null })}
-                                    className="pointer-events-auto rounded-xl bg-gradient-to-r from-red-600/80 to-rose-600/80 hover:from-red-500 hover:to-rose-500 text-white font-black shadow-lg active:scale-95 transition-all cursor-pointer border border-white/25"
+                                    className="pointer-events-auto rounded-xl bg-gradient-to-r from-[#ff1e42] to-[#FC734D] hover:brightness-110 text-white font-black shadow-lg active:scale-95 transition-all cursor-pointer border border-white/25"
                                     style={{ padding: `${U(8)} ${U(32)}`, fontSize: U(20) }}
                                 >
                                     {tr(lang, 'ok')}
@@ -1310,23 +1318,23 @@ export function Hud() {
                         }}
                     >
                         <div
-                            className="pop pointer-events-none rounded-3xl border-2 text-center backdrop-blur-md shadow-[0_8px_32px_0_rgba(0,0,0,0.37)] select-none"
+                            className="pop pointer-events-none rounded-3xl border-2 text-center backdrop-blur-md shadow-[0_8px_32px_0_rgba(2,151,222,0.32)] select-none"
                             style={{
                                 padding: `${U(16)} ${U(30)}`,
                                 maxWidth: U(560),
-                                borderColor: popup.kind === 'lucky' ? 'rgba(255, 200, 58, 0.65)' : 'rgba(24, 224, 255, 0.65)',
-                                background: popup.kind === 'lucky' ? 'rgba(32, 24, 8, 0.40)' : 'rgba(10, 16, 38, 0.40)',
+                                borderColor: popup.kind === 'lucky' ? 'rgba(255, 183, 3, 0.72)' : 'rgba(2, 151, 222, 0.72)',
+                                background: 'rgba(2, 7, 10, 0.82)',
                             }}
                         >
-                            <div className="font-black" style={{ fontSize: U(38), color: popup.kind === 'lucky' ? '#ffd84a' : '#7fe9ff' }}>
+                            <div className="font-black" style={{ fontSize: U(38), color: popup.kind === 'lucky' ? '#ffb703' : '#38bdf8' }}>
                                 {popup.kind === 'lucky' ? '✨7 ' : ''}{popup.title}
                             </div>
-                            <div className="text-white/95 font-bold" style={{ fontSize: U(24), marginTop: U(4) }}>
+                            <div className="text-[#f8fafc] font-bold" style={{ fontSize: U(24), marginTop: U(4) }}>
                                 {popup.sub}
                             </div>
                             <button
                                 onClick={() => store.patch({ popup: null })}
-                                className="pointer-events-auto rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold cursor-pointer transition-all active:scale-95"
+                                className="btn-sec-blue pointer-events-auto rounded-xl font-bold cursor-pointer transition-all active:scale-95"
                                 style={{ marginTop: U(10), padding: `${U(6)} ${U(26)}`, fontSize: U(22) }}
                             >
                                 {tr(lang, 'ok')}
@@ -1351,19 +1359,19 @@ export function Hud() {
                     }}
                 >
                     <div
-                        className={`flex flex-col items-center px-4 py-1.5 rounded-2xl border backdrop-blur-md shadow-xl select-none text-center ${
+                        className={`flex flex-col items-center px-4 py-1.5 rounded-2xl border backdrop-blur-md shadow-xl select-none text-center bg-[#02070A]/92 ${
                             rivalryBanner.kind === 'dethrone_alert'
-                                ? 'border-[#ff4757]/80 bg-red-950/90 text-red-100 shadow-[0_0_22px_rgba(255,71,87,0.45)]'
+                                ? 'border-[#ff1e42]/80 text-[#ff8866] shadow-[0_0_22px_rgba(255,30,66,0.45)]'
                                 : rivalryBanner.kind === 'leader_hit'
-                                ? 'border-amber-400/80 bg-slate-950/90 text-amber-100 shadow-[0_0_20px_rgba(245,158,11,0.35)]'
-                                : 'border-purple-400/80 bg-slate-950/90 text-purple-100 shadow-[0_0_20px_rgba(168,85,247,0.35)]'
+                                ? 'border-[#FC734D]/80 text-[#ffb703] shadow-[0_0_20px_rgba(252,115,77,0.35)]'
+                                : 'border-[#c026ff]/80 text-[#f8fafc] shadow-[0_0_20px_rgba(192,38,255,0.35)]'
                         }`}
                     >
                         <div className="flex items-center gap-1.5 text-[11px] font-black tracking-wider uppercase">
                             <span>{rivalryBanner.icon}</span>
                             <span>{rivalryBanner.title}</span>
                         </div>
-                        <div className="text-xs font-semibold text-white/90 max-w-[340px] truncate">
+                        <div className="text-xs font-semibold text-[#f8fafc]/90 max-w-[340px] truncate">
                             {rivalryBanner.message}
                         </div>
                     </div>
@@ -1385,10 +1393,10 @@ export function Hud() {
                     }}
                 >
                     <div
-                        className="flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-amber-400/80 bg-slate-950/90 shadow-[0_0_20px_rgba(245,158,11,0.35)] backdrop-blur-md text-amber-200 select-none text-center"
+                        className="flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#FC734D]/85 bg-[#02070A]/92 shadow-[0_0_20px_rgba(252,115,77,0.38)] backdrop-blur-md text-[#FC734D] select-none text-center"
                     >
                         <span className="text-base animate-pulse">⚠️</span>
-                        <span className="text-xs sm:text-sm font-extrabold text-white tracking-wide">
+                        <span className="text-xs sm:text-sm font-extrabold text-[#f8fafc] tracking-wide">
                             {captureNotice}
                         </span>
                     </div>
@@ -1397,31 +1405,31 @@ export function Hud() {
 
             {/* Confirmation: Move skips capture (Free for first 3 matches; Watch Ad to Save 2x/match afterward) */}
             {skipCapturePrompt && !modal && (
-                <div className="fixed inset-0 z-45 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 select-none">
+                <div className="fixed inset-0 z-45 flex items-center justify-center bg-[#02070A]/78 backdrop-blur-sm p-4 select-none">
                     <div
-                        className={`pop relative z-10 w-full rounded-3xl border-3 text-center backdrop-blur-xl select-none ${
+                        className={`frost-box pop relative z-10 w-full rounded-3xl border-3 text-center select-none ${
                             skipCapturePrompt.requireAd
-                                ? 'border-emerald-400/80 shadow-[0_0_55px_rgba(16,185,129,0.5)] bg-gradient-to-b from-[#0e2629]/98 via-[#0a1628]/98 to-[#050814]/98'
-                                : 'border-amber-400/80 shadow-[0_0_55px_rgba(234,179,8,0.6)] bg-gradient-to-b from-[#1c121e]/98 via-[#130d1d]/98 to-[#090710]/98'
+                                ? '!border-[#00ff66]/75 shadow-[0_0_55px_rgba(0,255,102,0.28)]'
+                                : '!border-[#FC734D]/85 shadow-[0_0_55px_rgba(252,115,77,0.4)]'
                         }`}
                         style={{
                             maxWidth: U(500),
                             padding: `${U(20)} ${U(24)}`,
                         }}
                     >
-                        <div className="flex items-center justify-center gap-2 font-black text-amber-300 drop-shadow-[0_0_12px_rgba(234,179,8,0.8)]" style={{ fontSize: U(24) }}>
+                        <div className="flex items-center justify-center gap-2 font-black text-[#FC734D] drop-shadow-[0_0_12px_rgba(252,115,77,0.7)]" style={{ fontSize: U(24) }}>
                             <span>{skipCapturePrompt.requireAd ? '🛡️' : '⚠️'}</span>
                             <span>{skipCapturePrompt.requireAd ? 'SAVE FROM PENALTY!' : 'MISSED CAPTURE WARNING'}</span>
                             <span>{skipCapturePrompt.requireAd ? '🛡️' : '⚠️'}</span>
                         </div>
 
                         {skipCapturePrompt.requireAd && typeof skipCapturePrompt.usesRemaining === 'number' && (
-                            <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 font-black text-xs">
+                            <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#05121d] border border-[#00ff66]/50 text-[#00ff66] font-black text-xs">
                                 <span>Saves Left This Match: {skipCapturePrompt.usesRemaining} / 2</span>
                             </div>
                         )}
 
-                        <div className="text-white font-extrabold tracking-wide" style={{ fontSize: U(17), marginTop: U(10), lineHeight: 1.4 }}>
+                        <div className="text-[#f8fafc] font-extrabold tracking-wide" style={{ fontSize: U(17), marginTop: U(10), lineHeight: 1.4 }}>
                             {skipCapturePrompt.message || "This move skips a capture. The token that could have captured will go back to base. Continue anyway?"}
                         </div>
 
@@ -1430,7 +1438,7 @@ export function Hud() {
                                 <button
                                     type="button"
                                     onClick={() => store.resolvePenaltySave('save_ad')}
-                                    className="flex-1 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black shadow-[0_0_20px_rgba(16,185,129,0.5)] cursor-pointer flex items-center justify-center transition-all"
+                                    className="btn-cta-orange flex-1 rounded-2xl cursor-pointer flex items-center justify-center transition-all"
                                     style={{ padding: `${U(12)} ${U(18)}`, fontSize: U(16) }}
                                 >
                                     🎬 Watch Ad &amp; Save Yourself
@@ -1439,7 +1447,7 @@ export function Hud() {
                                 <button
                                     type="button"
                                     onClick={() => store.resolvePenaltySave('back')}
-                                    className="flex-1 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(6,182,212,0.5)] cursor-pointer flex items-center justify-center transition-all"
+                                    className="btn-sec-blue flex-1 rounded-2xl cursor-pointer flex items-center justify-center transition-all"
                                     style={{ padding: `${U(12)} ${U(20)}`, fontSize: U(18) }}
                                 >
                                     ↩️ Go back
@@ -1449,7 +1457,7 @@ export function Hud() {
                             <button
                                 type="button"
                                 onClick={() => store.resolvePenaltySave('continue')}
-                                className="flex-1 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(239,68,68,0.5)] cursor-pointer flex items-center justify-center transition-all"
+                                className="flex-1 rounded-2xl bg-gradient-to-r from-[#ff1e42] to-[#FC734D] hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(255,30,66,0.4)] cursor-pointer flex items-center justify-center transition-all"
                                 style={{ padding: `${U(12)} ${U(18)}`, fontSize: U(16) }}
                             >
                                 {skipCapturePrompt.requireAd ? '⚠️ Accept Penalty' : '⚠️ Continue'}
@@ -1462,53 +1470,53 @@ export function Hud() {
             {/* "Gul or Pass?" Prompt */}
             {gulPrompt && !modal && (
                 <div
-                    className="fixed inset-0 z-45 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 select-none"
+                    className="fixed inset-0 z-45 flex items-center justify-center bg-[#02070A]/78 backdrop-blur-sm p-4 select-none"
                 >
                     <div
-                        className="pop relative z-10 w-full rounded-3xl border-4 text-center backdrop-blur-xl shadow-[0_0_65px_rgba(234,179,8,0.75)] bg-gradient-to-b from-[#181c3b]/98 via-[#10142d]/98 to-[#060814]/98 select-none"
+                        className="frost-box pop relative z-10 w-full rounded-3xl border-4 text-center shadow-[0_0_65px_rgba(255,183,3,0.45)] select-none"
                         style={{
                             maxWidth: U(540),
                             padding: `${U(22)} ${U(26)}`,
-                            borderColor: '#eab308',
+                            borderColor: '#ffb703',
                         }}
                     >
-                        <div className="flex items-center justify-center gap-2 font-black text-amber-300 drop-shadow-[0_0_12px_rgba(234,179,8,0.9)]" style={{ fontSize: U(32) }}>
+                        <div className="flex items-center justify-center gap-2 font-black text-[#ffb703] drop-shadow-[0_0_12px_rgba(255,183,3,0.75)]" style={{ fontSize: U(32) }}>
                             <span>🏰</span>
                             <span>GUL OR PASS?</span>
                             <span>🏰</span>
                         </div>
                         
-                        <div className="text-white font-extrabold tracking-wide" style={{ fontSize: U(20), marginTop: U(10) }}>
+                        <div className="text-[#f8fafc] font-extrabold tracking-wide" style={{ fontSize: U(20), marginTop: U(10) }}>
                             Exact roll to enter the Centre (Gul)!
                         </div>
 
-                        <div className="text-white/80 font-medium" style={{ fontSize: U(15), marginTop: U(6) }}>
+                        <div className="text-slate-300 font-medium" style={{ fontSize: U(15), marginTop: U(6) }}>
                             Enter the centre to complete this pawn and earn an extra turn, or pass to stay on the path.
                         </div>
 
                         <div className="flex flex-col sm:flex-row gap-3 justify-center items-stretch" style={{ marginTop: U(18) }}>
                             <button
                                 onClick={() => store.confirmGulChoice('gul')}
-                                className="flex-1 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:brightness-110 active:scale-95 text-slate-950 font-black shadow-[0_0_20px_rgba(250,204,21,0.6)] cursor-pointer flex flex-col items-center justify-center transition-all"
+                                className="btn-cta-orange flex-1 rounded-2xl cursor-pointer flex flex-col items-center justify-center transition-all"
                                 style={{ padding: `${U(12)} ${U(20)}` }}
                             >
                                 <span className="flex items-center gap-1.5" style={{ fontSize: U(20) }}>
                                     <span>🏆</span> GUL (ENTER)
                                 </span>
-                                <span className="text-xs font-bold text-slate-800 tracking-normal opacity-90">
+                                <span className="text-xs font-bold text-[#02070A] tracking-normal opacity-90">
                                     +1 Extra Turn & Home
                                 </span>
                             </button>
 
                             <button
                                 onClick={() => store.confirmGulChoice('pass')}
-                                className="flex-1 rounded-2xl bg-white/10 hover:bg-white/20 border-2 border-white/30 active:scale-95 text-white font-black cursor-pointer flex flex-col items-center justify-center transition-all"
+                                className="btn-sec-blue flex-1 rounded-2xl border-2 border-[#0297DE]/60 cursor-pointer flex flex-col items-center justify-center transition-all"
                                 style={{ padding: `${U(12)} ${U(20)}` }}
                             >
                                 <span className="flex items-center gap-1.5" style={{ fontSize: U(20) }}>
                                     <span>🛑</span> PASS
                                 </span>
-                                <span className="text-xs font-semibold text-slate-300 tracking-normal opacity-80">
+                                <span className="text-xs font-semibold text-slate-300 tracking-normal opacity-85">
                                     Pass turn (stay on path)
                                 </span>
                             </button>
@@ -1519,34 +1527,34 @@ export function Hud() {
 
             {/* 1x per-Match Save Token Prompt (Local / VS Bot Only) */}
             {!isMultiplayer && saveTokenPrompt && !modal && (
-                <div className="fixed inset-0 z-55 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 select-none">
+                <div className="fixed inset-0 z-55 flex items-center justify-center bg-[#02070A]/80 backdrop-blur-sm p-4 select-none">
                     <div
-                        className="pop relative z-10 w-full rounded-3xl border-3 border-emerald-400/80 text-center shadow-[0_0_55px_rgba(16,185,129,0.5)] bg-gradient-to-b from-[#0e2629]/98 via-[#0a1628]/98 to-[#050814]/98"
+                        className="frost-box pop relative z-10 w-full rounded-3xl border-3 !border-[#00ff66]/75 text-center shadow-[0_0_55px_rgba(0,255,102,0.3)]"
                         style={{ maxWidth: U(480), padding: `${U(20)} ${U(22)}` }}
                     >
                         <div className="text-3xl mb-1">🛡️</div>
-                        <div className="font-black text-emerald-300 text-lg sm:text-xl tracking-wide">
+                        <div className="font-black text-[#00ff66] text-lg sm:text-xl tracking-wide">
                             SAVE YOUR TOKEN!
                         </div>
-                        <p className="text-white/85 text-xs sm:text-sm font-semibold mt-1.5 leading-relaxed">
-                            <span className="font-black text-amber-300">{nm(saveTokenPrompt.attackerSeat)}</span> is about to capture{' '}
-                            <span className="font-black text-cyan-300">{nm(saveTokenPrompt.seat)}</span>&apos;s token! Watch a Rewarded Ad to save it once this match.
+                        <p className="text-[#f8fafc] text-xs sm:text-sm font-semibold mt-1.5 leading-relaxed">
+                            <span className="font-black text-[#FC734D]">{nm(saveTokenPrompt.attackerSeat)}</span> is about to capture{' '}
+                            <span className="font-black text-[#38bdf8]">{nm(saveTokenPrompt.seat)}</span>&apos;s token! Watch a Rewarded Ad to save it once this match.
                         </p>
-                        <div className="mt-2 text-[11px] font-mono font-bold text-amber-200">
+                        <div className="mt-2 text-[11px] font-mono font-bold text-[#ffb703]">
                             Auto-capture in {saveSecLeft}s
                         </div>
                         <div className="flex flex-col sm:flex-row gap-2.5 mt-4">
                             <button
                                 type="button"
                                 onClick={() => store.watchSaveTokenAd()}
-                                className="flex-1 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black shadow-lg cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
+                                className="btn-cta-orange flex-1 rounded-2xl cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
                             >
                                 🎬 Save Token (Watch Ad)
                             </button>
                             <button
                                 type="button"
                                 onClick={() => store.resolveSaveToken('capture')}
-                                className="flex-1 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
+                                className="btn-sec-blue flex-1 rounded-2xl cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
                             >
                                 Accept Capture
                             </button>
@@ -1557,30 +1565,30 @@ export function Hud() {
 
             {/* Local / VS Bot Pause Overlay (Resume plays Interstitial Ad respecting 35s grace period) */}
             {!isMultiplayer && paused && pauseReason === 'manual' && !modal && (
-                <div className="fixed inset-0 z-55 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 select-none">
+                <div className="fixed inset-0 z-55 flex items-center justify-center bg-[#02070A]/85 backdrop-blur-md p-4 select-none">
                     <div
-                        className="pop relative z-10 w-full rounded-3xl border-2 border-cyan-400/75 text-center shadow-[0_0_55px_rgba(34,211,238,0.45)] bg-gradient-to-b from-[#131d42]/98 via-[#0b122b]/98 to-[#060916]/98"
+                        className="frost-box pop relative z-10 w-full rounded-3xl text-center"
                         style={{ maxWidth: U(420), padding: `${U(24)} ${U(24)}` }}
                     >
                         <div className="text-4xl mb-2">⏸️</div>
-                        <div className="font-black text-cyan-200 text-xl sm:text-2xl tracking-wide">
-                            GAME PAUSED
+                        <div className="font-black text-[#f8fafc] text-xl sm:text-2xl tracking-wide">
+                            GAME <span className="text-[#FC734D]">PAUSED</span>
                         </div>
-                        <p className="text-white/70 text-xs sm:text-sm mt-1.5">
+                        <p className="text-slate-300 text-xs sm:text-sm mt-1.5">
                             Turn timer and board animations are paused.
                         </p>
                         <div className="flex flex-col gap-2.5 mt-5">
                             <button
                                 type="button"
                                 onClick={() => store.resumeLocalMatch()}
-                                className="w-full rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-black py-3 px-4 text-sm shadow-lg cursor-pointer"
+                                className="btn-cta-orange w-full rounded-2xl py-3 px-4 text-sm cursor-pointer"
                             >
                                 ▶ Resume Match
                             </button>
                             <button
                                 type="button"
                                 onClick={() => store.patch({ modal: 'settings' })}
-                                className="w-full rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold py-2.5 px-4 text-xs cursor-pointer"
+                                className="btn-sec-blue w-full rounded-2xl py-2.5 px-4 text-xs cursor-pointer"
                             >
                                 ⚙️ Settings
                             </button>

@@ -20,18 +20,18 @@ export function AdOverlay() {
 
     return (
         <div
-            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/90 backdrop-blur-md p-4 select-none"
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#02070A]/92 backdrop-blur-md p-4 select-none"
             role="dialog"
             aria-modal="true"
             aria-label={session.title}
         >
-            <div className="w-full max-w-md rounded-3xl border-2 border-cyan-400/60 bg-gradient-to-b from-[#131b3f] via-[#0a0f26] to-[#050816] p-5 text-white shadow-[0_0_55px_rgba(34,211,238,0.35)] flex flex-col gap-4">
+            <div className="frost-box w-full max-w-md rounded-3xl border-2 border-[#0297DE]/70 p-5 text-[#f8fafc] shadow-[0_0_55px_rgba(2,151,222,0.35)] flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px] tracking-widest uppercase">
+                        <span className="dice-silver-badge px-2 py-0.5 rounded font-black text-[10px] tracking-widest uppercase">
                             {isRewarded ? 'REWARDED AD' : 'SPONSORED BREAK'}
                         </span>
-                        <span className="text-[11px] font-mono text-cyan-300/80 uppercase">
+                        <span className="text-[11px] font-mono text-[#38bdf8] uppercase">
                             {session.secondsLeft > 0 ? `${session.secondsLeft}s` : 'Ready'}
                         </span>
                     </div>
@@ -41,8 +41,8 @@ export function AdOverlay() {
                         onClick={dismissActiveAd}
                         className={`px-2.5 py-1 rounded-full text-[11px] font-black border transition-all cursor-pointer ${
                             isRewarded && session.secondsLeft > 0
-                                ? 'border-white/20 bg-white/5 text-white/60 hover:bg-red-500/20 hover:text-red-200 hover:border-red-400/50'
-                                : 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/35'
+                                ? 'border-[#94a3b8]/35 bg-[#05121d] text-[#94a3b8] hover:bg-[#FC734D]/20 hover:text-[#FC734D] hover:border-[#FC734D]/60'
+                                : 'btn-sec-blue'
                         }`}
                         title={isRewarded && session.secondsLeft > 0 ? 'Closing early cancels reward' : 'Skip / Close'}
                     >
@@ -51,15 +51,15 @@ export function AdOverlay() {
                 </div>
 
                 {/* Ad Preview Stage */}
-                <div className="relative rounded-2xl border border-white/15 bg-gradient-to-br from-indigo-950/90 via-slate-900/95 to-cyan-950/80 p-6 flex flex-col items-center text-center gap-2 overflow-hidden">
+                <div className="relative rounded-2xl border border-[#0297DE]/35 bg-[#05121d] p-6 flex flex-col items-center text-center gap-2 overflow-hidden">
                     <div className="text-4xl">{isRewarded ? '🎁' : '🎮'}</div>
-                    <div className="text-base font-black text-amber-300 tracking-wide">
+                    <div className="text-base font-black text-[#FC734D] tracking-wide">
                         {session.title}
                     </div>
-                    <div className="text-xs text-cyan-100/85 max-w-xs">
+                    <div className="text-xs text-[#94a3b8] max-w-xs">
                         {session.rewardLabel}
                     </div>
-                    <div className="mt-2 px-3 py-1 rounded-full bg-black/50 border border-white/15 text-[11px] font-bold text-slate-300">
+                    <div className="mt-2 px-3 py-1 rounded-full bg-[#02070A]/80 border border-[#0297DE]/35 text-[11px] font-bold text-[#f8fafc]">
                         {isRewarded
                             ? session.secondsLeft > 0
                                 ? `Granting reward in ${session.secondsLeft}s...`
@@ -72,17 +72,17 @@ export function AdOverlay() {
 
                 {/* Progress Bar */}
                 <div className="flex flex-col gap-1">
-                    <div className="w-full h-2.5 rounded-full bg-black/60 border border-white/15 overflow-hidden">
+                    <div className="w-full h-2.5 rounded-full bg-[#02070A] border border-[#0297DE]/35 overflow-hidden">
                         <div
                             className={`h-full transition-[width] duration-700 ease-linear ${
                                 isRewarded
-                                    ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-emerald-400'
-                                    : 'bg-gradient-to-r from-cyan-400 to-indigo-400'
+                                    ? 'bg-gradient-to-r from-[#FC734D] via-[#ffb703] to-[#00ff66]'
+                                    : 'bg-gradient-to-r from-[#0297DE] to-[#38bdf8]'
                             }`}
                             style={{ width: `${pct}%` }}
                         />
                     </div>
-                    <div className="flex justify-between text-[10px] text-white/50 font-semibold">
+                    <div className="flex justify-between text-[10px] text-[#94a3b8] font-semibold">
                         <span>{isRewarded ? 'Stay until timer finishes to unlock' : '35s ad-free grace starts after this'}</span>
                         <span className="font-mono">{pct}%</span>
                     </div>

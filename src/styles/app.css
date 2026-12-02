@@ -1,16 +1,67 @@
 @import "tailwindcss";
 
-/* Coordinated palette matching thumbnail and game artwork */
+/* ==========================================================================
+   Core Brand Palette (60% Midnight Black / 25% Electric Blue / 15% Cantaloupe Orange)
+   + Frosted Glass Cards, Metallic Silver Badges & Game Arena Neon Accents
+   ========================================================================== */
 @theme {
-    --color-ink: #0a0d26;
-    --color-panel: #0e1535;
+    /* Core 60 / 25 / 15 Brand Tokens */
+    --color-midnight: #02070A;
+    --color-midnight-card: #05121d;
+    --color-midnight-highlight: #081f30;
+    --color-ink: #02070A;
+    --color-panel: #05121d;
+
+    --color-electric: #0297DE;
+    --color-electric-light: #38bdf8;
+    --color-electric-dark: #0284c7;
+
+    --color-cantaloupe: #FC734D;
+    --color-cantaloupe-hover: #ff8866;
+
+    /* Text & Surface Tokens */
+    --color-text-primary: #f8fafc;
+    --color-text-secondary: #94a3b8;
+
+    /* Game Arena / 12 Rules Neon Accents */
+    --color-neon-gold: #ffb703;
+    --color-neon-green: #00ff66;
     --color-neon: #00f0ff;
-    --color-gold: #ffc83a;
+    --color-neon-cyan: #00f0ff;
+    --color-neon-mint: #00f5d4;
+    --color-neon-crimson: #ff1e42;
+    --color-neon-pink: #ff2a85;
+    --color-neon-purple: #c026ff;
+    --color-neon-orange: #ff5e00;
+    --color-gold: #ffb703;
+
+    /* Gameplay Ludo 4-Seat Colors (preserved for board clarity) */
     --color-ludo-red: #ef4444;
     --color-ludo-green: #22c55e;
     --color-ludo-yellow: #facc15;
     --color-ludo-cyan: #00bcd4;
     --color-ludo-blue: #00bcd4;
+}
+
+:root {
+    --brand-black: #02070A;
+    --brand-card: #05121d;
+    --brand-highlight: #081f30;
+    --brand-blue: #0297DE;
+    --brand-blue-light: #38bdf8;
+    --brand-blue-dark: #0284c7;
+    --brand-orange: #FC734D;
+    --brand-orange-hover: #ff8866;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --neon-gold: #ffb703;
+    --neon-green: #00ff66;
+    --neon-cyan: #00f0ff;
+    --neon-mint: #00f5d4;
+    --neon-crimson: #ff1e42;
+    --neon-pink: #ff2a85;
+    --neon-purple: #c026ff;
+    --neon-orange: #ff5e00;
 }
 
 html, body, #root {
@@ -20,7 +71,8 @@ html, body, #root {
     width: 100dvw;
     margin: 0;
     padding: 0;
-    background: #0a0d26;
+    background: #02070A;
+    color: #f8fafc;
     overflow: hidden;
     overscroll-behavior: none;
     touch-action: manipulation;
@@ -42,7 +94,7 @@ html, body, #root {
     width: 100dvw;
     margin: 0 auto;
     overflow: hidden;
-    color: #fff;
+    color: #f8fafc;
     transition: none;
 }
 /* Wide landscape layout on phones, tablets, and web desktops */
@@ -58,20 +110,20 @@ html, body, #root {
     height: 100dvh !important;
 }
 
-/* Custom slim scrollbars so no ugly crawler bars appear */
+/* Custom slim Electric Blue scrollbars on Midnight Black track */
 ::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
+    width: 5px;
+    height: 5px;
 }
 ::-webkit-scrollbar-track {
-    background: rgba(0, 0, 0, 0.2);
+    background: rgba(2, 7, 10, 0.72);
 }
 ::-webkit-scrollbar-thumb {
-    background: rgba(24, 224, 255, 0.35);
+    background: rgba(2, 151, 222, 0.55);
     border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(24, 224, 255, 0.6);
+    background: rgba(56, 189, 248, 0.85);
 }
 
 /* safe-area helpers for notches */
@@ -95,41 +147,94 @@ html, body, #root {
 }
 .land .hud-gear { right: calc(var(--u) * 16); top: calc(var(--u) * 18); }
 
-/* circuit-board backdrop matching thumbnail.jpg and game board style */
+/* Frosted Glass Cards (.frost-box): Translucent #02070A (74%-84%) + blur + Electric Blue #0297DE border glow */
+.frost-box {
+    background: rgba(2, 7, 10, 0.80);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(2, 151, 222, 0.45);
+    box-shadow: 0 0 24px rgba(2, 151, 222, 0.18), inset 0 1px 0 rgba(56, 189, 248, 0.10);
+}
+.frost-card {
+    background: rgba(5, 18, 29, 0.82);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(2, 151, 222, 0.34);
+    box-shadow: 0 6px 20px rgba(2, 7, 10, 0.55);
+}
+.frost-card:hover {
+    background: #081f30;
+    border-color: rgba(56, 189, 248, 0.65);
+}
+
+/* Metallic Silver / Chrome Badges (.dice-silver-badge): white -> slate -> chrome silver with #000000 text */
+.dice-silver-badge {
+    background: linear-gradient(135deg, #ffffff 0%, #e2e8f0 52%, #8492a6 100%);
+    color: #000000;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 2px 8px rgba(2, 7, 10, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Primary Cantaloupe Orange CTA (#FC734D -> #ff8866 hover, high-contrast #02070A text) */
+.btn-cta-orange {
+    background: linear-gradient(135deg, #FC734D 0%, #ff8866 100%);
+    color: #02070A;
+    border: 1px solid rgba(255, 136, 102, 0.75);
+    box-shadow: 0 0 22px rgba(252, 115, 77, 0.36);
+}
+.btn-cta-orange:hover {
+    background: linear-gradient(135deg, #ff8866 0%, #FC734D 100%);
+    box-shadow: 0 0 28px rgba(252, 115, 77, 0.55);
+}
+
+/* Secondary Electric Blue Action (#0297DE / #38bdf8 / #0284c7) */
+.btn-sec-blue {
+    background: rgba(2, 151, 222, 0.18);
+    color: #f8fafc;
+    border: 1px solid rgba(2, 151, 222, 0.55);
+    box-shadow: 0 0 14px rgba(2, 151, 222, 0.18);
+}
+.btn-sec-blue:hover {
+    background: rgba(2, 151, 222, 0.30);
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+
+/* Midnight Black circuit backdrop with #05121d / #081f30 depth, Electric Blue #0297DE traces & subtle #FC734D warmth */
 .circuit {
-    background-color: #0a0d26;
+    background-color: #02070A;
     background-image:
-        radial-gradient(circle at 50% 50%, rgba(0, 188, 212, 0.20) 1.5px, transparent 1.5px),
-        linear-gradient(rgba(0, 240, 255, 0.08) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 240, 255, 0.08) 1px, transparent 1px),
-        radial-gradient(circle at 10% 10%, rgba(99, 102, 241, 0.28), transparent 45%),
-        radial-gradient(circle at 90% 90%, rgba(124, 58, 237, 0.25), transparent 45%),
-        radial-gradient(circle at 50% 45%, rgba(14, 165, 233, 0.15), transparent 60%);
+        radial-gradient(circle at 50% 50%, rgba(2, 151, 222, 0.18) 1.4px, transparent 1.4px),
+        linear-gradient(rgba(2, 151, 222, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(2, 151, 222, 0.06) 1px, transparent 1px),
+        radial-gradient(circle at 12% 12%, rgba(2, 151, 222, 0.18), transparent 46%),
+        radial-gradient(circle at 88% 88%, rgba(252, 115, 77, 0.12), transparent 45%),
+        radial-gradient(circle at 50% 45%, rgba(8, 31, 48, 0.55), transparent 65%);
     background-size: 24px 24px, 48px 48px, 48px 48px, auto, auto, auto;
 }
 
-/* Seamless blend for artwork image into #0a0d26 background */
+/* Seamless blend for artwork image into Midnight Black #02070A background */
 .game-image-wrap {
     position: relative;
     border-radius: 1.5rem;
     overflow: hidden;
-    background: #0a0d26;
-    box-shadow: 0 0 25px rgba(0, 240, 255, 0.25), 0 0 50px rgba(10, 13, 38, 0.8);
+    background: #02070A;
+    box-shadow: 0 0 25px rgba(2, 151, 222, 0.30), 0 0 50px rgba(2, 7, 10, 0.85);
 }
 .game-image-vignette {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    box-shadow: inset 0 0 24px 10px #0a0d26;
+    box-shadow: inset 0 0 24px 10px #02070A;
 }
 
 .glow-title {
-    text-shadow: 0 0 12px rgba(24, 224, 255, 0.8), 0 0 30px rgba(24, 224, 255, 0.45), 0 3px 0 #0a3a5a;
+    text-shadow: 0 0 14px rgba(2, 151, 222, 0.65), 0 0 28px rgba(56, 189, 248, 0.30), 0 3px 0 #02070A;
 }
 
 @keyframes pop { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .pop { animation: pop 0.2s ease-out; }
-@keyframes pulse-wish { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 200, 58, 0.7); } 50% { box-shadow: 0 0 0 12px rgba(255, 200, 58, 0); } }
+@keyframes pulse-wish { 0%, 100% { box-shadow: 0 0 0 0 rgba(252, 115, 77, 0.72); } 50% { box-shadow: 0 0 0 12px rgba(252, 115, 77, 0); } }
 .pulse-wish { animation: pulse-wish 1.2s infinite; }
 
 @keyframes winner-card-enter {
@@ -173,4 +278,3 @@ html, body, #root {
         transition: none !important;
     }
 }
-

@@ -11,31 +11,31 @@ const AVATARS = ['👑', '🦁', '⚡', '💎', '🦅', '⚔️', '🔥', '🐉'
 const SEAT_COLORS = [
     {
         name: 'Crimson',
-        badge: 'bg-red-500/20 text-red-300 border-red-500/40',
-        card: 'border-red-500/30 bg-gradient-to-r from-red-950/40 via-slate-900/90 to-slate-950/90',
-        glow: 'shadow-[0_0_8px_rgba(239,68,68,0.15)]',
-        text: 'text-red-400',
+        badge: 'bg-[#ff1e42]/20 text-[#ff8866] border-[#ff1e42]/45',
+        card: 'border-[#ff1e42]/45 bg-gradient-to-r from-[#ff1e42]/15 via-[#05121d] to-[#02070A]',
+        glow: 'shadow-[0_0_10px_rgba(255,30,66,0.18)]',
+        text: 'text-[#ff1e42]',
     },
     {
         name: 'Emerald',
-        badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-        card: 'border-emerald-500/30 bg-gradient-to-r from-emerald-950/40 via-slate-900/90 to-slate-950/90',
-        glow: 'shadow-[0_0_8px_rgba(16,185,129,0.15)]',
-        text: 'text-emerald-400',
+        badge: 'bg-[#00ff66]/15 text-[#00ff66] border-[#00ff66]/45',
+        card: 'border-[#00ff66]/40 bg-gradient-to-r from-[#00ff66]/12 via-[#05121d] to-[#02070A]',
+        glow: 'shadow-[0_0_10px_rgba(0,255,102,0.15)]',
+        text: 'text-[#00ff66]',
     },
     {
         name: 'Gold',
-        badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-        card: 'border-amber-500/30 bg-gradient-to-r from-amber-950/40 via-slate-900/90 to-slate-950/90',
-        glow: 'shadow-[0_0_8px_rgba(245,158,11,0.15)]',
-        text: 'text-amber-400',
+        badge: 'bg-[#ffb703]/20 text-[#ffb703] border-[#ffb703]/45',
+        card: 'border-[#ffb703]/40 bg-gradient-to-r from-[#ffb703]/14 via-[#05121d] to-[#02070A]',
+        glow: 'shadow-[0_0_10px_rgba(255,183,3,0.15)]',
+        text: 'text-[#ffb703]',
     },
     {
         name: 'Sapphire',
-        badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
-        card: 'border-cyan-500/30 bg-gradient-to-r from-cyan-950/40 via-slate-900/90 to-slate-950/90',
-        glow: 'shadow-[0_0_8px_rgba(6,182,212,0.15)]',
-        text: 'text-cyan-400',
+        badge: 'bg-[#0297DE]/20 text-[#38bdf8] border-[#0297DE]/50',
+        card: 'border-[#0297DE]/50 bg-gradient-to-r from-[#0297DE]/16 via-[#05121d] to-[#02070A]',
+        glow: 'shadow-[0_0_10px_rgba(2,151,222,0.2)]',
+        text: 'text-[#38bdf8]',
     },
 ];
 
@@ -71,19 +71,19 @@ function LuckyWishPicker({
     title?: string;
 }) {
     return (
-        <div className="bg-slate-900/80 px-2 py-1 rounded-xl border border-amber-500/40 flex items-center justify-between gap-1 shadow">
+        <div className="bg-[#05121d] px-2 py-1 rounded-xl border border-[#FC734D]/45 flex items-center justify-between gap-1 shadow">
             <div className="flex items-center gap-1 shrink-0">
-                <span className="text-[10px] font-black text-amber-300">
+                <span className="text-[10px] font-black text-[#FC734D]">
                     {title}:
                 </span>
-                <span className="font-mono font-black text-[11px] text-amber-200 bg-amber-500/20 px-1.5 py-0.2 rounded border border-amber-400/40 shadow">
+                <span className="font-mono font-black text-[11px] text-[#ffb703] bg-[#02070A] px-1.5 py-0.2 rounded border border-[#FC734D]/45 shadow">
                     ({dieA}, {dieB})
                 </span>
             </div>
 
             <div className="flex items-center gap-1.5">
                 <div className="flex items-center gap-0.5">
-                    <span className="text-[8px] font-bold text-slate-400 mr-0.5">D1:</span>
+                    <span className="text-[8px] font-bold text-slate-300 mr-0.5">D1:</span>
                     {[1, 2, 3, 4, 5, 6].map((num) => (
                         <button
                             key={num}
@@ -91,8 +91,8 @@ function LuckyWishPicker({
                             onClick={() => onSave(num, dieB)}
                             className={`w-5 h-5 rounded text-[10px] font-black transition-all cursor-pointer ${
                                 dieA === num
-                                    ? 'bg-amber-400 text-slate-950 shadow ring-1 ring-amber-300 font-black'
-                                    : 'bg-slate-950/80 text-white hover:bg-slate-800'
+                                    ? 'bg-[#FC734D] text-[#02070A] shadow ring-1 ring-[#ff8866] font-black'
+                                    : 'bg-[#02070A] border border-[#0297DE]/25 text-[#f8fafc] hover:bg-[#081f30]'
                             }`}
                         >
                             {num}
@@ -101,7 +101,7 @@ function LuckyWishPicker({
                 </div>
 
                 <div className="flex items-center gap-0.5">
-                    <span className="text-[8px] font-bold text-slate-400 mr-0.5">D2:</span>
+                    <span className="text-[8px] font-bold text-slate-300 mr-0.5">D2:</span>
                     {[1, 2, 3, 4, 5, 6].map((num) => (
                         <button
                             key={num}
@@ -109,8 +109,8 @@ function LuckyWishPicker({
                             onClick={() => onSave(dieA, num)}
                             className={`w-5 h-5 rounded text-[10px] font-black transition-all cursor-pointer ${
                                 dieB === num
-                                    ? 'bg-amber-400 text-slate-950 shadow ring-1 ring-amber-300 font-black'
-                                    : 'bg-slate-950/80 text-white hover:bg-slate-800'
+                                    ? 'bg-[#FC734D] text-[#02070A] shadow ring-1 ring-[#ff8866] font-black'
+                                    : 'bg-[#02070A] border border-[#0297DE]/25 text-[#f8fafc] hover:bg-[#081f30]'
                             }`}
                         >
                             {num}
@@ -202,9 +202,9 @@ function LobbyChatVoiceBar() {
     };
 
     return (
-        <div className="px-2 py-1.5 bg-slate-950/75 rounded-lg border border-white/10 flex flex-col gap-1">
+        <div className="px-2 py-1.5 bg-[#02070A] rounded-lg border border-[#0297DE]/30 flex flex-col gap-1">
             <div className="flex items-center justify-between gap-1">
-                <span className="text-[9px] font-black uppercase tracking-wider text-cyan-300">
+                <span className="text-[9px] font-black uppercase tracking-wider text-[#38bdf8]">
                     Lobby Chat & Voice
                 </span>
                 <div className="flex items-center gap-1">
@@ -213,7 +213,7 @@ function LobbyChatVoiceBar() {
                             key={em}
                             type="button"
                             onClick={() => void multiplayerClient.sendLudoChat('', em)}
-                            className="w-5 h-5 rounded bg-white/5 hover:bg-cyan-500/20 text-[11px] flex items-center justify-center cursor-pointer active:scale-90"
+                            className="w-5 h-5 rounded bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/20 text-[11px] flex items-center justify-center cursor-pointer active:scale-90"
                         >
                             {em}
                         </button>
@@ -226,9 +226,9 @@ function LobbyChatVoiceBar() {
                     {chatLog.slice(-15).map((entry) => {
                         const hasClip = (entry.kind === 'voice' || entry.kind === 'whisper_in' || entry.kind === 'whisper_out') && !!entry.payload;
                         return (
-                            <div key={entry.id} className="flex items-center justify-between gap-1 text-[10px] text-slate-200 bg-slate-900/70 px-1.5 py-0.5 rounded">
+                            <div key={entry.id} className="flex items-center justify-between gap-1 text-[10px] text-slate-200 bg-[#05121d] px-1.5 py-0.5 rounded">
                                 <span className="truncate">
-                                    <span className="font-black text-cyan-300 mr-1">{entry.sender}:</span>
+                                    <span className="font-black text-[#38bdf8] mr-1">{entry.sender}:</span>
                                     {entry.emoji ? `${entry.emoji} ` : ''}
                                     {entry.text}
                                 </span>
@@ -236,7 +236,7 @@ function LobbyChatVoiceBar() {
                                     <button
                                         type="button"
                                         onClick={() => multiplayerClient.playClipById(entry.id)}
-                                        className="shrink-0 px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[9px] font-black cursor-pointer"
+                                        className="shrink-0 px-1.5 py-0.2 rounded bg-[#00ff66]/15 border border-[#00ff66]/50 text-[#00ff66] text-[9px] font-black cursor-pointer"
                                     >
                                         ▶ {entry.duration || 1}s
                                     </button>
@@ -248,7 +248,7 @@ function LobbyChatVoiceBar() {
             )}
 
             {statusNote && (
-                <div className="text-[9px] font-bold text-amber-300">⚠️ {statusNote}</div>
+                <div className="text-[9px] font-bold text-[#FC734D]">⚠️ {statusNote}</div>
             )}
 
             <div className="flex items-center gap-1">
@@ -259,12 +259,12 @@ function LobbyChatVoiceBar() {
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && sendLobbyMsg()}
                     placeholder="Say hi or chat..."
-                    className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-[10px] text-white outline-none focus:border-cyan-400"
+                    className="flex-1 min-w-0 bg-[#05121d] border border-[#0297DE]/35 rounded-md px-2 py-1 text-[10px] text-[#f8fafc] outline-none focus:border-[#38bdf8]"
                 />
                 <button
                     type="button"
                     onClick={sendLobbyMsg}
-                    className="px-2 py-1 rounded-md bg-cyan-500 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
+                    className="btn-sec-blue px-2 py-1 rounded-md text-[10px] cursor-pointer shrink-0"
                 >
                     Send
                 </button>
@@ -275,8 +275,8 @@ function LobbyChatVoiceBar() {
                     title={recording ? 'Tap to send voice note' : 'Record Voice Note (Max 6.5s)'}
                     className={`px-2 py-1 rounded-md text-[10px] font-black cursor-pointer shrink-0 border ${
                         recording
-                            ? 'bg-red-600 border-red-300 text-white animate-pulse'
-                            : 'bg-white/10 hover:bg-white/15 border-white/15 text-cyan-200'
+                            ? 'bg-[#ff1e42] border-[#ff8866] text-white animate-pulse'
+                            : 'bg-[#05121d] hover:bg-[#081f30] border-[#0297DE]/35 text-[#38bdf8]'
                     }`}
                 >
                     {sending ? '⏳' : recording ? `⏹ ${(elapsedMs / 1000).toFixed(1)}s` : '🎤'}
@@ -490,27 +490,27 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
             {!roomCode || !roomState ? (
                 isDirectGuestInvite ? (
                     /* SPECIAL CLEAN GUEST JOIN SCREEN: No Create tabs, No Paste buttons! Just Name + Avatar + ENTER THE ARENA */
-                    <div className="flex flex-col gap-2.5 text-slate-100">
+                    <div className="flex flex-col gap-2.5 text-[#f8fafc]">
                         {/* Invitation Header Card */}
-                        <div className="p-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-slate-900 to-cyan-500/20 border border-amber-400/40 text-center flex flex-col items-center gap-1 shadow">
+                        <div className="frost-card p-2.5 rounded-xl !border-[#FC734D]/60 text-center flex flex-col items-center gap-1 shadow">
                             <span className="text-2xl">⚔️</span>
-                            <div className="text-[10px] uppercase font-black text-amber-300 tracking-wider">
+                            <div className="text-[10px] uppercase font-black text-[#FC734D] tracking-wider">
                                 You Were Invited to Arena Battle
                             </div>
-                            <div className="text-xl font-mono font-black text-cyan-300 tracking-widest bg-slate-950/80 px-3 py-1 rounded-lg border border-cyan-400/50">
+                            <div className="text-xl font-mono font-black text-[#38bdf8] tracking-widest bg-[#02070A] px-3 py-1 rounded-lg border border-[#0297DE]/60">
                                 {joinCode}
                             </div>
                         </div>
 
                         {/* Guest Profile Details */}
-                        <div className="flex flex-col gap-1.5 bg-slate-900/90 p-2.5 rounded-xl border border-white/10">
+                        <div className="flex flex-col gap-1.5 bg-[#05121d] p-2.5 rounded-xl border border-[#0297DE]/30">
                             <span className="text-[11px] font-bold text-slate-300">Your Name & Character Icon:</span>
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={() => setShowAvatarPicker((p) => !p)}
                                     title="Choose Icon"
-                                    className="w-9 h-9 shrink-0 text-xl bg-slate-950 rounded-lg border border-cyan-400/50 flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow"
+                                    className="w-9 h-9 shrink-0 text-xl bg-[#02070A] rounded-lg border border-[#0297DE]/55 flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow cursor-pointer"
                                 >
                                     {avatar}
                                 </button>
@@ -520,12 +520,12 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
                                     placeholder="Enter your name"
-                                    className="flex-1 min-w-0 bg-slate-950/70 border border-slate-700/60 rounded-lg px-2.5 py-1.5 text-white font-bold text-xs outline-none focus:border-cyan-400 placeholder:text-slate-600"
+                                    className="flex-1 min-w-0 bg-[#02070A] border border-[#0297DE]/40 rounded-lg px-2.5 py-1.5 text-[#f8fafc] font-bold text-xs outline-none focus:border-[#38bdf8] placeholder:text-slate-500"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowAvatarPicker((p) => !p)}
-                                    className="text-[10px] font-black text-cyan-300 px-2 py-1 rounded-md bg-cyan-400/10 border border-cyan-400/30 hover:bg-cyan-400/20 shrink-0"
+                                    className="btn-sec-blue text-[10px] px-2 py-1 rounded-md shrink-0 cursor-pointer"
                                 >
                                     {showAvatarPicker ? 'Done' : 'Change Icon'}
                                 </button>
@@ -533,7 +533,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
 
                             {/* Collapsible Avatar Picker row */}
                             {showAvatarPicker && (
-                                <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-slate-800">
+                                <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-[#0297DE]/25">
                                     {AVATARS.map((av) => (
                                         <button
                                             key={av}
@@ -542,10 +542,10 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                                 setAvatar(av);
                                                 setShowAvatarPicker(false);
                                             }}
-                                            className={`w-7 h-7 text-sm rounded-md border flex items-center justify-center transition-all ${
+                                            className={`w-7 h-7 text-sm rounded-md border flex items-center justify-center transition-all cursor-pointer ${
                                                 avatar === av
-                                                    ? 'border-cyan-400 bg-cyan-500/20 shadow'
-                                                    : 'border-slate-800 bg-slate-950/60 hover:bg-slate-800'
+                                                    ? 'border-[#38bdf8] bg-[#0297DE]/30 shadow'
+                                                    : 'border-[#0297DE]/20 bg-[#02070A] hover:bg-[#081f30]'
                                             }`}
                                         >
                                             {av}
@@ -565,7 +565,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
 
                         {/* Error Notice */}
                         {errorMsg && (
-                            <div className="p-1.5 bg-red-950/60 border border-red-500/40 text-red-200 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow">
+                            <div className="p-1.5 bg-[#05121d] border border-[#ff1e42]/60 text-[#ff8866] rounded-lg text-xs font-bold flex items-center gap-1.5 shadow">
                                 <span>⚠️</span>
                                 <span className="truncate">{errorMsg}</span>
                             </div>
@@ -576,11 +576,11 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                             type="button"
                             onClick={() => handleJoinRoom(joinCode)}
                             disabled={loading}
-                            className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 text-slate-950 font-black text-sm uppercase tracking-wider shadow-lg hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-40 flex items-center justify-center gap-2 cursor-pointer"
+                            className="btn-cta-orange w-full py-3 rounded-xl text-sm uppercase tracking-wider transition-all disabled:opacity-40 flex items-center justify-center gap-2 cursor-pointer"
                         >
                             {loading ? (
                                 <>
-                                    <span className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                                    <span className="w-4 h-4 border-2 border-[#02070A] border-t-transparent rounded-full animate-spin" />
                                     <span>Entering Arena...</span>
                                 </>
                             ) : (
@@ -595,7 +595,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                         <button
                             type="button"
                             onClick={handleGoBackToMainMenu}
-                            className="w-full py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-400 hover:text-white font-bold text-xs transition-colors flex items-center justify-center gap-1"
+                            className="btn-sec-blue w-full py-1.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
                         >
                             <span>←</span>
                             <span>Return to Main Window</span>
@@ -603,15 +603,15 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                     </div>
                 ) : (
                     /* NORMAL TAB VIEW: CREATE OR JOIN */
-                    <div className="flex flex-col gap-2 text-slate-100">
+                    <div className="flex flex-col gap-2 text-[#f8fafc]">
                         {/* Compact Profile Header Bar */}
-                        <div className="flex flex-col gap-1.5 bg-slate-900/90 p-2 rounded-xl border border-white/10">
+                        <div className="flex flex-col gap-1.5 bg-[#05121d] p-2 rounded-xl border border-[#0297DE]/30">
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={() => setShowAvatarPicker((p) => !p)}
                                     title="Click to change icon"
-                                    className="w-8 h-8 shrink-0 text-lg bg-slate-950 rounded-lg border border-amber-400/50 flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow"
+                                    className="w-8 h-8 shrink-0 text-lg bg-[#02070A] rounded-lg border border-[#FC734D]/60 flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow cursor-pointer"
                                 >
                                     {avatar}
                                 </button>
@@ -621,12 +621,12 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
                                     placeholder="Your name"
-                                    className="flex-1 min-w-0 bg-slate-950/70 border border-slate-700/60 rounded-lg px-2.5 py-1 text-white font-bold text-xs outline-none focus:border-cyan-400 placeholder:text-slate-600"
+                                    className="flex-1 min-w-0 bg-[#02070A] border border-[#0297DE]/40 rounded-lg px-2.5 py-1 text-[#f8fafc] font-bold text-xs outline-none focus:border-[#38bdf8] placeholder:text-slate-500"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowAvatarPicker((p) => !p)}
-                                    className="text-[10px] font-black text-amber-300 px-2 py-1 rounded-md bg-amber-400/10 border border-amber-400/30 hover:bg-amber-400/20 shrink-0"
+                                    className="btn-sec-blue text-[10px] px-2 py-1 rounded-md shrink-0 cursor-pointer"
                                 >
                                     {showAvatarPicker ? 'Done' : 'Change Icon'}
                                 </button>
@@ -634,7 +634,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
 
                             {/* Collapsible Avatar Picker row */}
                             {showAvatarPicker && (
-                                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800">
+                                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#0297DE]/25">
                                     {AVATARS.map((av) => (
                                         <button
                                             key={av}
@@ -643,10 +643,10 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                                 setAvatar(av);
                                                 setShowAvatarPicker(false);
                                             }}
-                                            className={`w-7 h-7 text-sm rounded-md border flex items-center justify-center transition-all ${
+                                            className={`w-7 h-7 text-sm rounded-md border flex items-center justify-center transition-all cursor-pointer ${
                                                 avatar === av
-                                                    ? 'border-amber-400 bg-amber-500/20 shadow'
-                                                    : 'border-slate-800 bg-slate-950/60 hover:bg-slate-800'
+                                                    ? 'border-[#FC734D] bg-[#FC734D]/25 shadow'
+                                                    : 'border-[#0297DE]/20 bg-[#02070A] hover:bg-[#081f30]'
                                             }`}
                                         >
                                             {av}
@@ -657,14 +657,14 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                         </div>
 
                         {/* Slim Segmented Navigation Tabs */}
-                        <div className="flex rounded-xl bg-slate-950/80 p-0.5 border border-white/10">
+                        <div className="flex rounded-xl bg-[#02070A] p-0.5 border border-[#0297DE]/35">
                             <button
                                 type="button"
                                 onClick={() => { setTab('create'); setErrorMsg(null); }}
-                                className={`flex-1 py-1.5 px-2 rounded-lg font-black transition-all text-xs tracking-wider uppercase flex items-center justify-center ${
+                                className={`flex-1 py-1.5 px-2 rounded-lg font-black transition-all text-xs tracking-wider uppercase flex items-center justify-center cursor-pointer ${
                                     tab === 'create'
-                                        ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow font-black'
-                                        : 'text-slate-400 hover:text-white'
+                                        ? 'bg-gradient-to-r from-[#FC734D] to-[#ff8866] text-[#02070A] shadow font-black'
+                                        : 'text-slate-300 hover:text-white'
                                 }`}
                             >
                                 <span>Create Arena</span>
@@ -672,10 +672,10 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                             <button
                                 type="button"
                                 onClick={() => { setTab('join'); setErrorMsg(null); }}
-                                className={`flex-1 py-1.5 px-2 rounded-lg font-black transition-all text-xs tracking-wider uppercase flex items-center justify-center ${
+                                className={`flex-1 py-1.5 px-2 rounded-lg font-black transition-all text-xs tracking-wider uppercase flex items-center justify-center cursor-pointer ${
                                     tab === 'join'
-                                        ? 'bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 shadow font-black'
-                                        : 'text-slate-400 hover:text-white'
+                                        ? 'bg-gradient-to-r from-[#0297DE] to-[#38bdf8] text-[#02070A] shadow font-black'
+                                        : 'text-slate-300 hover:text-white'
                                 }`}
                             >
                                 <span>Join with Code</span>
@@ -684,7 +684,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
 
                         {/* Error Notice */}
                         {errorMsg && (
-                            <div className="p-1.5 bg-red-950/60 border border-red-500/40 text-red-200 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow">
+                            <div className="p-1.5 bg-[#05121d] border border-[#ff1e42]/60 text-[#ff8866] rounded-lg text-xs font-bold flex items-center gap-1.5 shadow">
                                 <span>⚠️</span>
                                 <span className="truncate">{errorMsg}</span>
                             </div>
@@ -694,10 +694,10 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                         {tab === 'create' && (
                             <div className="flex flex-col gap-1.5">
                                 {/* Mode & Turn Time in one compact bar */}
-                                <div className="bg-slate-900/60 px-2 py-1.5 rounded-xl border border-white/10 flex items-center justify-between gap-1 text-[11px]">
+                                <div className="bg-[#05121d] px-2 py-1.5 rounded-xl border border-[#0297DE]/30 flex items-center justify-between gap-1 text-[11px]">
                                     <div className="flex items-center gap-1">
                                         <span className="font-bold text-slate-300">Mode:</span>
-                                        <span className="text-[10px] font-black text-cyan-300 bg-cyan-500/20 px-1.5 py-0.5 rounded border border-cyan-400/40">
+                                        <span className="text-[10px] font-black text-[#38bdf8] bg-[#02070A] px-1.5 py-0.5 rounded border border-[#0297DE]/50">
                                             4-Way Battle
                                         </span>
                                     </div>
@@ -709,8 +709,8 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                                 onClick={() => setTimerSec(0)}
                                                 className={`px-1.5 py-0.5 text-[10px] font-black rounded border transition-all cursor-pointer ${
                                                     timerSec === 0
-                                                        ? 'bg-cyan-500/30 border-cyan-400 text-cyan-200 ring-1 ring-cyan-400'
-                                                        : 'border-slate-800 bg-slate-950/60 text-slate-400'
+                                                        ? 'bg-[#0297DE] border-[#38bdf8] text-[#02070A]'
+                                                        : 'border-[#0297DE]/25 bg-[#02070A] text-slate-300'
                                                 }`}
                                             >
                                                 Off
@@ -722,8 +722,8 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                                     onClick={() => setTimerSec(sec)}
                                                     className={`px-1.5 py-0.5 text-[10px] font-black rounded border transition-all cursor-pointer ${
                                                         timerSec === sec
-                                                            ? 'bg-cyan-500/30 border-cyan-400 text-cyan-200 ring-1 ring-cyan-400'
-                                                            : 'border-slate-800 bg-slate-950/60 text-slate-400'
+                                                            ? 'bg-[#0297DE] border-[#38bdf8] text-[#02070A]'
+                                                            : 'border-[#0297DE]/25 bg-[#02070A] text-slate-300'
                                                     }`}
                                                 >
                                                     {sec}s
@@ -746,11 +746,11 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                     type="button"
                                     onClick={handleCreateRoom}
                                     disabled={loading}
-                                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 text-slate-950 font-black text-xs tracking-wider uppercase shadow hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+                                    className="btn-cta-orange w-full py-2.5 rounded-xl text-xs tracking-wider uppercase transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                     {loading ? (
                                         <>
-                                            <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                                            <span className="w-3.5 h-3.5 border-2 border-[#02070A] border-t-transparent rounded-full animate-spin" />
                                             <span>Creating Arena...</span>
                                         </>
                                     ) : (
@@ -763,13 +763,13 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                         {/* TAB 2: JOIN ARENA */}
                         {tab === 'join' && (
                             <div className="flex flex-col gap-1.5">
-                                <div className="bg-slate-900/60 p-2 rounded-xl border border-white/10 flex flex-col gap-1">
+                                <div className="bg-[#05121d] p-2 rounded-xl border border-[#0297DE]/30 flex flex-col gap-1">
                                     <div className="flex items-center justify-between text-[11px]">
                                         <label className="text-slate-300 font-extrabold">
                                             Arena Room Code
                                         </label>
                                         {pastedNotice && (
-                                            <span className="text-emerald-300 font-bold bg-emerald-500/20 px-1.5 py-0.5 rounded text-[10px]">
+                                            <span className="text-[#00ff66] font-bold bg-[#00ff66]/15 border border-[#00ff66]/40 px-1.5 py-0.5 rounded text-[10px]">
                                                 ✓ Pasted!
                                             </span>
                                         )}
@@ -797,12 +797,12 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                             }}
                                             onKeyDown={(e) => e.key === 'Enter' && handleJoinRoom()}
                                             placeholder="ROOM CODE"
-                                            className="flex-1 min-w-0 bg-slate-950 border border-cyan-500/40 rounded-lg px-2.5 py-1 text-center font-mono font-black text-sm tracking-widest text-cyan-300 uppercase outline-none focus:border-cyan-300 placeholder:text-slate-600"
+                                            className="flex-1 min-w-0 bg-[#02070A] border border-[#0297DE]/55 rounded-lg px-2.5 py-1 text-center font-mono font-black text-sm tracking-widest text-[#38bdf8] uppercase outline-none focus:border-[#38bdf8] placeholder:text-slate-600"
                                         />
                                         <button
                                             type="button"
                                             onClick={() => handlePasteFromClipboard(false)}
-                                            className="px-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-xs font-bold text-white transition-all flex items-center gap-1 active:scale-95 shrink-0"
+                                            className="btn-sec-blue px-2.5 rounded-lg text-xs transition-all flex items-center gap-1 active:scale-95 shrink-0 cursor-pointer"
                                             title="Paste from clipboard"
                                         >
                                             <span>📋</span>
@@ -824,7 +824,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                     <button
                                         type="button"
                                         onClick={() => handlePasteFromClipboard(true)}
-                                        className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 font-black text-xs uppercase tracking-wider shadow transition-all active:scale-[0.98] flex items-center justify-center gap-1 cursor-pointer"
+                                        className="btn-sec-blue py-2 rounded-xl text-xs uppercase tracking-wider transition-all active:scale-[0.98] flex items-center justify-center gap-1 cursor-pointer"
                                         title="Paste and join in one tap"
                                     >
                                         <span>⚡</span>
@@ -835,11 +835,11 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                         type="button"
                                         onClick={() => handleJoinRoom()}
                                         disabled={loading || !joinCode.trim()}
-                                        className="py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-40 flex items-center justify-center gap-1.5 cursor-pointer"
+                                        className="btn-cta-orange py-2 rounded-xl text-xs uppercase tracking-wider transition-all disabled:opacity-40 flex items-center justify-center gap-1.5 cursor-pointer"
                                     >
                                         {loading ? (
                                             <>
-                                                <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                                                <span className="w-3.5 h-3.5 border-2 border-[#02070A] border-t-transparent rounded-full animate-spin" />
                                                 <span>Joining...</span>
                                             </>
                                         ) : (
@@ -854,11 +854,11 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                         )}
 
                         {/* Prominent Option to Go Back to Main Window */}
-                        <div className="pt-1 border-t border-slate-800/80">
+                        <div className="pt-1 border-t border-[#0297DE]/25">
                             <button
                                 type="button"
                                 onClick={handleGoBackToMainMenu}
-                                className="w-full py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white font-extrabold text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                                className="btn-sec-blue w-full py-1.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
                             >
                                 <span>←</span>
                                 <span>Return to Main Window</span>
@@ -868,14 +868,14 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                 )
             ) : (
                 /* IN-ROOM TOURNAMENT LOBBY VIEW */
-                <div className="flex flex-col gap-1.5 text-slate-100">
+                <div className="flex flex-col gap-1.5 text-[#f8fafc]">
                     {/* Slim Arena Code Banner with CODE: {roomCode}, COPY LINK, Code, and Share */}
-                    <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 rounded-lg border border-amber-500/30 shadow">
+                    <div className="frost-card flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg !border-[#FC734D]/55 shadow">
                         <div className="min-w-0">
-                            <div className="text-[8px] uppercase tracking-wider text-amber-400/80 font-black">
+                            <div className="text-[8px] uppercase tracking-wider text-[#FC734D] font-black">
                                 Arena Lobby ({effectiveMax} Players)
                             </div>
-                            <div className="text-sm sm:text-base font-black tracking-widest font-mono text-amber-300 leading-none">
+                            <div className="text-sm sm:text-base font-black tracking-widest font-mono text-[#ffb703] leading-none">
                                 CODE: {roomCode}
                             </div>
                         </div>
@@ -885,7 +885,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                             <button
                                 type="button"
                                 onClick={handleCopyCodeOnly}
-                                className="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-md text-[10px] font-black text-white transition-all flex items-center gap-1 active:scale-95 shadow cursor-pointer"
+                                className="btn-sec-blue px-2 py-1 rounded-md text-[10px] transition-all flex items-center gap-1 active:scale-95 shadow cursor-pointer"
                                 title="Copy room code"
                             >
                                 <span>{codeCopied ? '✓' : '📋'}</span>
@@ -894,7 +894,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                             <button
                                 type="button"
                                 onClick={handleCopyInvite}
-                                className="px-2 py-1 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 rounded-md text-[10px] font-black text-cyan-200 transition-all flex items-center gap-1 active:scale-95 shadow cursor-pointer"
+                                className="btn-sec-blue px-2 py-1 rounded-md text-[10px] transition-all flex items-center gap-1 active:scale-95 shadow cursor-pointer"
                                 title="Copy invite link"
                             >
                                 <span>{copied ? '✓' : '🔗'}</span>
@@ -903,7 +903,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                             <button
                                 type="button"
                                 onClick={handleShare}
-                                className="px-1.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 rounded-md text-[10px] font-black text-emerald-200 transition-all flex items-center gap-1 active:scale-95 shadow cursor-pointer"
+                                className="px-1.5 py-1 bg-[#00ff66]/15 hover:bg-[#00ff66]/25 border border-[#00ff66]/55 rounded-md text-[10px] font-black text-[#00ff66] transition-all flex items-center gap-1 active:scale-95 shadow cursor-pointer"
                                 title="Share"
                             >
                                 <span>📤</span>
@@ -926,16 +926,16 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-1 min-w-0">
                                             <div className="relative shrink-0">
-                                                <div className="text-xs w-6 h-6 rounded-md bg-slate-950/80 border border-white/10 flex items-center justify-center">
+                                                <div className="text-xs w-6 h-6 rounded-md bg-[#02070A] border border-[#0297DE]/30 flex items-center justify-center">
                                                     {p ? p.avatar : '🤝'}
                                                 </div>
                                                 <div
-                                                    className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full border border-slate-950 ${
+                                                    className={`absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full border border-[#02070A] ${
                                                         p?.connected
-                                                            ? 'bg-emerald-400 animate-pulse'
+                                                            ? 'bg-[#00ff66] animate-pulse'
                                                             : p?.disconnectTime
-                                                            ? 'bg-amber-500'
-                                                            : 'bg-slate-700'
+                                                            ? 'bg-[#FC734D]'
+                                                            : 'bg-slate-600'
                                                     }`}
                                                 />
                                             </div>
@@ -946,13 +946,13 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                                         {seat.name}
                                                     </span>
                                                     {isMe && (
-                                                        <span className="text-[7px] font-black bg-cyan-400 text-slate-950 px-1 rounded">
+                                                        <span className="dice-silver-badge text-[7px] px-1 rounded">
                                                             YOU
                                                         </span>
                                                     )}
                                                 </div>
-                                                <div className="font-black text-[10px] text-white truncate max-w-[65px] sm:max-w-[90px]">
-                                                    {p ? p.name : <span className="text-slate-400 font-normal italic">Open (Bot)</span>}
+                                                <div className="font-black text-[10px] text-[#f8fafc] truncate max-w-[65px] sm:max-w-[90px]">
+                                                    {p ? p.name : <span className="text-slate-300 font-normal italic">Open (Bot)</span>}
                                                 </div>
                                             </div>
                                         </div>
@@ -966,8 +966,8 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                                     title={multiplayerClient.isSeatMuted(slotIdx) ? 'Unmute Player' : 'Mute Player Chat & Voice'}
                                                     className={`w-5 h-5 rounded-md border flex items-center justify-center text-[10px] cursor-pointer transition-all ${
                                                         multiplayerClient.isSeatMuted(slotIdx)
-                                                            ? 'bg-red-950/80 border-red-400/70 text-red-200'
-                                                            : 'bg-slate-800/80 border-slate-600 text-slate-200 hover:border-cyan-400'
+                                                            ? 'bg-[#02070A] border-[#ff1e42]/70 text-[#ff8866]'
+                                                            : 'bg-[#02070A] border-[#0297DE]/45 text-slate-200 hover:border-[#38bdf8]'
                                                     }`}
                                                 >
                                                     {multiplayerClient.isSeatMuted(slotIdx) ? '🔇' : '🔊'}
@@ -975,24 +975,24 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                             )}
                                             {p ? (
                                                 p.isHost ? (
-                                                    <span className="text-[7px] font-extrabold text-amber-300 bg-amber-400/10 px-1 py-0.2 rounded border border-amber-400/30">
+                                                    <span className="text-[7px] font-extrabold text-[#FC734D] bg-[#02070A] px-1 py-0.2 rounded border border-[#FC734D]/50">
                                                         Host
                                                     </span>
                                                 ) : p.isAI ? (
-                                                    <span className="text-[7px] font-extrabold text-slate-300 bg-slate-800/80 px-1 py-0.2 rounded border border-slate-700">
+                                                    <span className="text-[7px] font-extrabold text-slate-300 bg-[#02070A] px-1 py-0.2 rounded border border-[#0297DE]/30">
                                                         AI
                                                     </span>
                                                 ) : p.isReady ? (
-                                                    <span className="text-[7px] font-black text-emerald-300 bg-emerald-500/20 px-1 py-0.2 rounded border border-emerald-500/40">
+                                                    <span className="text-[7px] font-black text-[#00ff66] bg-[#00ff66]/15 px-1 py-0.2 rounded border border-[#00ff66]/50">
                                                         READY ✓
                                                     </span>
                                                 ) : (
-                                                    <span className="text-[7px] font-bold text-slate-300 bg-slate-800/60 px-1 py-0.2 rounded border border-slate-700">
+                                                    <span className="text-[7px] font-bold text-[#38bdf8] bg-[#02070A] px-1 py-0.2 rounded border border-[#0297DE]/35">
                                                         Joined
                                                     </span>
                                                 )
                                             ) : (
-                                                <span className="text-[7px] text-amber-300/80 bg-amber-400/10 px-1 py-0.2 rounded font-extrabold border border-amber-400/20">
+                                                <span className="text-[7px] text-[#ffb703] bg-[#02070A] px-1 py-0.2 rounded font-extrabold border border-[#ffb703]/30">
                                                     Auto-Bot
                                                 </span>
                                             )}
@@ -1000,33 +1000,33 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                     </div>
 
                                     {/* Wish Number / Bot Personality display for this player seat */}
-                                    <div className="flex items-center justify-between gap-1 pt-0.5 border-t border-white/5 text-[9px]">
+                                    <div className="flex items-center justify-between gap-1 pt-0.5 border-t border-[#0297DE]/20 text-[9px]">
                                         {(!p || p.isAI) ? (
                                             <>
-                                                <span className="text-cyan-300/80 font-bold shrink-0">🤖 Persona:</span>
+                                                <span className="text-[#38bdf8] font-bold shrink-0">🤖 Persona:</span>
                                                 {isHost ? (
                                                     <select
                                                         aria-label={`Seat ${slotIdx + 1} AI Personality`}
                                                         value={p?.personality || roomState.botPersonalities?.[slotIdx] || AI_PERSONALITIES[slotIdx % 4]}
                                                         onChange={(e) => multiplayerClient.setSeatPersonality(slotIdx, e.target.value as AIPersonality)}
-                                                        className="rounded border border-cyan-400/40 bg-slate-950 text-cyan-200 px-1 py-0 text-[9px] font-bold outline-none cursor-pointer"
+                                                        className="rounded border border-[#0297DE]/45 bg-[#02070A] text-[#38bdf8] px-1 py-0 text-[9px] font-bold outline-none cursor-pointer"
                                                     >
                                                         {AI_PERSONALITIES.map((per) => (
                                                             <option key={per} value={per}>{per}</option>
                                                         ))}
                                                     </select>
                                                 ) : (
-                                                    <span className="font-bold text-cyan-200 truncate">
+                                                    <span className="font-bold text-[#38bdf8] truncate">
                                                         {p?.personality || roomState.botPersonalities?.[slotIdx] || AI_PERSONALITIES[slotIdx % 4]}
                                                     </span>
                                                 )}
                                             </>
                                         ) : (
                                             <>
-                                                <span className="text-amber-300/80 font-bold flex items-center gap-0.5">
+                                                <span className="text-[#FC734D] font-bold flex items-center gap-0.5">
                                                     <span>✨ Wish:</span>
                                                 </span>
-                                                <span className="font-mono font-black text-amber-200">
+                                                <span className="font-mono font-black text-[#ffb703]">
                                                     {p?.wish ? `(${p.wish[0]}, ${p.wish[1]})` : isMe ? `(${wishDieA}, ${wishDieB})` : '(Set)'}
                                                 </span>
                                             </>
@@ -1046,17 +1046,17 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                     />
 
                     {/* Single Clean Turn Timer & Host Settings Bar (Bots + Secret Whispers) */}
-                    <div className="px-2 py-1 bg-slate-950/80 rounded-lg border border-white/10 flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+                    <div className="px-2 py-1 bg-[#02070A] rounded-lg border border-[#0297DE]/30 flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
                         <div className="flex items-center gap-1 text-slate-300 font-bold">
                             <span>⏱️ Timer:</span>
-                            <span className="text-cyan-300 font-extrabold">
+                            <span className="text-[#38bdf8] font-extrabold">
                                 {(roomState.turnTimeSec ?? 90) > 0 ? `${roomState.turnTimeSec ?? 90}s` : 'Off'}
                             </span>
                         </div>
                         <div className="flex items-center gap-2">
                             {isHost ? (
                                 <div className="flex gap-1 items-center">
-                                    <span className="text-[9px] text-slate-400">🤫 Whispers:</span>
+                                    <span className="text-[9px] text-slate-300">🤫 Whispers:</span>
                                     <button
                                         type="button"
                                         onClick={() => void multiplayerClient.toggleSecretWhispers(!roomState.secretWhispers)}
@@ -1067,28 +1067,28 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                         }
                                         className={`px-1.5 py-0.2 text-[9px] font-black rounded border cursor-pointer ${
                                             roomState.secretWhispers
-                                                ? 'bg-purple-500/25 border-purple-400 text-purple-200'
-                                                : 'bg-slate-900 border-slate-700 text-slate-300'
+                                                ? 'bg-[#c026ff]/25 border-[#c026ff] text-[#f8fafc]'
+                                                : 'bg-[#05121d] border-[#0297DE]/35 text-slate-300'
                                         }`}
                                     >
                                         {roomState.secretWhispers ? 'Hidden' : 'Transparent'}
                                     </button>
                                 </div>
                             ) : (
-                                <span className="text-[9px] text-purple-300/80 font-bold">
+                                <span className="text-[9px] text-[#c026ff] font-bold">
                                     🤫 {roomState.secretWhispers ? 'Hidden' : 'Transparent'}
                                 </span>
                             )}
                             {isHost ? (
                                 <div className="flex gap-1 items-center">
-                                    <span className="text-[9px] text-slate-400">🤖 Bots:</span>
+                                    <span className="text-[9px] text-slate-300">🤖 Bots:</span>
                                     <button
                                         type="button"
                                         onClick={() => multiplayerClient.toggleFillBots(!roomState.fillBots)}
                                         className={`px-1.5 py-0.2 text-[9px] font-black rounded border cursor-pointer ${
                                             roomState.fillBots
-                                                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                                                : 'bg-slate-900 border-slate-800 text-slate-500'
+                                                ? 'bg-[#0297DE]/25 border-[#0297DE] text-[#38bdf8]'
+                                                : 'bg-[#05121d] border-[#081f30] text-slate-400'
                                         }`}
                                     >
                                         {roomState.fillBots ? 'On' : 'Off'}
@@ -1099,8 +1099,8 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                     </div>
 
                     {/* Pre-Match Microphone Connection Status */}
-                    <div className="px-2 py-1 bg-slate-950/80 rounded-lg border border-white/10 flex items-center justify-between gap-2 text-[10px]">
-                        <span className={`font-bold truncate ${micGranted ? 'text-emerald-300' : micPermission === 'denied' ? 'text-red-300' : 'text-amber-200'}`}>
+                    <div className="px-2 py-1 bg-[#02070A] rounded-lg border border-[#0297DE]/30 flex items-center justify-between gap-2 text-[10px]">
+                        <span className={`font-bold truncate ${micGranted ? 'text-[#00ff66]' : micPermission === 'denied' ? 'text-[#ff8866]' : 'text-[#FC734D]'}`}>
                             🎤 {micGranted ? 'Microphone Connected for Voice & Whispers' : micPermission === 'denied' ? 'Microphone Permission Denied' : 'Microphone Not Connected Yet'}
                         </span>
                         <button
@@ -1109,8 +1109,8 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                             onClick={() => void requestMicrophonePermission()}
                             className={`px-2 py-0.5 rounded font-black text-[9px] cursor-pointer shrink-0 ${
                                 micGranted
-                                    ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200'
-                                    : 'bg-cyan-400 text-slate-950 hover:brightness-110'
+                                    ? 'bg-[#00ff66]/15 border border-[#00ff66]/55 text-[#00ff66]'
+                                    : 'btn-sec-blue'
                             }`}
                         >
                             {micChecking ? 'Checking...' : micGranted ? '✓ Connected' : 'Allow Mic'}
@@ -1122,7 +1122,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
 
                     {/* Error Banner */}
                     {errorMsg && (
-                        <div className="p-1 bg-red-950/60 border border-red-500/40 text-red-200 rounded-md text-[10px] font-bold flex items-center gap-1 shadow">
+                        <div className="p-1 bg-[#05121d] border border-[#ff1e42]/60 text-[#ff8866] rounded-md text-[10px] font-bold flex items-center gap-1 shadow">
                             <span>⚠️</span>
                             <span className="truncate">{errorMsg}</span>
                         </div>
@@ -1136,8 +1136,8 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                 onClick={() => multiplayerClient.toggleReady()}
                                 className={`flex-1 py-1.5 rounded-lg font-black text-xs uppercase tracking-wider transition-all shadow active:scale-[0.98] cursor-pointer ${
                                     roomState.players[myPlayerIndex]?.isReady
-                                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
-                                        : 'bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 hover:brightness-110 shadow-emerald-500/20'
+                                        ? 'btn-sec-blue'
+                                        : 'btn-cta-orange'
                                 }`}
                             >
                                 {roomState.players[myPlayerIndex]?.isReady ? 'Cancel Ready' : '✓ Ready'}
@@ -1149,11 +1149,11 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                 type="button"
                                 onClick={handleStartGame}
                                 disabled={loading}
-                                className="flex-1 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider shadow hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-1 cursor-pointer"
+                                className="btn-cta-orange flex-1 py-1.5 rounded-lg text-xs uppercase tracking-wider transition-all disabled:opacity-50 flex items-center justify-center gap-1 cursor-pointer"
                             >
                                 {loading ? (
                                     <>
-                                        <span className="w-3 h-3 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                                        <span className="w-3 h-3 border-2 border-[#02070A] border-t-transparent rounded-full animate-spin" />
                                         <span>Launching...</span>
                                     </>
                                 ) : (
@@ -1165,7 +1165,7 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                         <button
                             type="button"
                             onClick={handleGoBackToMainMenu}
-                            className="px-2.5 py-1.5 rounded-lg bg-red-950/50 border border-red-500/40 text-red-300 font-black hover:bg-red-900/50 transition-all text-xs tracking-wider uppercase active:scale-95 shadow cursor-pointer shrink-0"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#ff1e42]/20 border border-[#ff1e42]/55 text-[#ff8866] font-black hover:bg-[#ff1e42]/35 transition-all text-xs tracking-wider uppercase active:scale-95 shadow cursor-pointer shrink-0"
                             title="Leave and return to Main Menu"
                         >
                             ← Leave

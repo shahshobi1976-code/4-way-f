@@ -230,12 +230,12 @@ export function ScreenButtons({ gap = 6 }: { gap?: number }) {
                         title={titleText}
                         className={`flex items-center justify-center font-black leading-none rounded-full border transition-all select-none shadow-lg whitespace-nowrap ${
                             wishConsumedThisMatch
-                                ? 'border-white/15 bg-slate-900/75 text-white/40 cursor-not-allowed'
+                                ? 'border-[#0297DE]/20 bg-[#02070A]/80 text-[#94a3b8]/55 cursor-not-allowed'
                                 : isReadyToRoll
-                                ? 'pulse-wish border-amber-300 bg-gradient-to-r from-amber-400 to-orange-500 text-black scale-105 active:scale-95 cursor-pointer'
+                                ? 'pulse-wish btn-cta-orange scale-105 active:scale-95 cursor-pointer'
                                 : wishNums
-                                ? 'border-cyan-300/65 bg-slate-900/95 text-cyan-200 hover:border-amber-300 cursor-pointer'
-                                : 'border-amber-300/50 bg-slate-900/90 text-amber-200 hover:bg-slate-800 cursor-pointer'
+                                ? 'border-[#0297DE]/75 bg-[#02070A]/90 text-[#38bdf8] hover:border-[#FC734D] cursor-pointer'
+                                : 'border-[#FC734D]/60 bg-[#02070A]/90 text-[#FC734D] hover:bg-[#05121d] cursor-pointer'
                         }`}
                         style={{
                             height: landscape ? U(23) : U(20),
@@ -254,7 +254,7 @@ export function ScreenButtons({ gap = 6 }: { gap?: number }) {
                             onClick={() => setWishPromptOpen(true)}
                             aria-label="Change Lucky Wish"
                             title="Change Lucky Wish (Watch Ad • resets 4-roll delay)"
-                            className="flex items-center justify-center rounded-full border border-cyan-400/60 bg-slate-950/90 text-cyan-200 hover:bg-cyan-500/25 font-black leading-none cursor-pointer shadow"
+                            className="flex items-center justify-center rounded-full border border-[#0297DE]/65 bg-[#02070A]/90 text-[#38bdf8] hover:bg-[#081f30] font-black leading-none cursor-pointer shadow"
                             style={{
                                 width: landscape ? U(23) : U(20),
                                 height: landscape ? U(23) : U(20),
@@ -268,18 +268,18 @@ export function ScreenButtons({ gap = 6 }: { gap?: number }) {
 
                 {wishPromptOpen && !wishConsumedThisMatch && (
                     <div
-                        className="pointer-events-auto fixed inset-0 z-55 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 select-none"
+                        className="pointer-events-auto fixed inset-0 z-55 flex items-center justify-center bg-[#02070A]/82 backdrop-blur-sm p-4 select-none"
                         onClick={() => setWishPromptOpen(false)}
                     >
                         <div
-                            className="pop relative z-10 w-full max-w-sm rounded-3xl border-2 border-amber-400/75 bg-gradient-to-b from-[#171c3d] via-[#0e132c] to-[#070a18] p-5 text-center shadow-[0_0_55px_rgba(245,158,11,0.4)]"
+                            className="frost-box pop relative z-10 w-full max-w-sm rounded-3xl border-2 border-[#0297DE]/75 p-5 text-center shadow-[0_0_55px_rgba(2,151,222,0.35)]"
                             onClick={(e) => e.stopPropagation()}
                         >
                             <div className="text-3xl mb-1.5">✨</div>
-                            <div className="font-black text-amber-300 text-lg tracking-wide">
+                            <div className="font-black text-[#FC734D] text-lg tracking-wide">
                                 {wishNums ? `Lucky Wish (${wishNums[0]}, ${wishNums[1]})` : 'Lucky Wish'}
                             </div>
-                            <p className="text-white/80 text-xs sm:text-sm mt-1.5 leading-relaxed">
+                            <p className="text-[#f8fafc]/85 text-xs sm:text-sm mt-1.5 leading-relaxed">
                                 {wishNums
                                     ? isReadyToRoll
                                         ? `Your Wish (${wishNums[0]}, ${wishNums[1]}) is ready! Watch an Ad to Roll the Wish (one-time use—no more Wish after rolling), or Change the Wish.`
@@ -298,8 +298,8 @@ export function ScreenButtons({ gap = 6 }: { gap?: number }) {
                                             onClick={watchAdToRollWish}
                                             className={`w-full rounded-2xl font-black py-2.5 px-4 text-xs sm:text-sm transition-all ${
                                                 isReadyToRoll
-                                                    ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 hover:brightness-110 active:scale-95 text-slate-950 shadow-lg cursor-pointer'
-                                                    : 'bg-white/10 border border-white/15 text-white/45 cursor-not-allowed'
+                                                    ? 'btn-cta-orange active:scale-95 cursor-pointer'
+                                                    : 'bg-[#05121d] border border-[#0297DE]/25 text-[#94a3b8]/60 cursor-not-allowed'
                                             }`}
                                         >
                                             {isReadyToRoll
@@ -312,7 +312,7 @@ export function ScreenButtons({ gap = 6 }: { gap?: number }) {
                                         <button
                                             type="button"
                                             onClick={() => watchAdForWishPicker('wish_change')}
-                                            className="w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:brightness-110 active:scale-95 text-slate-950 font-black py-2.5 px-4 text-xs sm:text-sm shadow-lg cursor-pointer"
+                                            className="btn-sec-blue w-full rounded-2xl active:scale-95 font-black py-2.5 px-4 text-xs sm:text-sm cursor-pointer"
                                         >
                                             🎬 Change the Wish (Watch Ad • 4-Roll Wait)
                                         </button>
@@ -321,7 +321,7 @@ export function ScreenButtons({ gap = 6 }: { gap?: number }) {
                                     <button
                                         type="button"
                                         onClick={() => watchAdForWishPicker('wish_set')}
-                                        className="w-full rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 hover:brightness-110 active:scale-95 text-slate-950 font-black py-2.5 px-4 text-xs sm:text-sm shadow-lg cursor-pointer"
+                                        className="btn-cta-orange w-full rounded-2xl active:scale-95 font-black py-2.5 px-4 text-xs sm:text-sm cursor-pointer"
                                     >
                                         🎬 Set the Wish (Watch Ad)
                                     </button>
@@ -330,7 +330,7 @@ export function ScreenButtons({ gap = 6 }: { gap?: number }) {
                                 <button
                                     type="button"
                                     onClick={() => setWishPromptOpen(false)}
-                                    className="w-full rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold py-2 px-4 text-xs cursor-pointer"
+                                    className="w-full rounded-2xl bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/35 text-[#f8fafc] font-bold py-2 px-4 text-xs cursor-pointer"
                                 >
                                     Cancel
                                 </button>
@@ -365,7 +365,7 @@ export function ScreenButtons({ gap = 6 }: { gap?: number }) {
                     size={24}
                     onClick={toggleChat}
                     title="Chat & Emoji Reactions"
-                    className={chatOpen ? "!border-cyan-400 !bg-cyan-500/30 text-cyan-200 ring-2 ring-cyan-400/50" : ""}
+                    className={chatOpen ? "!border-[#38bdf8] !bg-[#0297DE]/30 text-[#f8fafc] ring-2 ring-[#0297DE]/50" : ""}
                 >
                     💬
                 </RoundBtn>
@@ -485,15 +485,15 @@ function VoiceNoteButton({ size = 48, pillBelow = true }: { size?: number; pillB
         <div className="relative flex items-center">
             {recording && (
                 <div
-                    className={`absolute z-40 px-2.5 py-1 rounded-full bg-red-950/95 border border-red-400 text-white shadow-xl flex items-center gap-1.5 whitespace-nowrap select-none ${
+                    className={`absolute z-40 px-2.5 py-1 rounded-full bg-[#02070A]/95 border border-[#ff1e42] text-[#f8fafc] shadow-xl flex items-center gap-1.5 whitespace-nowrap select-none ${
                         pillBelow ? 'top-full left-0 mt-2' : 'bottom-full right-0 mb-2'
                     }`}
                     style={{ fontSize: U(11) }}
                 >
-                    <span className="w-2 h-2 rounded-full bg-red-400 animate-ping" />
-                    <span className="font-mono font-black text-red-200">{secText}s / 6.5s</span>
-                    <div className="w-8 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                        <div className="h-full bg-emerald-400 transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
+                    <span className="w-2 h-2 rounded-full bg-[#ff1e42] animate-ping" />
+                    <span className="font-mono font-black text-[#ff8866]">{secText}s / 6.5s</span>
+                    <div className="w-8 h-1.5 bg-[#05121d] rounded-full overflow-hidden border border-[#0297DE]/30">
+                        <div className="h-full bg-[#00ff66] transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
                     </div>
                     <button
                         type="button"
@@ -526,28 +526,28 @@ function VoiceNoteButton({ size = 48, pillBelow = true }: { size?: number; pillB
                 }
                 className={
                     recording
-                        ? '!border-red-400 !bg-red-600/90 text-white ring-2 ring-red-400/70 animate-pulse'
+                        ? '!border-[#ff1e42] !bg-[#ff1e42]/85 text-white ring-2 ring-[#ff1e42]/70 animate-pulse'
                         : sending
-                        ? '!border-amber-400 !bg-amber-500/30 text-amber-200 opacity-80'
+                        ? '!border-[#ffb703] !bg-[#ffb703]/25 text-[#ffb703] opacity-85'
                         : micPermission === 'granted'
-                        ? 'text-emerald-200 !border-emerald-400/60'
+                        ? 'text-[#00ff66] !border-[#00ff66]/60'
                         : micPermission === 'denied'
-                        ? 'text-red-300 !border-red-400/60'
-                        : 'text-cyan-200'
+                        ? 'text-[#ff8866] !border-[#FC734D]/65'
+                        : 'text-[#38bdf8]'
                 }
             >
                 {sending ? '⏳' : recording ? '⏹' : '🎤'}
             </RoundBtn>
             {!recording && !sending && (
                 <span
-                    className={`pointer-events-none absolute -top-0.5 -right-0.5 rounded-full border border-slate-950 ${
+                    className={`pointer-events-none absolute -top-0.5 -right-0.5 rounded-full border border-[#02070A] ${
                         size >= 40 ? 'w-3 h-3' : 'w-2 h-2'
                     } ${
                         micPermission === 'granted'
-                            ? 'bg-emerald-400'
+                            ? 'bg-[#00ff66]'
                             : micPermission === 'denied'
-                            ? 'bg-red-500'
-                            : 'bg-amber-400 animate-pulse'
+                            ? 'bg-[#ff1e42]'
+                            : 'bg-[#FC734D] animate-pulse'
                     }`}
                 />
             )}
@@ -616,7 +616,7 @@ export function FloatingControls() {
                         label={aiMute ? 'Unmute AI Voice' : 'Mute AI Voice'}
                         onClick={toggleAiMute}
                         title={aiMute ? 'AI Voice is MUTED (Click to Unmute AI Talk)' : 'AI Voice is ACTIVE (Click to Mute AI Talk Only)'}
-                        className={aiMute ? '!border-amber-400 !bg-red-950/85 text-amber-300 ring-2 ring-amber-400/50' : ''}
+                        className={aiMute ? '!border-[#FC734D] !bg-[#05121d] text-[#FC734D] ring-2 ring-[#FC734D]/55' : ''}
                     >
                         {aiMute ? '🔇' : '🎙️'}
                     </RoundBtn>
@@ -629,7 +629,7 @@ export function FloatingControls() {
                         size={iconSize}
                         onClick={toggleChat}
                         title="Chat & Emoji Reactions"
-                        className={chatOpen ? '!border-cyan-400 !bg-cyan-500/30 text-cyan-200 ring-2 ring-cyan-400/50' : ''}
+                        className={chatOpen ? '!border-[#38bdf8] !bg-[#0297DE]/35 text-[#f8fafc] ring-2 ring-[#0297DE]/60' : ''}
                     >
                         💬
                     </RoundBtn>
@@ -659,7 +659,7 @@ export function FloatingControls() {
                         label={aiMute ? 'Unmute AI Voice' : 'Mute AI Voice'}
                         onClick={toggleAiMute}
                         title={aiMute ? 'AI Voice is MUTED (Click to Unmute AI Talk)' : 'AI Voice is ACTIVE (Click to Mute AI Talk Only)'}
-                        className={aiMute ? '!border-amber-400 !bg-red-950/85 text-amber-300 ring-2 ring-amber-400/50' : ''}
+                        className={aiMute ? '!border-[#FC734D] !bg-[#05121d] text-[#FC734D] ring-2 ring-[#FC734D]/55' : ''}
                     >
                         {aiMute ? '🔇' : '🎙️'}
                     </RoundBtn>
@@ -685,7 +685,7 @@ export function FloatingControls() {
                         size={iconSize}
                         onClick={toggleChat}
                         title="Chat & Emoji Reactions"
-                        className={chatOpen ? '!border-cyan-400 !bg-cyan-500/30 text-cyan-200 ring-2 ring-cyan-400/50' : ''}
+                        className={chatOpen ? '!border-[#38bdf8] !bg-[#0297DE]/35 text-[#f8fafc] ring-2 ring-[#0297DE]/60' : ''}
                     >
                         💬
                     </RoundBtn>

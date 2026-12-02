@@ -494,7 +494,7 @@ export const BG_NAMES = [
     'Golden Palace',
 ];
 export const BG_BASE = [
-    0x0a0d26,
+    0x02070a,
     0x0f4a28,
     0x05071a,
     0x083e75,
@@ -665,21 +665,21 @@ export function drawBackground(g: Graphics, P: Proj, idx: number, scale: number,
     const { wx0, wx1, wy0, wy1 } = computeWorldBounds(view);
     const w = Math.max(1, scale * 0.06);
     switch (idx) {
-        case 0: { // Cyber Space Circuit (fullscreen edge-to-edge)
+        case 0: { // Cyber Space Circuit (fullscreen edge-to-edge: Midnight Black + Electric Blue + Cantaloupe accents)
             // 1. Ambient corner & center glows in screen space
             if (W > 0 && H > 0) {
                 const glowR = Math.max(W, H) * 0.36;
-                g.circle(W * 0.10, H * 0.14, glowR).fill({ color: 0x6366f1, alpha: 0.18 });
-                g.circle(W * 0.90, H * 0.14, glowR * 1.05).fill({ color: 0x7c3aed, alpha: 0.16 });
-                g.circle(W * 0.12, H * 0.88, glowR).fill({ color: 0x3b82f6, alpha: 0.18 });
-                g.circle(W * 0.88, H * 0.88, glowR * 1.05).fill({ color: 0x6366f1, alpha: 0.20 });
+                g.circle(W * 0.10, H * 0.14, glowR).fill({ color: 0x0297de, alpha: 0.15 });
+                g.circle(W * 0.90, H * 0.14, glowR * 1.05).fill({ color: 0x081f30, alpha: 0.32 });
+                g.circle(W * 0.12, H * 0.88, glowR).fill({ color: 0x05121d, alpha: 0.35 });
+                g.circle(W * 0.88, H * 0.88, glowR * 1.05).fill({ color: 0xfc734d, alpha: 0.10 });
             } else {
-                disc(g, P, LO + 2, LO + 2, 7, 0x6366f1, 0.2);
-                disc(g, P, HI - 2, LO + 2, 8, 0x7c3aed, 0.18);
-                disc(g, P, LO + 3, HI - 2, 7, 0x3b82f6, 0.2);
-                disc(g, P, HI - 2, HI - 2, 8, 0x6366f1, 0.22);
+                disc(g, P, LO + 2, LO + 2, 7, 0x0297de, 0.18);
+                disc(g, P, HI - 2, LO + 2, 8, 0x081f30, 0.30);
+                disc(g, P, LO + 3, HI - 2, 7, 0x05121d, 0.32);
+                disc(g, P, HI - 2, HI - 2, 8, 0xfc734d, 0.12);
             }
-            disc(g, P, 7.5, 7.5, 12, 0x1d4ed8, 0.15, W, H);
+            disc(g, P, 7.5, 7.5, 12, 0x081f30, 0.25, W, H);
 
             // 2. Tech dot matrix grid spanning entire visible world
             const dotStep = 1.6;
@@ -688,7 +688,7 @@ export function drawBackground(g: Graphics, P: Proj, idx: number, scale: number,
             for (let x = dxStart; x <= wx1; x += dotStep) {
                 for (let y = dyStart; y <= wy1; y += dotStep) {
                     const isLit = Math.abs(Math.sin(x * 12.3 + y * 7.1)) > 0.82;
-                    disc(g, P, x, y, isLit ? 0.08 : 0.045, isLit ? 0x00f0ff : 0x2563eb, isLit ? 0.65 : 0.25, W, H);
+                    disc(g, P, x, y, isLit ? 0.08 : 0.045, isLit ? 0x38bdf8 : 0x0297de, isLit ? 0.60 : 0.22, W, H);
                 }
             }
 
@@ -723,16 +723,17 @@ export function drawBackground(g: Graphics, P: Proj, idx: number, scale: number,
                 [[-5, 19], [-5, -4]],
             ];
 
-            for (const c of circuits) {
+            circuits.forEach((c, idxTrace) => {
                 line(g, P, c, w * 2.2, 0x0284c7, 0.45, W, H);
-                line(g, P, c, w * 1.1, 0x00f0ff, 0.9, W, H);
+                line(g, P, c, w * 1.1, 0x0297de, 0.88, W, H);
                 const start = c[0];
                 const end = c[c.length - 1];
-                disc(g, P, start[0], start[1], 0.22, 0x0284c7, 0.7, W, H);
-                disc(g, P, start[0], start[1], 0.12, 0xffffff, 0.95, W, H);
-                disc(g, P, end[0], end[1], 0.22, 0x00f0ff, 0.75, W, H);
-                disc(g, P, end[0], end[1], 0.12, 0xffffff, 0.95, W, H);
-            }
+                const nodeColor = idxTrace % 4 === 0 ? 0xfc734d : 0x38bdf8;
+                disc(g, P, start[0], start[1], 0.22, 0x0284c7, 0.72, W, H);
+                disc(g, P, start[0], start[1], 0.11, 0xf8fafc, 0.95, W, H);
+                disc(g, P, end[0], end[1], 0.22, nodeColor, 0.78, W, H);
+                disc(g, P, end[0], end[1], 0.11, 0xf8fafc, 0.95, W, H);
+            });
             break;
         }
         case 1: // casino felt with gold border + fullscreen mottling
