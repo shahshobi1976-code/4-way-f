@@ -10,6 +10,7 @@ import {
     getPawnPath,
     getTokenPathWorldDir,
     isLoneTokenOnTrack,
+    getFinalOutsideRunnerIdx,
     isTwoColoredTokensExactGulTurn,
     resolvePawnTapMove,
     resolveAutoPlayGulAction,
@@ -18,6 +19,9 @@ import {
     newTokens,
     legalMoves,
     legalMovesForTurn,
+    getLegalMoves,
+    canMovePawn,
+    canAnyPawnMove,
     findCombinedSprintMove,
     legalCombinedSprintMoves,
     maxCaptures,
@@ -81,6 +85,13 @@ import {
     getTokenDisplayBadge,
 } from '../src/game/tokenCanvasPreview';
 import { buildCelebrationCanvasPalette } from '../src/ui/CelebrationCanvas';
+import {
+    MARVEL_VFX_FRAGMENT_SHADER,
+    MARVEL_VFX_VERTEX_SHADER,
+    computeMarvelVictoryCameraShake,
+    createMarvelVfxRenderer,
+    getMarvelHeroShaderIndex,
+} from '../src/game/marvelVfxShader';
 import { playCharacterAction } from '../src/game/sfx';
 import {
     areAllDailyMissionsComplete,
@@ -904,9 +915,11 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
         const dyOpp = (pipPts[5] + pipPts[19]) / 2 - cyPip;
         assert(Math.hypot(dxOpp, dyOpp) < 1e-6, 'Projected side-face pip stays centered and balanced in its 3D face plane');
     }
-    assert(BGM_TRACKS.length === 10, `10 Bundled MP3 BGM tracks registered (got ${BGM_TRACKS.length})`);
+    assert(BGM_TRACKS.length === 11, `11 BGM tracks registered (10 MP3 + Superhero Orchestra, got ${BGM_TRACKS.length})`);
     assert(BGM_TRACKS.some((t) => t.id === DEFAULT_BGM_TRACK), 'DEFAULT_BGM_TRACK matches a valid bundled soundtrack');
+    assert(BGM_TRACKS.some((t) => t.id === 'heroic-cinema' && t.url === 'synth:heroic-cinema'), 'Superhero Orchestra track uses WebAudio synthesizer');
     for (const track of BGM_TRACKS) {
+        if (track.url.startsWith('synth:')) continue;
         const audioPath = path.resolve(process.cwd(), 'public', track.url.replace(/^\//, ''));
         assert(fs.existsSync(audioPath), `Bundled BGM audio file exists: ${track.url}`);
     }
@@ -1349,6 +1362,29 @@ async function runAsyncRoomCodeTests() {
                 g9Card.content.includes('PASS'),
             'HOW_TO_PLAY_CARDS Guide 9 accurately documents Gul vs Pass, 2+ multi-token direct entry, and timeout Auto-Pass',
         );
+        const w4Card = HOW_TO_PLAY_CARDS.find((c) => c.stepNumber === 4);
+        const g2Card = HOW_TO_PLAY_CARDS.find((c) => c.guideNumber === 2);
+        const g13Card = HOW_TO_PLAY_CARDS.find((c) => c.guideNumber === 13);
+        assert(
+            !!w4Card && w4Card.bullets?.some((b) => b.includes('6+4') && b.includes('6+2')) === true,
+            'HOW_TO_PLAY_CARDS Step 4 accurately documents 6+4 and 6+2 Full-Roll Entry & Win Guard examples',
+        );
+        assert(
+            !!g2Card &&
+                g2Card.content.includes('final 4th outside token') &&
+                g2Card.content.includes('USE total'),
+            'HOW_TO_PLAY_CARDS Guide 2 accurately documents Full-Roll Entry Rule & Final Outside Runner combined sprint',
+        );
+        assert(
+            !!g13Card && g13Card.content.includes('no unspent dice left behind'),
+            'HOW_TO_PLAY_CARDS Guide 13 accurately documents Full-Roll win validation',
+        );
+        const urCards = buildHowToPlayCards('ur');
+        const urG2 = urCards.find((c) => c.guideNumber === 2);
+        assert(
+            !!urG2 && urG2.content.includes('56') && urG2.title.includes('مکمل رول'),
+            'Urdu How To Play Guide 2 accurately documents Full-Roll Entry & Final Outside Runner rule',
+        );
         // 27: Token path facing direction (base yard, track, turns, coloured stretch & Centre Home)
         const expectedInwardDirs: [number, number][] = [
             [1, 0],  // Seat 0 Red -> faces Right
@@ -1628,18 +1664,20 @@ async function runAsyncRoomCodeTests() {
         const matchIron = [0, 1, 2, 3].map((s) => resolveMatchSeatTokenKind('hero_iron', s, [false, true, true, true], 12));
         assert(matchIron[0] === 'hero_iron' && new Set(matchIron).size === 4 && matchIron.every((k) => isMarvelHeroKind(k)), 'resolveMatchSeatTokenKind(hero_iron) keeps seat 0 Iron Man and gives AI seats 3 distinct Marvel heroes');
 
-        // Locomotion profiles across all 10 Marvel Heroes
+        // Locomotion profiles across all 10 Marvel Heroes (ZERO vertical idle jumping!)
         for (const flyHero of ['hero_iron', 'hero_thor', 'hero_strange', 'hero_scarlet'] as const) {
-            assert(getTokenLocomotion(flyHero).mode === 'fly', `${flyHero} uses fly locomotion`);
+            const loco = getTokenLocomotion(flyHero);
+            assert(loco.mode === 'fly' && loco.movableBounce === 0, `${flyHero} uses continuous fly locomotion with zero idle jump`);
         }
-        for (const hopHero of ['hero_hulk', 'hero_spidey'] as const) {
-            assert(getTokenLocomotion(hopHero).mode === 'hop', `${hopHero} uses hop locomotion`);
-        }
+        assert(getTokenLocomotion('hero_spidey').mode === 'swing' && getTokenLocomotion('hero_spidey').movableBounce === 0, 'hero_spidey uses acrobatic web-swing locomotion with zero idle jump');
+        assert(getTokenLocomotion('hero_hulk').mode === 'leap' && getTokenLocomotion('hero_hulk').movableBounce === 0, 'hero_hulk uses heavy Gamma Leap locomotion with zero idle jump');
         for (const walkHero of ['hero_cap', 'hero_panther', 'hero_widow', 'hero_wolverine'] as const) {
-            assert(getTokenLocomotion(walkHero).mode === 'walk', `${walkHero} uses walk locomotion`);
+            const loco = getTokenLocomotion(walkHero);
+            assert(loco.mode === 'walk' && loco.hop === 0 && loco.movableBounce === 0, `${walkHero} uses grounded sprint locomotion with zero hop/bounce`);
         }
+        assert(BGM_TRACKS.some((tr) => tr.id === 'heroic-cinema'), 'BGM_TRACKS includes synthesized Superhero Orchestra track');
 
-        // Mock Canvas2D context verifying Canvas2D adapter + all 10 Marvel hero drawers + ground aura + Full-Screen celebration draw calls
+        // Mock Canvas2D context verifying Canvas2D adapter + all 10 Marvel hero drawers + ground aura + Full-Screen cartoon portraits
         let drawOps = 0;
         const fakeGrad = { addColorStop() {} };
         const fakeCtx = {
@@ -1649,6 +1687,9 @@ async function runAsyncRoomCodeTests() {
             lineWidth: 1,
             lineCap: 'round',
             lineJoin: 'round',
+            font: '900 16px sans-serif',
+            textAlign: 'center',
+            textBaseline: 'middle',
             save() {},
             restore() {},
             translate() {},
@@ -1660,6 +1701,8 @@ async function runAsyncRoomCodeTests() {
             closePath() {},
             moveTo() {},
             lineTo() {},
+            quadraticCurveTo() {},
+            bezierCurveTo() {},
             arc() { drawOps++; },
             ellipse() { drawOps++; },
             rect() { drawOps++; },
@@ -1668,6 +1711,7 @@ async function runAsyncRoomCodeTests() {
             stroke() { drawOps++; },
             fillRect() { drawOps++; },
             strokeRect() { drawOps++; },
+            fillText() { drawOps++; },
             createRadialGradient() { return fakeGrad; },
             createLinearGradient() { return fakeGrad; },
         } as unknown as CanvasRenderingContext2D;
@@ -1702,16 +1746,18 @@ async function runAsyncRoomCodeTests() {
         drawMarvelHeroGroundAura(gfx, 0x00bcd4, 1.2, true, false);
         assert(drawOps > beforeAura + 10, 'drawMarvelHeroGroundAura draws seat-colored pedestal glow');
 
-        const beforeCel = drawOps;
-        drawFullScreenTokenCelebration(fakeCtx, 1280, 720, {
-            charId: 'hero_thor',
-            seatColor: 0x00bcd4,
-            gender: 'boy',
-            timeSec: 1.1,
-            progress: 0.5,
-            kind: 'victory',
-        });
-        assert(drawOps > beforeCel + 30, 'drawFullScreenTokenCelebration renders spotlight + hero VFX + equipped token onto Canvas2D');
+        for (const hero of MARVEL_HERO_KINDS) {
+            const beforeCel = drawOps;
+            drawFullScreenTokenCelebration(fakeCtx, 1280, 720, {
+                charId: hero,
+                seatColor: 0x00bcd4,
+                gender: 'boy',
+                timeSec: 1.1,
+                progress: 0.5,
+                kind: hero === 'hero_hulk' ? 'center_home' : 'victory',
+            });
+            assert(drawOps > beforeCel + 35, `drawFullScreenTokenCelebration renders movie-accurate cartoon portrait & hero VFX for ${hero}`);
+        }
 
         // Store triggerTokenCelebration & clearTokenCelebration
         store.patchSettings({ tokenStyle: 'hero_mix' });
@@ -1895,6 +1941,250 @@ async function runAsyncRoomCodeTests() {
             'Insufficient Streak Gems returns helpful shortage message',
         );
         resetProgressionForTest();
+    }
+
+    // Test 30: Marvel Hero 3D-Cinematic WebGL Shader Celebration, Camera Shake & Headless Fallback
+    {
+        const indices = MARVEL_HERO_KINDS.map((k) => getMarvelHeroShaderIndex(k));
+        assert(
+            new Set(indices).size === 10 && indices[0] === 0 && indices[9] === 9,
+            'getMarvelHeroShaderIndex maps all 10 Marvel Heroes to unique indices 0..9',
+        );
+
+        for (const uniform of ['u_time', 'u_resolution', 'u_heroIdx', 'u_seatColor', 'u_heroColor', 'u_impact', 'u_shake']) {
+            assert(
+                MARVEL_VFX_FRAGMENT_SHADER.includes(uniform),
+                `MARVEL_VFX_FRAGMENT_SHADER declares uniform ${uniform}`,
+            );
+        }
+        assert(
+            MARVEL_VFX_VERTEX_SHADER.includes('a_pos') &&
+                MARVEL_VFX_FRAGMENT_SHADER.includes('voronoiEdge') &&
+                MARVEL_VFX_FRAGMENT_SHADER.includes('hid == 0') &&
+                MARVEL_VFX_FRAGMENT_SHADER.includes('hid == 2') &&
+                MARVEL_VFX_FRAGMENT_SHADER.includes('hid == 3'),
+            'GLSL shaders include procedural Voronoi crater fissures, Mjolnir arc bolts, and repulsor flare branches',
+        );
+
+        const hulkSlam = computeMarvelVictoryCameraShake('hero_hulk', 0.05, false);
+        const thorStrike = computeMarvelVictoryCameraShake('hero_thor', 0.05, false);
+        const hulkReduced = computeMarvelVictoryCameraShake('hero_hulk', 0.05, true);
+        assert(
+            Math.hypot(hulkSlam.x, hulkSlam.y) > 4 && hulkSlam.impactPulse > 0.7,
+            'Hulk seismic slam generates intense screen shake and impactPulse',
+        );
+        assert(
+            Math.hypot(thorStrike.x, thorStrike.y) > 2 && thorStrike.impactPulse > 0.6,
+            'Thor Mjolnir strike generates lightning thunderclap screen shake',
+        );
+        assert(
+            hulkReduced.x === 0 && hulkReduced.y === 0 && hulkReduced.rotDeg === 0,
+            'reducedMotion disables camera shake displacement',
+        );
+
+        let fallbackFillOps = 0;
+        const fake2dCtx = {
+            setTransform() {},
+            clearRect() {},
+            save() {},
+            restore() {},
+            fillRect() { fallbackFillOps++; },
+            createRadialGradient() { return { addColorStop() {} }; },
+            globalAlpha: 1,
+            fillStyle: '',
+        };
+        const fakeCanvas = {
+            width: 800,
+            height: 600,
+            clientWidth: 800,
+            clientHeight: 600,
+            getContext(kind: string) {
+                return kind === '2d' ? fake2dCtx : null;
+            },
+        } as unknown as HTMLCanvasElement;
+
+        const vfxCtrl = createMarvelVfxRenderer(fakeCanvas);
+        assert(vfxCtrl.backend === 'canvas2d', 'createMarvelVfxRenderer falls back cleanly to canvas2d when WebGL is unavailable');
+        vfxCtrl.resize(1280, 720, 2);
+        for (const hero of MARVEL_HERO_KINDS) {
+            const shake = vfxCtrl.render(0.42, hero, 0xe53935, getMarvelHeroAccent(hero), false);
+            assert(typeof shake.impactPulse === 'number' && shake.impactPulse >= 0, `createMarvelVfxRenderer renders ${hero} cleanly`);
+        }
+        assert(fallbackFillOps >= 10, 'Fallback renderer paints radial superhero aura backdrop for all 10 heroes');
+        vfxCtrl.destroy();
+    }
+
+    // Test 31: Full-Roll Total Entry Rule (Lone Runner, Final Winning Entry, Dead Remaining Die) & Final Outside Runner Combined Sprint
+    {
+        const active4 = [true, true, true, true];
+
+        // 31A: 3 tokens in colored path/home ([50, 55, 56, 56]), 4th outside token 6 steps from Gul (50) with [6, 4] or [6, 2]
+        // Single 6 MUST be blocked (other die 4/2 unspendable & overshoots total 10/8) -> 0 legal moves, turn passes
+        for (const roll of [
+            [6, 4],
+            [6, 2],
+        ] as [number, number][]) {
+            const b = newTokens();
+            b[0] = [50, 55, HOME, HOME];
+            assert(getFinalOutsideRunnerIdx(b, 0) === 0, `getFinalOutsideRunnerIdx returns 0 for [${b[0].join(',')}]`);
+            const moves = getLegalMoves(b, 0, roll, [false, false], active4);
+            assert(
+                moves.length === 0 && !canAnyPawnMove(b, 0, roll, [false, false], active4),
+                `[${roll[0]},${roll[1]}] with [50,55,56,56] blocks single-die win leaving remaining die unspent`,
+            );
+            assert(
+                !canMovePawn(b, 0, 0, roll, [false, false], active4, 0),
+                `canMovePawn blocks single die ${roll[0]} on final outside runner 0`,
+            );
+        }
+
+        // 31B: Inner token spends the smaller die first -> THEN remaining 6 wins cleanly!
+        // [50, 52, 56, 56] + [6, 4]: tok 0 single 6 & 4 blocked; tok 1 (52 + 4 -> 56) legal first; then tok 0 (50 + 6 -> 56) wins!
+        {
+            const b = newTokens();
+            b[0] = [50, 52, HOME, HOME];
+            const roll: [number, number] = [6, 4];
+            const mBefore = legalMovesForTurn(b, 0, roll, [false, false], active4);
+            assert(
+                !mBefore.some((m) => m.tok === 0),
+                '[50,52,56,56] + [6,4] blocks outside tok 0 from entering colored stretch/Gul with single die',
+            );
+            assert(
+                mBefore.length === 1 && mBefore[0].tok === 1 && mBefore[0].die === 1 && mBefore[0].to === HOME,
+                '[50,52,56,56] + [6,4] allows inner tok 1 (52 + 4 -> 56) first so die 6 remains usable by tok 0',
+            );
+
+            // Simulate playing inner tok 1 -> 56
+            b[0][1] = HOME;
+            const mAfter = legalMovesForTurn(b, 0, roll, [false, true], active4);
+            assert(
+                mAfter.length === 1 && mAfter[0].tok === 0 && mAfter[0].die === 0 && mAfter[0].to === HOME,
+                'After inner tok 1 spends 4, outside tok 0 legally spends remaining 6 to reach Centre Home and win',
+            );
+        }
+
+        // Same inner-first sequence for [50, 54, 56, 56] + [6, 2]
+        {
+            const b = newTokens();
+            b[0] = [50, 54, HOME, HOME];
+            const roll: [number, number] = [6, 2];
+            const mBefore = legalMovesForTurn(b, 0, roll, [false, false], active4);
+            assert(
+                !mBefore.some((m) => m.tok === 0) &&
+                    mBefore.some((m) => m.tok === 1 && m.die === 1 && m.to === HOME),
+                '[50,54,56,56] + [6,2] blocks tok 0 single 6/2 and requires inner tok 1 (54 + 2 -> 56) first',
+            );
+        }
+
+        // 31C: Final outside runner CAN enter colored path / Gul via full 'combined' sprint ([6, 4] = 10 or [6, 2] = 8)
+        for (const scenario of [
+            { startPos: 46, roll: [6, 4] as [number, number], expectedCombinedTo: HOME, blockedSingleDie: 0 }, // 46+6=52 blocked
+            { startPos: 48, roll: [6, 2] as [number, number], expectedCombinedTo: HOME, blockedSingleDie: 0 }, // 48+6=54 blocked
+            { startPos: 45, roll: [6, 4] as [number, number], expectedCombinedTo: 55, blockedSingleDie: 0 },   // 45+6=51 blocked
+        ]) {
+            const b = newTokens();
+            b[0] = [scenario.startPos, 53, 55, HOME];
+            assert(getFinalOutsideRunnerIdx(b, 0) === 0, `getFinalOutsideRunnerIdx identifies tok 0 at ${scenario.startPos}`);
+            const moves = legalMovesForTurn(b, 0, scenario.roll, [false, false], active4);
+            assert(
+                !moves.some((m) => m.tok === 0 && m.die === scenario.blockedSingleDie),
+                `At ${scenario.startPos} with [${scenario.roll.join(',')}], single die ${scenario.roll[0]} premature win is blocked`,
+            );
+            const comb = moves.find((m) => m.tok === 0 && m.die === 2 && m.combined);
+            assert(
+                !!comb && comb.to === scenario.expectedCombinedTo && comb.value === scenario.roll[0] + scenario.roll[1],
+                `Final outside runner at ${scenario.startPos} with [${scenario.roll.join(',')}] supports combined sprint to ${scenario.expectedCombinedTo}`,
+            );
+
+            // Tap prioritization + AI pick + Gul prompt exclusion
+            const tapMove = resolvePawnTapMove(b, 0, 0, moves, 1, false, scenario.roll, [false, false]);
+            assert(
+                !!tapMove && tapMove.die === 2 && tapMove.to === scenario.expectedCombinedTo,
+                `resolvePawnTapMove cleanly resolves final outside runner tap to combined sprint (${scenario.startPos} -> ${scenario.expectedCombinedTo})`,
+            );
+            const aiChoice = pickBestAIMove(b, 0, moves, active4, scenario.roll, [false, false]);
+            assert(
+                aiChoice.move.tok === 0 && aiChoice.move.die === 2 && aiChoice.move.to === scenario.expectedCombinedTo,
+                `pickBestAIMove selects combined winning sprint (${scenario.startPos} -> ${scenario.expectedCombinedTo})`,
+            );
+            assert(
+                shouldPromptGulChoice(b, 0, comb!.value, comb!.die, scenario.roll, b, 0) === false,
+                'shouldPromptGulChoice remains false for final outside runner when other inner tokens are active in colored stretch',
+            );
+        }
+
+        // 31D: Dead remaining die on multi-token boards
+        {
+            // [53, 54, -1, -1] + [3, 5]: single 3->56 leaves 5 completely unspendable -> blocked!
+            const deadGul = newTokens();
+            deadGul[0] = [53, 54, IN_BASE, IN_BASE];
+            const deadGulMoves = legalMovesForTurn(deadGul, 0, [3, 5], [false, false], active4);
+            assert(
+                !deadGulMoves.some((m) => m.tok === 0 && m.die === 0 && m.to === HOME),
+                '[53,54,-1,-1] + [3,5] blocks 53 -> 56 on single 3 when remaining 5 is dead',
+            );
+
+            // [50, 55, -1, -1] + [4, 3]: single 4->54 and 3->53 both leave remaining die dead -> 0 moves!
+            const deadEnter = newTokens();
+            deadEnter[0] = [50, 55, IN_BASE, IN_BASE];
+            assert(
+                legalMovesForTurn(deadEnter, 0, [4, 3], [false, false], active4).length === 0,
+                '[50,55,-1,-1] + [4,3] blocks colored-path entry when remaining die cannot be spent by any token',
+            );
+
+            // [48, 55, -1, -1] + [4, 3]: tok 0 (48 -> 52) leaves 3 spendable by tok 0 (52 -> 55), so NOT dead!
+            const liveEnter = newTokens();
+            liveEnter[0] = [48, 55, IN_BASE, IN_BASE];
+            assert(
+                legalMovesForTurn(liveEnter, 0, [4, 3], [false, false], active4).some((m) => m.tok === 0 && m.die === 0 && m.to === 52),
+                '[48,55,-1,-1] + [4,3] allows 48 -> 52 because remaining die 3 stays usable (52 -> 55)',
+            );
+        }
+
+        // 31E: Authoritative Server Validation matches client rules for [6,4] & [6,2] winning entry
+        {
+            const srvRes = roomManager.createRoom('tok_final_win_guard_1234567890', 'WinGuard', '👑', 'sock_wg', 90, 4, '10.30.0.11');
+            assert(srvRes.ok && !!srvRes.roomCode, `Created room for final winning entry server test (${srvRes.error || 'ok'})`);
+            roomManager.startGame(srvRes.roomCode!, 'tok_final_win_guard_1234567890');
+            const wgRoom = roomManager.getRoom(srvRes.roomCode!)!;
+            wgRoom.phase = 'playing';
+            wgRoom.currentTurn = 0;
+
+            // Reject single-die 6 win when [50, 55, 56, 56] rolls [6, 4]
+            wgRoom.tokens = newTokens();
+            wgRoom.tokens[0] = [50, 55, HOME, HOME];
+            wgRoom.dice = [6, 4];
+            wgRoom.diceUsed = [false, false];
+            const badWin = roomManager.movePawn(wgRoom.code, 'tok_final_win_guard_1234567890', 0, 0, 'gul');
+            assert(!badWin.ok && badWin.error === 'Illegal move', 'Server rejects single-die 6 win leaving die 4 unspent');
+            assert(wgRoom.tokens[0][0] === 50 && !hasWon(wgRoom.tokens, 0), 'Match does NOT end on blocked single-die win');
+
+            // Accept inner token (52 + 2 -> 54) then final outside runner (50 + 6 -> 56) win for [6, 2]
+            wgRoom.tokens[0] = [50, 52, HOME, HOME];
+            wgRoom.dice = [6, 2];
+            wgRoom.diceUsed = [false, false];
+            const badWin62 = roomManager.movePawn(wgRoom.code, 'tok_final_win_guard_1234567890', 0, 0, 'gul');
+            assert(!badWin62.ok, 'Server rejects single-die 6 win with [6,2] while both dice are unused');
+            const innerFirst = roomManager.movePawn(wgRoom.code, 'tok_final_win_guard_1234567890', 1, 1, 'gul');
+            assert(innerFirst.ok && wgRoom.tokens[0][1] === 54, 'Server allows inner token to spend 2 first');
+            const finalSix = roomManager.movePawn(wgRoom.code, 'tok_final_win_guard_1234567890', 0, 0, 'gul');
+            assert(finalSix.ok && wgRoom.tokens[0][0] === HOME && hasWon(wgRoom.tokens, 0), 'Server allows outside token to finish on remaining 6 and win');
+
+            // Accept combined sprint for final outside runner [46, 53, 55, 56] with [6, 4]
+            const srvRes2 = roomManager.createRoom('tok_final_comb_guard_123456789', 'CombWin', '👑', 'sock_cw', 90, 4, '10.30.0.1');
+            roomManager.startGame(srvRes2.roomCode!, 'tok_final_comb_guard_123456789');
+            const cwRoom = roomManager.getRoom(srvRes2.roomCode!)!;
+            cwRoom.phase = 'playing';
+            cwRoom.currentTurn = 0;
+            cwRoom.tokens = newTokens();
+            cwRoom.tokens[0] = [46, 53, 55, HOME];
+            cwRoom.dice = [6, 4];
+            cwRoom.diceUsed = [false, false];
+            const badPremature = roomManager.movePawn(cwRoom.code, 'tok_final_comb_guard_123456789', 0, 0, 'gul');
+            assert(!badPremature.ok, 'Server rejects premature single-die 6 (46 -> 52) leaving die 4 unspent');
+            const okCombinedWin = roomManager.movePawn(cwRoom.code, 'tok_final_comb_guard_123456789', 'combined', 0, 'gul');
+            assert(okCombinedWin.ok && cwRoom.tokens[0][0] === HOME && hasWon(cwRoom.tokens, 0), "Server accepts 'combined' 10-step sprint to win cleanly");
+        }
     }
 
     console.log('🎉 ALL LUDO RULES & PENALTY & GUL TESTS PASSED SUCCESSFULLY!');

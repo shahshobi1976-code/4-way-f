@@ -208,11 +208,32 @@ export function isLoneTokenOnTrack(tokens: Tokens, p: number): boolean {
 }
 
 /**
+ * Returns the index (0..3) of player `p`'s sole remaining outside active runner
+ * (`0 <= r < COLORED_PATH_START_POS`) when all other 3 tokens have already entered
+ * the coloured home stretch or Centre Home (`r >= COLORED_PATH_START_POS`), or `-1` otherwise.
+ */
+export function getFinalOutsideRunnerIdx(tokens: Tokens, p: number): number {
+    const list = tokens[p];
+    if (!list || list.length !== 4) return -1;
+    let outsideIdx = -1;
+    for (let t = 0; t < 4; t++) {
+        const r = list[t];
+        if (r >= 0 && r < COLORED_PATH_START_POS) {
+            if (outsideIdx !== -1) return -1;
+            outsideIdx = t;
+        } else if (r < COLORED_PATH_START_POS) {
+            return -1;
+        }
+    }
+    return outsideIdx;
+}
+
+/**
  * Resolves a player's tap on a pawn across local and online play:
  * - If the player explicitly clicked a die (`dieConfirmed`), honor that die first.
- * - Otherwise under the Lone Token rule when combined (`die === 2`) is legal and
- *   either `pos + total >= COLORED_PATH_START_POS` or no base-deploy 6 is available
- *   (or the combined move captures), prioritize `'combined'` before single-die fallback.
+ * - Otherwise under the Lone Token or Final Outside Runner rule when combined (`die === 2`)
+ *   is legal and either `pos + total >= COLORED_PATH_START_POS` or no base-deploy 6 is
+ *   available (or the combined move captures), prioritize `'combined'` before single-die fallback.
  */
 export function resolvePawnTapMove(
     tokens: Tokens,
@@ -234,7 +255,9 @@ export function resolvePawnTapMove(
 
     const bothUnused = !diceUsed[0] && !diceUsed[1];
     const combinedMove = bothUnused ? forTok.find((o) => o.die === 2 || o.combined) : undefined;
-    if (!dieConfirmed && combinedMove && isLoneTokenOnTrack(tokens, p)) {
+    const isCombinedPriorityRunner =
+        isLoneTokenOnTrack(tokens, p) || getFinalOutsideRunnerIdx(tokens, p) === tok;
+    if (!dieConfirmed && combinedMove && isCombinedPriorityRunner) {
         const pos = tokens[p][tok];
         const total = dice[0] + dice[1];
         const hasBaseDeploy6 =
@@ -351,15 +374,18 @@ export function resolveAutoPlayGulAction(
 
 /**
  * All legal moves for player `p` given the current `[d0, d1]` and `diceUsed` state.
- * Enforces the Lone Token Full-Total Rule:
- * - When player `p` has only 1 active token out on the board (`0 <= r < CENTER_HOME_POS`)
- *   and both unspent dice remain (`availableTotal > numSteps`):
- *   - Partial entry of that lone token into its coloured home path (`>= COLORED_PATH_START_POS`)
- *     or centre home (`CENTER_HOME_POS`) with a single die is blocked.
- *   - After one die has been legally played (leaving only 1 unspent die), that remaining die
- *     is allowed to enter `COLORED_PATH_START_POS..CENTER_HOME_POS`.
- *   - When both dice remain unused, that lone token may move by the full combined total
- *     (`dice[0] + dice[1]`, with `die: 2, combined: true`) whenever legal (`to <= CENTER_HOME_POS`).
+ * Enforces the Full-Roll Total Entry Rule across client & server:
+ * - Whenever a single-die move enters the player's coloured home path (`>= COLORED_PATH_START_POS`)
+ *   OR reaches Centre Home (`CENTER_HOME_POS`) while another unspent die remains (`availableTotal > m.value`),
+ *   that single-die move is blocked in ALL of these cases:
+ *   a) Lone active runner: only 1 active token is on track (`0 <= r < CENTER_HOME_POS`).
+ *   b) Final winning entry: all other 3 tokens are already >= COLORED_PATH_START_POS, so moving
+ *      the final outside runner inside would end/win the match while leaving the other die unspent.
+ *   c) Dead remaining die: no token on base/track can legally spend the remaining die afterwards.
+ * - After one die has been legally played (`availableTotal === m.value`), the remaining die can
+ *   enter `COLORED_PATH_START_POS..CENTER_HOME_POS` normally.
+ * - When both dice remain unused, both a Lone Active Runner and a Final Outside Runner may move
+ *   by the full combined total (`die: 2, combined: true`) whenever `to <= CENTER_HOME_POS`.
  */
 export function legalMovesForTurn(
     tokens: Tokens,
@@ -369,6 +395,7 @@ export function legalMovesForTurn(
     active: boolean[],
 ): Move[] {
     const bothRemaining = !diceUsed[0] && !diceUsed[1];
+    const availableTotal = (!diceUsed[0] ? (dice[0] ?? 0) : 0) + (!diceUsed[1] ? (dice[1] ?? 0) : 0);
     const outIndices: number[] = [];
     for (let t = 0; t < 4; t++) {
         const r = tokens[p][t];
@@ -376,18 +403,35 @@ export function legalMovesForTurn(
     }
     const isLoneToken = outIndices.length === 1;
     const loneTok = isLoneToken ? outIndices[0] : -1;
+    const finalOutsideTok = getFinalOutsideRunnerIdx(tokens, p);
 
     const out: Move[] = [];
     for (let i = 0; i < 2; i++) {
         if (diceUsed[i]) continue;
         const single = legalMoves(tokens, p, dice[i], i, active);
         for (const m of single) {
-            if (bothRemaining && isLoneToken && m.tok === loneTok) {
-                const r = tokens[p][loneTok];
-                if (
-                    (r <= LAST_TRACK && m.to >= COLORED_PATH_START_POS) ||
-                    (r >= COLORED_PATH_START_POS && m.to === CENTER_HOME_POS)
-                ) {
+            const r = tokens[p][m.tok];
+            const entersColoredOrHome =
+                (r < COLORED_PATH_START_POS && m.to >= COLORED_PATH_START_POS) ||
+                m.to === CENTER_HOME_POS;
+
+            if (bothRemaining && availableTotal > m.value && entersColoredOrHome) {
+                // a) Lone active runner cannot enter colored stretch or Centre Home with 1 die
+                if (isLoneToken && m.tok === loneTok) {
+                    continue;
+                }
+                // b) Final outside runner cannot enter colored stretch / win match leaving 2nd die unspent
+                if (finalOutsideTok >= 0 && m.tok === finalOutsideTok) {
+                    continue;
+                }
+                // c) Dead remaining die: block if no token on the post-move board can legally spend it
+                const otherIdx = i === 0 ? 1 : 0;
+                const sim = tokens.map((row) => row.slice());
+                sim[p][m.tok] = m.to;
+                for (const c of m.captures) {
+                    sim[c.p][c.t] = IN_BASE;
+                }
+                if (legalMoves(sim, p, dice[otherIdx], otherIdx, active).length === 0) {
                     continue;
                 }
             }
@@ -395,14 +439,15 @@ export function legalMovesForTurn(
         }
     }
 
-    if (bothRemaining && isLoneToken) {
-        const r = tokens[p][loneTok];
-        const total = dice[0] + dice[1];
+    const combinedRunnerTok = isLoneToken ? loneTok : finalOutsideTok;
+    if (bothRemaining && combinedRunnerTok >= 0) {
+        const r = tokens[p][combinedRunnerTok];
+        const total = (dice[0] ?? 0) + (dice[1] ?? 0);
         const to = r + total;
-        if (to <= CENTER_HOME_POS) {
-            const captures = capturesOnSquare(tokens, p, loneTok, to, active);
+        if (r >= 0 && r < CENTER_HOME_POS && total > 0 && to <= CENTER_HOME_POS) {
+            const captures = capturesOnSquare(tokens, p, combinedRunnerTok, to, active);
             out.push({
-                tok: loneTok,
+                tok: combinedRunnerTok,
                 to,
                 die: 2,
                 value: total,
@@ -415,6 +460,38 @@ export function legalMovesForTurn(
     }
 
     return out;
+}
+
+export const getLegalMoves = legalMovesForTurn;
+
+/** Returns true if token `tok` of player `p` has at least one legal move (or matches `die` if specified). */
+export function canMovePawn(
+    tokens: Tokens,
+    p: number,
+    tok: number,
+    dice: [number, number],
+    diceUsed: [boolean, boolean],
+    active: boolean[],
+    die?: number,
+): boolean {
+    if (die === 2) {
+        const moves = legalMovesForTurn(tokens, p, dice, diceUsed, active);
+        if (moves.some((m) => m.tok === tok && (m.die === 2 || m.combined))) return true;
+        return !!findCombinedSprintMove(tokens, p, tok, dice, diceUsed, active);
+    }
+    const moves = legalMovesForTurn(tokens, p, dice, diceUsed, active);
+    return moves.some((m) => m.tok === tok && (die === undefined || m.die === die));
+}
+
+/** Returns true if any token of player `p` can legally move in the current dice state. */
+export function canAnyPawnMove(
+    tokens: Tokens,
+    p: number,
+    dice: [number, number],
+    diceUsed: [boolean, boolean],
+    active: boolean[],
+): boolean {
+    return legalMovesForTurn(tokens, p, dice, diceUsed, active).length > 0;
 }
 
 /**

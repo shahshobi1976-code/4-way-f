@@ -1745,13 +1745,13 @@ function playHumanSfx(kind: HumanTokenKind, mode: 'full' | 'step', volScale: num
     const v = characterDuckGain(volScale);
     if (v <= 0.01) return;
 
-    const chime = (freq: number, off: number, dur: number, type: OscillatorType = 'sine', amp = 0.24) => {
+    const thud = (freq0: number, freq1: number, off: number, dur: number, amp = 0.34) => {
         const o = c.createOscillator();
         const g = c.createGain();
-        o.type = type;
-        o.frequency.setValueAtTime(freq, t0 + off);
-        g.gain.setValueAtTime(0.0001, t0 + off);
-        g.gain.linearRampToValueAtTime(amp * v, t0 + off + 0.012);
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq0, t0 + off);
+        o.frequency.exponentialRampToValueAtTime(Math.max(24, freq1), t0 + off + dur);
+        g.gain.setValueAtTime(amp * v, t0 + off);
         g.gain.exponentialRampToValueAtTime(0.001, t0 + off + dur);
         o.connect(g).connect(out);
         o.start(t0 + off); o.stop(t0 + off + dur + 0.02);
@@ -1759,70 +1759,64 @@ function playHumanSfx(kind: HumanTokenKind, mode: 'full' | 'step', volScale: num
 
     switch (kind) {
         case 'belly_dancer':
-            chime(2180, 0, 0.14, 'sine', 0.22);
+            // Crisp brass zill finger-cymbal + silk veil rustle (no bright toy chime)
+            clack(c, out, t0, 0.24 * v, 3600);
             if (mode === 'full') {
-                chime(2640, 0.09, 0.16, 'sine', 0.2);
-                clack(c, out, t0 + 0.16, 0.22 * v, 1500);
+                playFilteredNoiseBurst(c, out, t0 + 0.05, 0.16, 'bandpass', 2400, 3800, 2.8, 0.18 * v);
+                clack(c, out, t0 + 0.14, 0.2 * v, 4100);
             }
             break;
         case 'sprinter':
-            clack(c, out, t0, 0.24 * v, 950);
-            if (mode === 'full') playFilteredNoiseBurst(c, out, t0 + 0.03, 0.22, 'bandpass', 600, 1800, 1.8, 0.26 * v);
+            clack(c, out, t0, 0.26 * v, 880);
+            if (mode === 'full') playFilteredNoiseBurst(c, out, t0 + 0.03, 0.22, 'bandpass', 550, 1750, 1.8, 0.26 * v);
             break;
         case 'model':
+            // Runway stiletto heel click + DSLR camera shutter double-snap
             clack(c, out, t0, 0.28 * v, 2400);
             if (mode === 'full') {
-                chime(523.25, 0.07, 0.24, 'triangle', 0.2);
-                chime(659.25, 0.11, 0.24, 'triangle', 0.18);
-                chime(783.99, 0.15, 0.28, 'triangle', 0.18);
+                playFilteredNoiseBurst(c, out, t0 + 0.09, 0.045, 'highpass', 3200, 5600, 2.2, 0.24 * v);
+                playFilteredNoiseBurst(c, out, t0 + 0.14, 0.045, 'highpass', 3600, 6200, 2.2, 0.22 * v);
             }
             break;
         case 'gymnast':
-            chime(mode === 'step' ? 540 : 480, 0, 0.14, 'triangle', 0.24);
-            if (mode === 'full') chime(880, 0.09, 0.22, 'sine', 0.24);
+            // Air vault whoosh + padded gymnastics mat landing thud
+            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.08 : 0.16, 'bandpass', 700, 1600, 1.6, 0.22 * v);
+            if (mode === 'full') thud(120, 42, 0.14, 0.15, 0.34);
             break;
-        case 'wrestler': {
-            const o = c.createOscillator();
-            const g = c.createGain();
-            o.type = 'sine';
-            o.frequency.setValueAtTime(120, t0);
-            o.frequency.exponentialRampToValueAtTime(42, t0 + (mode === 'full' ? 0.22 : 0.1));
-            g.gain.setValueAtTime(0.42 * v, t0);
-            g.gain.exponentialRampToValueAtTime(0.001, t0 + (mode === 'full' ? 0.24 : 0.12));
-            o.connect(g).connect(out);
-            o.start(t0); o.stop(t0 + 0.26);
+        case 'wrestler':
+            thud(118, 36, 0, mode === 'full' ? 0.24 : 0.11, 0.44);
+            if (mode === 'full') playFilteredNoiseBurst(c, out, t0 + 0.02, 0.14, 'lowpass', 700, 240, 1.2, 0.24 * v);
             break;
-        }
         case 'climber':
-            chime(587.33, 0, 0.11, 'triangle', 0.22);
-            if (mode === 'full') {
-                chime(739.99, 0.08, 0.11, 'triangle', 0.22);
-                chime(987.77, 0.16, 0.2, 'triangle', 0.24);
-            }
+            // Taut climbing rope zip + steel carabiner clack
+            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.07 : 0.14, 'bandpass', 950, 2400, 2.2, 0.2 * v);
+            clack(c, out, t0 + (mode === 'full' ? 0.12 : 0.03), 0.26 * v, 2850);
             break;
         case 'ninja':
             playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.08 : 0.18, 'highpass', 1800, 4800, 2.2, 0.28 * v);
             break;
         case 'skateboarder':
-            playFilteredNoiseBurst(c, out, t0, 0.09, 'bandpass', 500, 900, 2.0, 0.2 * v);
+            playFilteredNoiseBurst(c, out, t0, 0.09, 'bandpass', 500, 900, 2.0, 0.22 * v);
             if (mode === 'full') clack(c, out, t0 + 0.08, 0.34 * v, 1750);
             break;
         case 'breakdancer':
-            chime(95, 0, 0.1, 'sine', 0.34);
+            // Tight 808 sub kick + crisp turntable scratch/hat snap
+            thud(95, 34, 0, 0.14, 0.38);
             if (mode === 'full') {
-                playFilteredNoiseBurst(c, out, t0 + 0.11, 0.06, 'highpass', 5500, 6000, 1.0, 0.18 * v);
-                chime(140, t0 + 0.2, 0.12, 'triangle', 0.3);
+                playFilteredNoiseBurst(c, out, t0 + 0.09, 0.06, 'highpass', 4800, 5800, 1.2, 0.2 * v);
+                thud(110, 42, 0.17, 0.12, 0.3);
             }
             break;
         case 'weightlifter':
-            chime(mode === 'step' ? 420 : 520, 0, 0.08, 'square', 0.14);
-            clack(c, out, t0 + 0.02, 0.32 * v, 680);
-            if (mode === 'full') clack(c, out, t0 + 0.14, 0.38 * v, 440);
+            // Heavy cast-iron barbell plate clank + deep floor drop thud
+            clack(c, out, t0, 0.32 * v, 640);
+            thud(96, 32, 0.03, mode === 'full' ? 0.22 : 0.11, 0.38);
+            if (mode === 'full') clack(c, out, t0 + 0.13, 0.34 * v, 420);
             break;
     }
 }
 
-function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step', volScale: number) {
+function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebrate', volScale: number) {
     const a = audio();
     if (!a) return;
     const { c, out } = a;
@@ -1839,73 +1833,189 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step', volScale
         amp = 0.25,
     ) => {
         const o = c.createOscillator();
+        const lp = c.createBiquadFilter();
         const g = c.createGain();
         o.type = type;
         o.frequency.setValueAtTime(freq0, t0 + off);
-        if (freq1 !== freq0) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq1), t0 + off + dur);
+        if (freq1 !== freq0) o.frequency.exponentialRampToValueAtTime(Math.max(28, freq1), t0 + off + dur);
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(type === 'sawtooth' || type === 'square' ? 1400 : 3200, t0 + off);
         g.gain.setValueAtTime(0.0001, t0 + off);
         g.gain.linearRampToValueAtTime(amp * v, t0 + off + Math.min(0.02, dur * 0.2));
         g.gain.exponentialRampToValueAtTime(0.001, t0 + off + dur);
-        o.connect(g).connect(out);
+        o.connect(lp).connect(g).connect(out);
         o.start(t0 + off);
         o.stop(t0 + off + dur + 0.02);
     };
 
+    const brassNote = (freq: number, off: number, dur: number, amp = 0.16) => {
+        for (const det of [-6, 6]) {
+            const o = c.createOscillator();
+            const lp = c.createBiquadFilter();
+            const g = c.createGain();
+            o.type = 'sawtooth';
+            o.frequency.setValueAtTime(freq, t0 + off);
+            o.detune.setValueAtTime(det, t0 + off);
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(820, t0 + off);
+            lp.frequency.linearRampToValueAtTime(1650, t0 + off + Math.min(0.08, dur * 0.3));
+            lp.frequency.exponentialRampToValueAtTime(580, t0 + off + dur);
+            g.gain.setValueAtTime(0.0001, t0 + off);
+            g.gain.linearRampToValueAtTime(amp * v, t0 + off + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + off + dur);
+            o.connect(lp).connect(g).connect(out);
+            o.start(t0 + off);
+            o.stop(t0 + off + dur + 0.03);
+        }
+    };
+
+    const timpani = (off: number, pitch = 96, amp = 0.36) => {
+        tone(pitch, 32, off, 0.28, 'sine', amp);
+    };
+
+    // Cinematic heroic brass theme fanfare when landing Center Home ("Gul") / Victory / Preview
+    const playHeroFanfare = (notes: { f: number; off: number; dur: number }[], rootBass: number) => {
+        timpani(0, 102, 0.38);
+        tone(rootBass * 0.5, rootBass * 0.49, 0.02, 0.85, 'sawtooth', 0.12);
+        for (const n of notes) {
+            brassNote(n.f, n.off, n.dur, 0.14);
+        }
+        if (mode === 'celebrate') {
+            timpani(0.36, 112, 0.34);
+            const climax = notes[notes.length - 1];
+            if (climax) {
+                brassNote(climax.f * 1.5, climax.off + 0.12, 0.72, 0.11);
+            }
+        }
+    };
+
+    const isBig = mode === 'full' || mode === 'celebrate';
+
     switch (kind) {
         case 'hero_iron':
-            // Repulsor whine + plasma beam charge
-            tone(mode === 'step' ? 620 : 440, mode === 'step' ? 1180 : 1840, 0, mode === 'step' ? 0.09 : 0.24, 'sawtooth', 0.16);
-            if (mode === 'full') playFilteredNoiseBurst(c, out, t0 + 0.05, 0.22, 'bandpass', 1800, 3200, 3.0, 0.22 * v);
+            // Low repulsor thruster hum (weighty turbine glide during flight, big fanfare on hero actions)
+            tone(mode === 'step' ? 195 : 280, mode === 'step' ? 320 : 1240, 0, mode === 'step' ? 0.11 : 0.26, 'sawtooth', 0.16);
+            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.09 : 0.24, 'bandpass', 900, 2200, 2.2, 0.18 * v);
+            if (isBig) {
+                playHeroFanfare([
+                    { f: 261.63, off: 0.08, dur: 0.22 },
+                    { f: 392.0, off: 0.26, dur: 0.26 },
+                    { f: 523.25, off: 0.48, dur: 0.55 },
+                ], 130.81);
+            }
             break;
         case 'hero_cap':
-            // Vibranium shield metallic ring
-            clack(c, out, t0, 0.26 * v, 1650);
-            tone(1120, 1080, 0.01, mode === 'step' ? 0.1 : 0.34, 'triangle', 0.24);
-            if (mode === 'full') tone(1680, 1620, 0.015, 0.32, 'sine', 0.18);
+            // Vibranium shield air-whoosh + metallic clang
+            playFilteredNoiseBurst(c, out, t0, 0.08, 'bandpass', 1200, 2400, 2.0, 0.2 * v);
+            clack(c, out, t0 + 0.015, 0.26 * v, 1450);
+            if (isBig) {
+                tone(1120, 1080, 0.02, 0.32, 'triangle', 0.2);
+                playHeroFanfare([
+                    { f: 293.66, off: 0.06, dur: 0.18 },
+                    { f: 440.0, off: 0.22, dur: 0.18 },
+                    { f: 587.33, off: 0.40, dur: 0.56 },
+                ], 146.83);
+            }
             break;
         case 'hero_thor':
-            // Mjolnir thunder rumble + crackling lightning snap
-            tone(130, 44, 0, mode === 'step' ? 0.11 : 0.38, 'sawtooth', 0.24);
-            playFilteredNoiseBurst(c, out, t0 + 0.02, mode === 'step' ? 0.08 : 0.28, 'lowpass', 2400, 320, 1.4, 0.3 * v);
+            // Deep Bifrost thunder rumble + storm crackle
+            tone(96, 32, 0, mode === 'step' ? 0.13 : 0.42, 'sawtooth', 0.26);
+            playFilteredNoiseBurst(c, out, t0 + 0.02, mode === 'step' ? 0.09 : 0.32, 'lowpass', 1800, 240, 1.4, 0.3 * v);
+            if (isBig) {
+                playHeroFanfare([
+                    { f: 196.0, off: 0.05, dur: 0.24 },
+                    { f: 293.66, off: 0.25, dur: 0.24 },
+                    { f: 392.0, off: 0.45, dur: 0.62 },
+                ], 98.0);
+            }
             break;
         case 'hero_hulk':
-            // Deep seismic ground smash
-            tone(105, 34, 0, mode === 'step' ? 0.12 : 0.32, 'sine', 0.42);
-            if (mode === 'full') playFilteredNoiseBurst(c, out, t0 + 0.02, 0.2, 'lowpass', 900, 180, 1.2, 0.28 * v);
+            // Deep seismic ground smash + heavy low brass roar
+            tone(84, 28, 0, mode === 'step' ? 0.14 : 0.38, 'sine', 0.44);
+            if (isBig) {
+                playFilteredNoiseBurst(c, out, t0 + 0.02, 0.28, 'lowpass', 850, 140, 1.2, 0.32 * v);
+                playHeroFanfare([
+                    { f: 146.83, off: 0.05, dur: 0.24 },
+                    { f: 130.81, off: 0.26, dur: 0.24 },
+                    { f: 196.0, off: 0.46, dur: 0.60 },
+                ], 73.42);
+            }
             break;
         case 'hero_spidey':
             // Crisp THWIP web-shoot snap
-            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.06 : 0.12, 'bandpass', 2400, 5200, 3.6, 0.28 * v);
-            tone(780, 1950, 0, 0.08, 'triangle', 0.18);
+            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.06 : 0.12, 'bandpass', 2200, 4800, 3.4, 0.28 * v);
+            tone(380, 920, 0, 0.07, 'triangle', 0.15);
+            if (isBig) {
+                playHeroFanfare([
+                    { f: 329.63, off: 0.06, dur: 0.16 },
+                    { f: 493.88, off: 0.20, dur: 0.18 },
+                    { f: 659.25, off: 0.36, dur: 0.52 },
+                ], 164.81);
+            }
             break;
         case 'hero_panther':
-            // Kinetic Vibranium claw swipe + violet pulse
-            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.07 : 0.15, 'highpass', 2800, 6200, 2.5, 0.22 * v);
-            if (mode === 'full') tone(260, 150, 0.04, 0.22, 'triangle', 0.26);
+            // Kinetic Vibranium claw swipe + Wakandan talking drum
+            playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.07 : 0.15, 'highpass', 2600, 5800, 2.5, 0.22 * v);
+            tone(175, 115, 0.01, 0.11, 'sine', 0.22);
+            if (isBig) {
+                tone(240, 145, 0.06, 0.22, 'triangle', 0.26);
+                playHeroFanfare([
+                    { f: 246.94, off: 0.1, dur: 0.2 },
+                    { f: 369.99, off: 0.28, dur: 0.22 },
+                    { f: 493.88, off: 0.48, dur: 0.55 },
+                ], 123.47);
+            }
             break;
         case 'hero_widow':
-            // Widow's Bite electric sting crackle
-            tone(920, 1480, 0, 0.07, 'square', 0.14);
-            if (mode === 'full') tone(1480, 2240, 0.08, 0.11, 'square', 0.14);
+            // Tight Widow's Bite electric snap + boot step
+            playFilteredNoiseBurst(c, out, t0, 0.055, 'bandpass', 2600, 4400, 3.2, 0.22 * v);
+            clack(c, out, t0 + 0.01, 0.18 * v, 1900);
+            if (isBig) {
+                playFilteredNoiseBurst(c, out, t0 + 0.09, 0.09, 'bandpass', 3200, 5200, 3.2, 0.24 * v);
+                playHeroFanfare([
+                    { f: 220.0, off: 0.08, dur: 0.2 },
+                    { f: 329.63, off: 0.26, dur: 0.2 },
+                    { f: 440.0, off: 0.44, dur: 0.52 },
+                ], 110.0);
+            }
             break;
         case 'hero_strange':
-            // Mystical Eldritch golden mandala shimmer
-            tone(523.25, 523.25, 0, 0.2, 'sine', 0.2);
-            if (mode === 'full') {
-                tone(659.25, 659.25, 0.06, 0.24, 'triangle', 0.18);
-                tone(987.77, 1046.5, 0.12, 0.3, 'sine', 0.2);
+            // Warm deep Eldritch mystic resonance
+            tone(261.63, 258, 0, mode === 'step' ? 0.14 : 0.24, 'sine', 0.2);
+            if (isBig) {
+                tone(392.0, 392.0, 0.06, 0.26, 'triangle', 0.16);
+                tone(523.25, 523.25, 0.12, 0.3, 'sine', 0.16);
+                playHeroFanfare([
+                    { f: 311.13, off: 0.1, dur: 0.2 },
+                    { f: 466.16, off: 0.28, dur: 0.22 },
+                    { f: 622.25, off: 0.46, dur: 0.55 },
+                ], 155.56);
             }
             break;
         case 'hero_scarlet':
-            // Deep harmonic Chaos Magic warble
-            tone(220, 310, 0, mode === 'step' ? 0.11 : 0.34, 'sine', 0.26);
-            if (mode === 'full') tone(440, 290, 0.06, 0.32, 'triangle', 0.2);
+            // Dark crimson Chaos hex sub-swell
+            tone(145, 195, 0, mode === 'step' ? 0.12 : 0.34, 'sine', 0.28);
+            if (isBig) {
+                tone(290, 210, 0.06, 0.32, 'triangle', 0.18);
+                playHeroFanfare([
+                    { f: 277.18, off: 0.08, dur: 0.22 },
+                    { f: 415.3, off: 0.28, dur: 0.24 },
+                    { f: 554.37, off: 0.48, dur: 0.58 },
+                ], 138.59);
+            }
             break;
         case 'hero_wolverine':
-            // Triple Adamantium SNIKT metallic blade unsheathe
+            // Triple Adamantium SNIKT metallic scrape
             playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.06 : 0.14, 'highpass', 3600, 6800, 3.2, 0.26 * v);
-            tone(2400, 3200, 0, 0.08, 'triangle', 0.18);
-            if (mode === 'full') tone(3100, 2700, 0.045, 0.12, 'triangle', 0.16);
+            clack(c, out, t0, 0.22 * v, 3200);
+            if (isBig) {
+                clack(c, out, t0 + 0.045, 0.22 * v, 3600);
+                playHeroFanfare([
+                    { f: 164.81, off: 0.08, dur: 0.22 },
+                    { f: 246.94, off: 0.26, dur: 0.22 },
+                    { f: 329.63, off: 0.44, dur: 0.58 },
+                ], 82.41);
+            }
             break;
     }
 }
@@ -1916,7 +2026,8 @@ export function playTokenStepSfx(kind: ResolvedTokenKind, stepIdx: number, total
     if (totalSteps > 4 && stepIdx > 3 && stepIdx % 2 === 1) return;
     const taper = Math.max(0.28, 1 - stepIdx * 0.12);
     if (isMarvelHeroKind(kind)) {
-        playMarvelHeroSfx(kind, stepIdx === 0 ? 'full' : 'step', (stepIdx === 0 ? 0.85 : 0.52) * taper);
+        // Keep step sounds crisp & authentic without repeating the full orchestral fanfare on every tile!
+        playMarvelHeroSfx(kind, 'step', (stepIdx === 0 ? 0.78 : 0.46) * taper);
     } else if (isAnimalTokenKind(kind)) {
         playAnimalVoice(kind, stepIdx === 0 ? 'full' : 'step', (stepIdx === 0 ? 0.85 : 0.55) * taper);
     } else if (isHumanTokenKind(kind)) {
@@ -1928,7 +2039,7 @@ export function playTokenEventSfx(kind: ResolvedTokenKind, event: 'capture' | 'h
     if (!soundOn() || kind === 'default') return;
     const vol = event === 'home' ? 1.0 : event === 'capture' ? 0.95 : 0.82;
     if (isMarvelHeroKind(kind)) {
-        playMarvelHeroSfx(kind, 'full', vol);
+        playMarvelHeroSfx(kind, event === 'home' ? 'celebrate' : 'full', vol);
     } else if (isAnimalTokenKind(kind)) {
         playAnimalVoice(kind, 'full', vol);
     } else if (isHumanTokenKind(kind)) {
@@ -1952,7 +2063,7 @@ export function playTokenPreviewSfx(styleId: TokenStyleId, seatIdx = 0, _genderM
         return;
     }
     if (isMarvelHeroKind(kind)) {
-        playMarvelHeroSfx(kind, 'full', 1.0);
+        playMarvelHeroSfx(kind, 'celebrate', 1.0);
     } else if (isAnimalTokenKind(kind)) {
         playAnimalVoice(kind, 'full', 1.0);
     } else if (isHumanTokenKind(kind)) {

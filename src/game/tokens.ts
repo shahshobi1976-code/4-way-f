@@ -3,7 +3,7 @@
 import { mix, shade } from './draw';
 import {
     createRig3D,
-    drawPedestal,
+    drawGroundChevron,
     type GraphicsLike,
     type Rig3D,
     type TokenRenderOpts,
@@ -235,7 +235,7 @@ export function isAnimalTokenKind(kind: TokenStyleId | ResolvedTokenKind): kind 
     return (ANIMAL_KINDS as string[]).includes(kind);
 }
 
-export type LocomotionMode = 'slither' | 'fly' | 'hop' | 'walk' | 'skid';
+export type LocomotionMode = 'slither' | 'fly' | 'swing' | 'leap' | 'hop' | 'walk' | 'skid';
 
 export interface LocomotionProfile {
     mode: LocomotionMode;
@@ -256,19 +256,21 @@ export function getTokenLocomotion(kind: ResolvedTokenKind, fromBase = false): L
         kind === 'hero_strange' ||
         kind === 'hero_scarlet'
     ) {
-        // Soars continuously through the air across all tiles in a move
+        // Soars continuously through the air across the whole move; zero bunny-hopping
         return {
             mode: 'fly',
             hop: kind === 'eagle' ? 1.05 : 0.96,
-            stepMs: kind === 'eagle' ? 230 : 225,
-            movableBounce: 0.16,
+            stepMs: kind === 'eagle' ? 230 : 215,
+            movableBounce: kind === 'eagle' ? 0.16 : 0,
         };
     }
-    if (kind === 'hero_hulk') {
-        return { mode: 'hop', hop: 0.68, stepMs: 280, movableBounce: 0.24 };
-    }
     if (kind === 'hero_spidey') {
-        return { mode: 'hop', hop: 0.62, stepMs: 240, movableBounce: 0.24 };
+        // Acrobatic web-swing arc across the move (never bounces up and down when idle)
+        return { mode: 'swing', hop: 0.92, stepMs: 210, movableBounce: 0 };
+    }
+    if (kind === 'hero_hulk') {
+        // Heavy grounded stomp on 1-square moves, towering single Gamma Smash leap across longer paths
+        return { mode: 'leap', hop: 1.18, stepMs: 265, movableBounce: 0 };
     }
     if (kind === 'frog') {
         return { mode: 'hop', hop: 0.72, stepMs: 280, movableBounce: 0.28 };
@@ -283,15 +285,28 @@ export function getTokenLocomotion(kind: ResolvedTokenKind, fromBase = false): L
         // Classic tokens stay grounded on the track and skid smoothly between squares
         return { mode: 'skid', hop: 0, stepMs: 210, movableBounce: 0 };
     }
-    // Walking quadrupeds (lion, elephant, horse, wolf, gorilla), strutting rooster, heroes, & grounded humans
+    // Grounded Marvel combat chargers (Cap, Panther, Widow, Wolverine) sprint fast with ZERO jumping
+    if (
+        kind === 'hero_cap' ||
+        kind === 'hero_panther' ||
+        kind === 'hero_widow' ||
+        kind === 'hero_wolverine'
+    ) {
+        const heroStepMs = kind === 'hero_panther' || kind === 'hero_wolverine' ? 205 : 225;
+        return {
+            mode: 'walk',
+            hop: 0,
+            stepMs: heroStepMs,
+            movableBounce: 0,
+        };
+    }
+    // Walking quadrupeds (lion, elephant, horse, wolf, gorilla), strutting rooster, & grounded humans
     const stepMs =
         kind === 'elephant' || kind === 'weightlifter'
             ? 300
-            : kind === 'horse' || kind === 'sprinter' || kind === 'ninja' || kind === 'hero_panther' || kind === 'hero_wolverine'
+            : kind === 'horse' || kind === 'sprinter' || kind === 'ninja'
                 ? 225
-                : kind === 'hero_cap' || kind === 'hero_widow'
-                    ? 250
-                    : 265;
+                : 265;
     return {
         mode: 'walk',
         hop: fromBase ? 0.22 : 0,
@@ -315,59 +330,72 @@ function drawHumanHead3D(
     style: 'bun' | 'ponytail' | 'short' | 'headband' | 'hood' | 'cap' | 'afro' = 'short',
 ) {
     const outline = 0x1e293b;
+    const hairDepth = rig.isBackFacing ? 0.012 : -0.002;
     if (gender === 'girl' && style !== 'hood' && style !== 'cap') {
-        rig.oval(hf - r * 0.52, hl, hu - r * 0.2, r * 0.56, r * 0.92, r * 1.02, hair, { width: 0.018, color: outline });
+        rig.oval(hf - r * 0.54, hl, hu - r * 0.22, r * 0.56, r * 0.92, r * 1.02, hair, { width: 0.018, color: outline }, hairDepth);
     }
     if (style === 'afro') {
         rig.sphere(hf - r * 0.08, hl, hu + r * 0.14, r * 1.32, hair, { width: 0.02, color: outline });
     }
     if (style === 'hood') {
         rig.sphere(hf, hl, hu, r * 1.08, shade(seatColor, 0.38), { width: 0.022, color: 0x0f172a });
-        // Skin eye visor strictly on the front hemisphere so walking away hides face cleanly
-        rig.capsule(hf + r * 0.76, hl - r * 0.36, hu + r * 0.1, hf + r * 0.76, hl + r * 0.36, hu + r * 0.1, r * 0.38, skin, 0x0f172a, 0.01, 0.008);
-        rig.sphere(hf + r * 0.88, hl - r * 0.24, hu + r * 0.12, r * 0.14, 0x0f172a, undefined, 0.014);
-        rig.sphere(hf + r * 0.88, hl + r * 0.24, hu + r * 0.12, r * 0.14, 0x0f172a, undefined, 0.014);
-        // Trailing ninja bandana behind head (-fwd)
-        rig.capsule(hf - r * 0.88, hl, hu + r * 0.08, hf - r * 1.85, hl - r * 0.18, hu + r * 0.22, r * 0.34, seatColor, 0x0f172a, 0.014);
-        rig.capsule(hf - r * 0.88, hl, hu + r * 0.04, hf - r * 1.65, hl + r * 0.22, hu - r * 0.08, r * 0.28, shade(seatColor, 0.8), 0x0f172a, 0.012);
+        // Front skin eye visor strictly culled when walking North (uy < -0.25)
+        rig.frontCapsule(hf + r * 0.78, hl - r * 0.36, hu + r * 0.1, hf + r * 0.78, hl + r * 0.36, hu + r * 0.1, r * 0.38, skin, 0x0f172a, 0.01, 0.008);
+        rig.frontSphere(hf + r * 0.90, hl - r * 0.24, hu + r * 0.12, r * 0.14, 0x0f172a, undefined, 0.014);
+        rig.frontSphere(hf + r * 0.90, hl + r * 0.24, hu + r * 0.12, r * 0.14, 0x0f172a, undefined, 0.014);
+        // Trailing ninja bandana tails behind head (-fwd)
+        rig.capsule(hf - r * 0.88, hl, hu + r * 0.08, hf - r * 1.95, hl - r * 0.18, hu + r * 0.22, r * 0.34, seatColor, 0x0f172a, 0.014, rig.isBackFacing ? 0.012 : -0.002);
+        rig.capsule(hf - r * 0.88, hl, hu + r * 0.04, hf - r * 1.75, hl + r * 0.22, hu - r * 0.08, r * 0.28, shade(seatColor, 0.8), 0x0f172a, 0.012, rig.isBackFacing ? 0.01 : -0.004);
         return;
     }
 
     // Head sphere
     rig.sphere(hf, hl, hu, r, skin, { width: 0.022, color: outline });
-    // Soft highlight & dual front eyes (occluded cleanly behind head sphere when facing away!)
-    rig.sphere(hf + r * 0.35, hl - r * 0.2, hu + r * 0.32, r * 0.28, 0xffffff, undefined, 0.002, 0.2);
-    rig.sphere(hf + r * 0.84, hl - r * 0.34, hu + r * 0.08, r * 0.145, 0x0f172a, undefined, 0.008);
-    rig.sphere(hf + r * 0.84, hl + r * 0.34, hu + r * 0.08, r * 0.145, 0x0f172a, undefined, 0.008);
+    // Front facial eyes & highlight (strictly hidden when walking North uy < -0.25 so zero bleed-through!)
+    rig.frontSphere(hf + r * 0.35, hl - r * 0.2, hu + r * 0.32, r * 0.28, 0xffffff, undefined, 0.002, 0.2);
+    rig.frontSphere(hf + r * 0.86, hl - r * 0.34, hu + r * 0.08, r * 0.145, 0x0f172a, undefined, 0.008);
+    rig.frontSphere(hf + r * 0.86, hl + r * 0.34, hu + r * 0.08, r * 0.145, 0x0f172a, undefined, 0.008);
 
     if (style === 'cap') {
         rig.oval(hf - r * 0.05, hl, hu + r * 0.5, r * 1.02, r * 1.02, r * 0.54, seatColor, { width: 0.02, color: outline }, 0.004);
+        // Back hair crown & cap adjuster strap when walking North
+        if (rig.isBackFacing) {
+            rig.capsule(hf - r * 0.86, hl - r * 0.42, hu + r * 0.12, hf - r * 0.86, hl + r * 0.42, hu + r * 0.12, r * 0.32, hair, outline, 0.012, 0.008);
+            rig.capsule(hf - r * 0.96, hl - r * 0.28, hu + r * 0.34, hf - r * 0.96, hl + r * 0.28, hu + r * 0.34, r * 0.18, 0xf8fafc, outline, 0.008, 0.012);
+        }
         // Forward-pointing cap brim strictly along +fwd
-        rig.capsule(hf + r * 0.45, hl, hu + r * 0.22, hf + r * 1.36, hl, hu + r * 0.12, r * 0.68, shade(seatColor, 0.72), outline, 0.016, 0.012);
+        rig.capsule(hf + r * 0.45, hl, hu + r * 0.22, hf + r * 1.40, hl, hu + r * 0.12, r * 0.68, shade(seatColor, 0.72), outline, 0.016, 0.012);
     } else if (style === 'bun') {
-        rig.sphere(hf - r * 0.65, hl, hu + r * 0.84, r * 0.54, hair, { width: 0.018, color: outline }, 0.003);
+        rig.sphere(hf - r * 0.68, hl, hu + r * 0.84, r * 0.56, hair, { width: 0.018, color: outline }, rig.isBackFacing ? 0.014 : 0.003);
         rig.oval(hf - r * 0.14, hl, hu + r * 0.55, r * 0.96, r * 0.96, r * 0.48, hair, undefined, 0.002);
+        if (rig.isBackFacing) {
+            rig.oval(hf - r * 0.62, hl, hu + r * 0.05, r * 0.48, r * 0.82, r * 0.72, hair, undefined, 0.008);
+        }
     } else if (style === 'ponytail') {
-        rig.capsule(hf - r * 0.55, hl, hu + r * 0.35, hf - r * 1.18, hl, hu - r * 0.38, r * 0.72, hair, outline, 0.016);
+        rig.capsule(hf - r * 0.55, hl, hu + r * 0.35, hf - r * 1.24, hl, hu - r * 0.42, r * 0.74, hair, outline, 0.016, rig.isBackFacing ? 0.014 : 0);
         rig.oval(hf - r * 0.14, hl, hu + r * 0.56, r * 0.96, r * 0.96, r * 0.46, hair, undefined, 0.002);
+        if (rig.isBackFacing) {
+            rig.oval(hf - r * 0.60, hl, hu + r * 0.04, r * 0.48, r * 0.82, r * 0.72, hair, undefined, 0.008);
+        }
     } else if (style !== 'afro') {
         rig.oval(hf - r * 0.15, hl, hu + r * 0.52, r * 0.96, r * 0.96, r * 0.48, hair, undefined, 0.002);
+        if (rig.isBackFacing) {
+            rig.oval(hf - r * 0.60, hl, hu + r * 0.04, r * 0.48, r * 0.82, r * 0.74, hair, undefined, 0.008);
+        }
     }
 
     if (style === 'headband') {
         rig.oval(hf, hl, hu + r * 0.34, r * 1.04, r * 1.04, r * 0.22, seatColor, undefined, 0.006);
-        rig.capsule(hf - r * 0.9, hl, hu + r * 0.32, hf - r * 1.45, hl + r * 0.2, hu + r * 0.16, r * 0.22, seatColor);
+        rig.capsule(hf - r * 0.9, hl, hu + r * 0.32, hf - r * 1.52, hl + r * 0.2, hu + r * 0.16, r * 0.22, seatColor, outline, 0.01, rig.isBackFacing ? 0.014 : 0);
     }
     if (gender === 'girl' && style === 'short') {
-        rig.sphere(hf - r * 0.72, hl, hu + r * 0.45, r * 0.38, hair, undefined, 0.002);
+        rig.sphere(hf - r * 0.72, hl, hu + r * 0.45, r * 0.42, hair, undefined, rig.isBackFacing ? 0.01 : 0.002);
     }
 }
 
 // ---------------------------------------------------------------- Human Characters (10)
 
 function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number, opts: TokenRenderOpts) {
-    drawPedestal(g, seatColor, 0.33);
-
     const rig = createRig3D(g, opts.facingRad);
     const isMoving = opts.speedNorm > 0.05;
     const isCel = opts.animState === 'celebrate';
@@ -382,24 +410,24 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
     const skin = 0xf2b88f;
     const hair = opts.gender === 'girl' ? 0x2c1b18 : 0x1f2937;
 
-    // ------------------------------------------------------------ WEIGHTLIFTER (DUAL INDEPENDENT DUMBBELLS hL & hR)
+    // ------------------------------------------------------------ WEIGHTLIFTER (Dual Iron Dumbbells + Heavy Braced March)
     if (kind === 'weightlifter') {
         const stride = isMoving ? Math.sin(phase * 1.15) * spd : 0;
         const bob = isMoving ? Math.abs(Math.sin(phase * 1.15)) * 0.05 : Math.sin(t * 2.2) * 0.02;
         const hipU = 0.36 + bob;
         const torsoU = 0.58 + bob;
 
-        // Braced stance legs (left & right laterally separated, striding along +fwd)
         rig.limb(0, -0.11, hipU, stride * 0.38, 0.2, -0.12, 0.18, 0.09, 0.08, dark, shade(seatColor, 0.42), outline, 0x111827, 0.055);
         rig.limb(0, 0.11, hipU, -stride * 0.38, 0.2, -0.12, 0.18, 0.09, 0.08, seatColor, dark, outline, 0x111827, 0.055);
 
-        // Muscular singlet torso + championship belt
-        rig.oval(0, 0, torsoU, 0.11, 0.18, 0.19, seatColor, { width: 0.024, color: outline });
+        rig.capsule(0, 0, hipU + 0.03, 0.02, 0, torsoU + 0.11, 0.27, seatColor, outline, 0.024);
         rig.oval(0, 0, hipU + 0.04, 0.115, 0.145, 0.055, 0x1e293b, { width: 0.015, color: 0xfacc15 }, 0.004);
+        if (rig.isBackFacing) {
+            rig.capsule(-0.08, -0.07, torsoU + 0.10, -0.08, 0.07, hipU + 0.06, 0.042, dark, outline, 0.01, 0.006);
+        }
 
         drawHumanHead3D(rig, 0.02, 0, torsoU + 0.30, 0.13, skin, hair, seatColor, opts.gender, 'headband');
 
-        // Helper for drawing a distinct 3D iron dumbbell held directly by a hand
         const drawDumbbell = (hf: number, hl: number, hu: number, tiltF: number) => {
             const df = 0.12;
             const du = tiltF;
@@ -412,9 +440,6 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
             }
         };
 
-        // TWO SEPARATE INDEPENDENT DUMBBELLS:
-        // Walking -> alternating independent bicep curls between left arm (hL) and right arm (hR)
-        // Idle / Celebrate -> overhead twin dumbbell press!
         let leftSh: number, leftEl: number, rightSh: number, rightEl: number;
         let latSpread1 = 0, latSpread2 = 0;
 
@@ -447,18 +472,19 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
         return;
     }
 
-    // ------------------------------------------------------------ 3D SKATEBOARDER (board + wheels + ollie hop)
+    // ------------------------------------------------------------ 3D SKATEBOARDER (True 360° Deck + Kickflip Ollie)
     if (kind === 'skateboarder') {
-        const crouch = isMoving ? 0.05 + opts.hopZ * 0.12 : 0.03;
-        const deckTilt = isMoving ? Math.sin(phase * 0.9) * 0.12 - opts.hopZ * 0.25 : Math.sin(t * 2.5) * 0.04;
+        const crouch = isMoving ? 0.06 + opts.hopZ * 0.14 : 0.03;
+        const deckTilt = isMoving ? Math.sin(phase * 0.9) * 0.14 - opts.hopZ * 0.30 : Math.sin(t * 2.5) * 0.04;
+        const kickflipSpin = isMoving && opts.hopZ > 0.06 ? opts.hopZ * Math.PI * 2.5 : 0;
         const deckU = 0.15 + (isMoving ? Math.abs(Math.sin(phase * 0.9)) * 0.05 : 0);
 
-        // Skateboard deck & spinning wheels aligned along path (+fwd)
         const du1 = Math.sin(deckTilt) * 0.32;
         const du2 = -Math.sin(deckTilt) * 0.32;
-        rig.capsule(-0.35, 0, deckU + du1 + 0.04, -0.30, 0, deckU + du1, 0.055, dark, outline, 0.012);
-        rig.capsule(-0.30, 0, deckU + du1, 0.30, 0, deckU + du2, 0.08, seatColor, dark, 0.022);
-        rig.capsule(0.30, 0, deckU + du2, 0.35, 0, deckU + du2 + 0.04, 0.055, dark, outline, 0.012);
+        const kickL = Math.sin(kickflipSpin) * 0.09;
+        rig.capsule(-0.36, -kickL, deckU + du1 + 0.04, -0.30, -kickL * 0.6, deckU + du1, 0.055, dark, outline, 0.012);
+        rig.capsule(-0.30, -kickL * 0.6, deckU + du1, 0.30, kickL * 0.6, deckU + du2, 0.085, seatColor, dark, 0.022);
+        rig.capsule(0.30, kickL * 0.6, deckU + du2, 0.36, kickL, deckU + du2 + 0.04, 0.055, dark, outline, 0.012);
         for (const wf of [-0.21, 0.21] as const) {
             const wu = deckU + (wf / 0.32) * (-Math.sin(deckTilt) * 0.32) - 0.055;
             for (const wl of [-0.065, 0.065] as const) {
@@ -469,21 +495,21 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
 
         const hipU = deckU + 0.30 - crouch;
         const torsoU = hipU + 0.22;
-        rig.limb(-0.06, -0.08, hipU, -0.32, 0.18, 0.36, 0.17, 0.068, 0.058, dark, dark, outline, 0xffffff, 0.042);
-        rig.limb(0.06, 0.08, hipU, 0.34, 0.18, -0.34, 0.17, 0.068, 0.058, seatColor, seatColor, outline, 0xffffff, 0.042);
+        rig.limb(-0.07, -0.075, hipU, -0.32, 0.18, 0.36, 0.17, 0.068, 0.058, dark, dark, outline, 0xffffff, 0.042);
+        rig.limb(0.07, 0.075, hipU, 0.34, 0.18, -0.34, 0.17, 0.068, 0.058, seatColor, seatColor, outline, 0xffffff, 0.042);
 
-        rig.oval(0, 0, torsoU, 0.09, 0.13, 0.16, seatColor, { width: 0.022, color: outline });
-        drawHumanHead3D(rig, 0.03, 0, torsoU + 0.26, 0.12, skin, hair, seatColor, opts.gender, 'cap');
+        rig.capsule(0, 0, hipU + 0.02, 0.06, 0, torsoU + 0.10, 0.21, seatColor, outline, 0.022);
+        drawHumanHead3D(rig, 0.06, 0, torsoU + 0.25, 0.12, skin, hair, seatColor, opts.gender, 'cap');
 
         const armBal = Math.sin(isMoving ? phase * 0.9 : t * 3.1) * 0.32;
-        rig.limb(0, -0.12, torsoU + 0.11, -0.7 + armBal, 0.16, -0.25, 0.14, 0.055, 0.045, light, skin, outline, skin, 0.032, -0.07, -0.04);
-        rig.limb(0, 0.12, torsoU + 0.11, 0.7 + armBal, 0.16, 0.25, 0.14, 0.055, 0.045, light, skin, outline, skin, 0.032, 0.07, 0.04);
+        rig.limb(0.02, -0.12, torsoU + 0.10, -0.7 + armBal, 0.16, -0.25, 0.14, 0.055, 0.045, light, skin, outline, skin, 0.032, -0.07, -0.04);
+        rig.limb(0.02, 0.12, torsoU + 0.10, 0.7 + armBal, 0.16, 0.25, 0.14, 0.055, 0.045, light, skin, outline, skin, 0.032, 0.07, 0.04);
 
         rig.flush();
         return;
     }
 
-    // ------------------------------------------------------------ GYMNAST (acrobatic flip when hopping / celebrating)
+    // ------------------------------------------------------------ GYMNAST (360° Somersault Flip + Trailing Rhythmic Ribbon)
     if (kind === 'gymnast') {
         const flipAngle = isCel
             ? opts.celebratePhase * Math.PI * 2
@@ -506,25 +532,31 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
         rig.limb(hfR, 0.07, huR, flipAngle - stride * 0.45 + legOff, 0.19, -0.1, 0.18, 0.055, 0.045, skin, skin, outline, accent, 0.034);
 
         const [tf0, tu0] = rotFU(0, 0.40);
-        const [tf1, tu1] = rotFU(0, 0.68);
+        const [tf1, tu1] = rotFU(0.02, 0.68);
         rig.capsule(tf0, 0, tu0, tf1, 0, tu1, 0.18, seatColor, outline, 0.022);
 
-        const [headF, headU] = rotFU(0.01, 0.82);
+        const [headF, headU] = rotFU(0.02, 0.82);
         drawHumanHead3D(rig, headF, 0, headU, 0.12, skin, hair, seatColor, opts.gender, 'bun');
 
         const armUp = isCel ? 2.6 : 2.15 + Math.sin(t * 2.5) * 0.25;
         const [afL, auL] = rotFU(0, 0.65);
         const [afR, auR] = rotFU(0, 0.65);
         rig.limb(afL, -0.11, auL, flipAngle + armUp, 0.16, -0.2, 0.14, 0.048, 0.04, skin, skin, outline, accent, 0.03, -0.04, -0.03);
-        rig.limb(afR, 0.11, auR, flipAngle + armUp, 0.16, -0.2, 0.14, 0.048, 0.04, skin, skin, outline, accent, 0.03, 0.04, 0.03);
+        const rHand = rig.limb(afR, 0.11, auR, flipAngle + armUp, 0.16, -0.2, 0.14, 0.048, 0.04, skin, skin, outline, accent, 0.03, 0.04, 0.03);
+
+        // Trailing gymnastics silk ribbon swirling behind hand (-fwd)
+        const wave1 = Math.sin(t * 7 + phase) * 0.14;
+        const wave2 = Math.cos(t * 7 + phase) * 0.14;
+        rig.capsule(rHand.f, rHand.l, rHand.u, rHand.f - 0.22, rHand.l + wave1, rHand.u - 0.10, 0.028, accent, undefined, 0, -0.004, 0.88);
+        rig.capsule(rHand.f - 0.22, rHand.l + wave1, rHand.u - 0.10, rHand.f - 0.42, rHand.l - wave2, rHand.u - 0.22, 0.022, light, undefined, 0, -0.008, 0.72);
 
         rig.flush();
         return;
     }
 
-    // ------------------------------------------------------------ BREAKDANCER (top-rock groove & spin/freeze)
+    // ------------------------------------------------------------ BREAKDANCER (Strictly Path-Aligned Top-Rock; Spins ONLY on Celebrate)
     if (kind === 'breakdancer') {
-        const groove = isMoving ? Math.sin(phase * 1.4) * spd : Math.sin(t * 4.8) * 0.35;
+        const groove = isMoving ? Math.sin(phase * 1.4) * spd * 0.45 : Math.sin(t * 4.4) * 0.16;
         const freezeInvert = isCel && Math.sin(opts.celebratePhase * Math.PI) > 0.2;
         if (freezeInvert) {
             rig.limb(0, 0, 0.45, 0.05, 0.16, 0.05, 0.16, 0.065, 0.055, light, skin, outline, 0xffffff, 0.04);
@@ -535,25 +567,26 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
             rig.flush();
             return;
         }
-        const bob = Math.abs(Math.sin(isMoving ? phase * 1.4 : t * 4.8)) * 0.06;
+        const bob = Math.abs(Math.sin(isMoving ? phase * 1.4 : t * 4.4)) * 0.055;
         const hipU = 0.38 + bob;
         const torsoU = hipU + 0.24;
-        rig.limb(0, -0.09, hipU, -0.25 + groove * 0.45, 0.19, 0.25, 0.18, 0.072, 0.062, dark, dark, outline, 0xffffff, 0.045);
-        rig.limb(0, 0.09, hipU, 0.25 - groove * 0.45, 0.19, -0.15, 0.18, 0.072, 0.062, seatColor, seatColor, outline, 0xffffff, 0.045);
-        rig.oval(0, groove * 0.03, torsoU, 0.10, 0.14, 0.15, seatColor, { width: 0.022, color: outline });
-        drawHumanHead3D(rig, 0.02, groove * 0.05, torsoU + 0.26, 0.12, skin, hair, seatColor, opts.gender, 'cap');
-        rig.limb(0, -0.12, torsoU + 0.1, -0.6 + groove * 0.7, 0.16, 0.6, 0.14, 0.055, 0.045, light, skin, outline, skin, 0.034, -0.05, -0.03);
-        rig.limb(0, 0.12, torsoU + 0.1, 0.6 + groove * 0.7, 0.16, -0.6, 0.14, 0.055, 0.045, light, skin, outline, skin, 0.034, 0.05, 0.03);
+        rig.limb(0, -0.09, hipU, -0.20 + groove, 0.19, 0.22, 0.18, 0.072, 0.062, dark, dark, outline, 0xffffff, 0.045);
+        rig.limb(0, 0.09, hipU, 0.20 - groove, 0.19, -0.14, 0.18, 0.072, 0.062, seatColor, seatColor, outline, 0xffffff, 0.045);
+        rig.capsule(0, 0, hipU + 0.02, 0.05, 0, torsoU + 0.10, 0.22, seatColor, outline, 0.022);
+        drawHumanHead3D(rig, 0.05, 0, torsoU + 0.26, 0.12, skin, hair, seatColor, opts.gender, 'cap');
+        rig.limb(0.02, -0.12, torsoU + 0.1, -0.45 + groove, 0.16, 0.55, 0.14, 0.055, 0.045, light, skin, outline, skin, 0.034, -0.05, -0.03);
+        rig.limb(0.02, 0.12, torsoU + 0.1, 0.45 + groove, 0.16, -0.55, 0.14, 0.055, 0.045, light, skin, outline, skin, 0.034, 0.05, 0.03);
         rig.flush();
         return;
     }
 
-    // ------------------------------------------------------------ Standard Dynamic Articulated Human Rig for remaining 6 styles
+    // ------------------------------------------------------------ Remaining 6 Specialist Humans (Strictly 360° Path-Aligned)
     const stride = isMoving ? Math.sin(phase * 1.35) * spd : 0;
     const idlePulse = Math.sin(t * 2.8);
 
-    const leanFwd = kind === 'sprinter' ? 0.24 : kind === 'ninja' ? 0.20 : kind === 'climber' ? 0.13 : 0.02;
-    const swayLat = kind === 'belly_dancer' ? Math.sin(isMoving ? phase * 1.2 : t * 4.2) * 0.075 : 0;
+    const leanFwd = kind === 'sprinter' ? 0.26 : kind === 'ninja' ? 0.24 : kind === 'climber' ? 0.14 : 0.03;
+    // Belly dancer stays strictly path-aligned while idle & moving; gentle hip wave only
+    const swayLat = kind === 'belly_dancer' ? Math.sin(isMoving ? phase * 1.2 : t * 3.8) * 0.045 : 0;
     const crouchU = kind === 'wrestler' || kind === 'ninja' ? 0.07 : kind === 'climber' ? Math.max(0, 0.08 - opts.hopZ * 0.14) : 0;
     const bob = isMoving
         ? Math.abs(Math.sin(phase * 1.35)) * (kind === 'climber' ? 0.11 : 0.055)
@@ -562,12 +595,11 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
     const hipU = 0.40 - crouchU + bob;
     const torsoH = 0.28 - crouchU * 0.35;
     const torsoTopU = hipU + torsoH;
-    const shoulderF = leanFwd * 0.52;
-    const headF = shoulderF + leanFwd * 0.36;
+    const shoulderF = leanFwd * 0.56;
+    const headF = shoulderF + leanFwd * 0.38;
     const headU = torsoTopU + 0.13;
 
-    // Legs striding along path direction (+fwd)
-    const legStrideScale = kind === 'sprinter' || kind === 'ninja' ? 0.72 : kind === 'model' ? 0.52 : 0.45;
+    const legStrideScale = kind === 'sprinter' || kind === 'ninja' ? 0.74 : kind === 'model' ? 0.52 : 0.45;
     const kneeFlex = kind === 'wrestler' || kind === 'ninja' ? -0.34 : -0.14;
     const legCol = kind === 'belly_dancer' ? mix(seatColor, 0xfef08a, 0.35) : dark;
     const legW = kind === 'wrestler' ? 0.082 : kind === 'model' ? 0.05 : 0.064;
@@ -605,19 +637,33 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
         0.036,
     );
 
-    // Torso capsule & flared shoulders
     const wLat = kind === 'wrestler' ? 0.17 : kind === 'model' ? 0.11 : 0.135;
     rig.capsule(0, swayLat, hipU + 0.04, shoulderF, swayLat, torsoTopU - 0.03, wLat * 1.4, seatColor, outline, 0.022);
     rig.oval(shoulderF, swayLat, torsoTopU - 0.05, 0.09, wLat, 0.09, seatColor, { width: 0.018, color: outline }, 0.002);
 
-    // Character flair (belly dancer gold coin belt + trailing veil; wrestler belt; model trailing sash)
-    if (kind === 'belly_dancer') {
+    // Backpacks / katana scabbard / trailing veils rendered cleanly when walking North (-fwd)
+    if (kind === 'ninja') {
+        // Back katana blade + scabbard diagonally across back (-fwd)
+        rig.capsule(shoulderF - 0.09, -0.09, torsoTopU + 0.12, -0.10, 0.09, hipU + 0.02, 0.032, 0x0f172a, 0x94a3b8, 0.01, rig.isBackFacing ? 0.012 : -0.01);
+        rig.sphere(shoulderF - 0.10, -0.10, torsoTopU + 0.14, 0.028, 0xfacc15, outline ? { width: 0.01, color: outline } : undefined, rig.isBackFacing ? 0.014 : -0.008);
+    } else if (kind === 'climber') {
+        // Climbing backpack on back (-fwd)
+        rig.oval(shoulderF - 0.12, 0, (hipU + torsoTopU) * 0.52, 0.09, 0.11, 0.13, dark, { width: 0.018, color: outline }, rig.isBackFacing ? 0.012 : -0.01);
+        // Grappling rope extending forward along +fwd when leaping!
+        if (isMoving || opts.hopZ > 0.08) {
+            rig.capsule(shoulderF + 0.12, 0.10, torsoTopU + 0.06, shoulderF + 0.45, 0.06, torsoTopU + 0.36, 0.02, 0xfde047, 0x78350f, 0.008, 0.01);
+        }
+    } else if (kind === 'belly_dancer') {
         rig.oval(0.01, swayLat, hipU - 0.01, 0.11, 0.16, 0.055, 0xfacc15, { width: 0.015, color: 0x92400e }, 0.004);
-        rig.capsule(shoulderF - 0.08, swayLat - 0.08, torsoTopU - 0.05, -0.24, swayLat - 0.14 - swayLat * 0.5, hipU - 0.16, 0.14, accent, undefined, 0, -0.01, 0.72);
+        rig.capsule(shoulderF - 0.08, swayLat - 0.08, torsoTopU - 0.05, -0.26, swayLat - 0.14 - swayLat * 0.5, hipU - 0.16, 0.14, accent, undefined, 0, rig.isBackFacing ? 0.01 : -0.01, 0.76);
     } else if (kind === 'wrestler') {
         rig.oval(0.02, swayLat, hipU + 0.04, 0.11, 0.14, 0.065, 0xfacc15, { width: 0.015, color: 0x78350f }, 0.004);
     } else if (kind === 'model') {
-        rig.capsule(shoulderF + 0.04, swayLat + 0.08, torsoTopU - 0.04, -0.20, swayLat + 0.13, hipU - 0.08, 0.065, accent);
+        rig.capsule(shoulderF + 0.04, swayLat + 0.08, torsoTopU - 0.04, -0.22, swayLat + 0.13, hipU - 0.08, 0.065, accent, undefined, 0, rig.isBackFacing ? 0.01 : -0.005);
+    } else if (kind === 'sprinter' && isMoving) {
+        // Motion speed streaks strictly behind sprinter (-fwd)
+        rig.capsule(-0.18, -0.09, hipU + 0.08, -0.44, -0.09, hipU + 0.06, 0.026, light, undefined, 0, -0.01, 0.55);
+        rig.capsule(-0.18, 0.09, torsoTopU - 0.04, -0.46, 0.09, torsoTopU - 0.06, 0.026, light, undefined, 0, -0.01, 0.55);
     }
 
     const headStyle =
@@ -630,7 +676,6 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
                     : 'short';
     drawHumanHead3D(rig, headF, swayLat, headU, 0.118, skin, hair, seatColor, opts.gender, headStyle);
 
-    // Arms per character
     const armW = kind === 'wrestler' ? 0.072 : 0.05;
     let shL = -stride * 0.55;
     let shR = stride * 0.55;
@@ -639,10 +684,10 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
     let armSpread = 0.02;
 
     if (kind === 'belly_dancer') {
-        const wv = Math.sin(isMoving ? phase * 1.2 : t * 4.2);
-        shL = 1.65 + wv * 0.45;
+        const wv = Math.sin(isMoving ? phase * 1.2 : t * 3.8);
+        shL = 1.45 + wv * 0.35;
         elL = 0.55 + wv * 0.25;
-        shR = 1.65 - wv * 0.45;
+        shR = 1.45 - wv * 0.35;
         elR = 0.55 - wv * 0.25;
         armSpread = 0.09;
     } else if (kind === 'climber') {
@@ -670,7 +715,6 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
             shL = 1.9; elL = -0.15;
             shR = -1.2; elR = 0.7;
         } else {
-            // Swept-back ninja run arms trailing behind (-fwd) while leaping forward
             shL = -0.95 - stride * 0.3;
             elL = -0.35;
             shR = -0.75 + stride * 0.3;
@@ -690,10 +734,9 @@ function drawHumanToken(g: GraphicsLike, kind: HumanTokenKind, seatColor: number
     rig.flush();
 }
 
-// ---------------------------------------------------------------- Articulated 3D Wild Animals (10)
+// ---------------------------------------------------------------- Articulated 360° 3D Wild Animals (10)
 
 function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: number, opts: TokenRenderOpts) {
-    // Ground color identity for animals is rendered via the wide colored shadow/spotlight ring on shadowLayer
     const rig = createRig3D(g, opts.facingRad);
     const isMoving = opts.speedNorm > 0.05;
     const isCel = opts.animState === 'celebrate';
@@ -702,7 +745,7 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
     const t = opts.timeSec;
     const outline = 0x1e293b;
 
-    // ------------------------------------------------------------ 1. KING COBRA (ground S-wave slither + raised swaying hood + flickering forked tongue)
+    // ------------------------------------------------------------ 1. KING COBRA (True Horizontal S-Wave Slither + Hood Back Spectacles)
     if (kind === 'cobra') {
         const coat = mix(0x7c2d12, seatColor, 0.38);
         const belly = mix(0xfde047, seatColor, 0.2);
@@ -727,7 +770,6 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
             rig.capsule(pA[0], pA[1], pA[2], pB[0], pB[1], pB[2], w, i % 2 === 0 ? coat : shade(coat, 0.78), outline, 0.025);
         }
 
-        // Raised swaying hood (wide laterally, thin front-to-back!)
         const top = segPts[segPts.length - 1];
         const hoodSway = Math.sin(isMoving ? phase * 1.4 : t * 3.4) * (isCel ? 0.1 : 0.05);
         const hf = top[0] + 0.02;
@@ -735,16 +777,16 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
         const hu = top[2] + 0.10 + (isCel ? Math.abs(Math.sin(t * 7)) * 0.08 : 0);
 
         rig.oval(hf, hl, hu - 0.06, 0.075, isMoving ? 0.18 : 0.21, isMoving ? 0.2 : 0.24, coat, { width: 0.024, color: outline });
-        rig.oval(hf + 0.035, hl, hu - 0.07, 0.04, 0.11, isMoving ? 0.15 : 0.18, belly, undefined, 0.004);
-        // Spectacle marks on hood back (-fwd)
-        rig.sphere(hf - 0.05, hl - 0.065, hu - 0.06, 0.028, 0xfef08a, { width: 0.014, color: 0x0f172a }, 0.006);
-        rig.sphere(hf - 0.05, hl + 0.065, hu - 0.06, 0.028, 0xfef08a, { width: 0.014, color: 0x0f172a }, 0.006);
+        rig.frontOval(hf + 0.035, hl, hu - 0.07, 0.04, 0.11, isMoving ? 0.15 : 0.18, belly, undefined, 0.004);
+        // Spectacle marks on hood BACK (-fwd) rendered clearly when walking away North!
+        rig.sphere(hf - 0.055, hl - 0.065, hu - 0.06, 0.028, 0xfef08a, { width: 0.014, color: 0x0f172a }, rig.isBackFacing ? 0.014 : -0.004);
+        rig.sphere(hf - 0.055, hl + 0.065, hu - 0.06, 0.028, 0xfef08a, { width: 0.014, color: 0x0f172a }, rig.isBackFacing ? 0.014 : -0.004);
 
-        // Cobra head extending forward (+fwd) + eyes + flickering forked tongue
-        rig.oval(hf + 0.09, hl, hu + 0.10, 0.13, 0.09, 0.08, coat, { width: 0.022, color: outline }, 0.005);
-        rig.sphere(hf + 0.15, hl - 0.05, hu + 0.12, 0.024, 0xfef08a, { width: 0.01, color: 0x0f172a }, 0.012);
-        rig.sphere(hf + 0.15, hl + 0.05, hu + 0.12, 0.024, 0xfef08a, { width: 0.01, color: 0x0f172a }, 0.012);
-        if (Math.sin(t * 14) > -0.2) {
+        // Cobra head extending forward (+fwd) — eyes & tongue culled when walking North
+        rig.capsule(hf + 0.02, hl, hu + 0.09, hf + 0.16, hl, hu + 0.09, 0.15, coat, outline, 0.022, 0.004);
+        rig.frontSphere(hf + 0.15, hl - 0.05, hu + 0.12, 0.024, 0xfef08a, { width: 0.01, color: 0x0f172a }, 0.012);
+        rig.frontSphere(hf + 0.15, hl + 0.05, hu + 0.12, 0.024, 0xfef08a, { width: 0.01, color: 0x0f172a }, 0.012);
+        if (!rig.isBackFacing && Math.sin(t * 14) > -0.2) {
             const tf = hf + 0.21;
             const tu = hu + 0.09;
             const tLen = 0.09 + 0.04 * Math.sin(t * 28);
@@ -756,7 +798,7 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
         return;
     }
 
-    // ------------------------------------------------------------ 2. GOLDEN EAGLE & FIGHTING ROOSTER (layered feather plumes + fanned tail)
+    // ------------------------------------------------------------ 2. GOLDEN EAGLE & FIGHTING ROOSTER
     if (kind === 'eagle' || kind === 'rooster') {
         const isEagle = kind === 'eagle';
         const bodyCol = isEagle ? mix(0x78350f, seatColor, 0.28) : mix(0xdc2626, seatColor, 0.35);
@@ -768,7 +810,6 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
         const bob = isMoving ? Math.abs(Math.sin(phase * 1.45)) * 0.06 : Math.sin(t * 2.5) * 0.02;
         const bodyU = (isEagle ? 0.62 : 0.46) + bob;
 
-        // Articulated bird legs
         if (isEagle) {
             const talonSwing = isMoving ? -0.45 : Math.sin(t * 2) * 0.1;
             rig.limb(-0.02, -0.065, bodyU - 0.12, talonSwing, 0.14, 0.25, 0.11, 0.04, 0.03, 0xfacc15, 0xf59e0b, outline, 0x0f172a, 0.026);
@@ -778,19 +819,17 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
             rig.limb(0, 0.065, bodyU - 0.10, -strut * 0.55, 0.15, -0.22, 0.14, 0.038, 0.028, 0xd97706, 0xfacc15, outline, 0xf59e0b, 0.032);
         }
 
-        // Fanned articulated tail feathers extending BACKWARD (-fwd)
         const tailPlumes = isEagle ? 5 : 6;
         for (let k = 0; k < tailPlumes; k++) {
             const frac = k / (tailPlumes - 1) - 0.5;
-            const tLen = isEagle ? 0.26 : 0.32;
+            const tLen = isEagle ? 0.28 : 0.34;
             const tf = -0.14 - Math.cos(frac * 0.8) * tLen;
             const tl = frac * (isEagle ? 0.22 : 0.26);
             const tu = bodyU + (isEagle ? 0.06 : 0.14) + Math.sin(flapFreq) * 0.04;
             const pCol = isEagle ? (k % 2 ? 0xf8fafc : bodyCol) : (k % 2 ? 0x0f172a : seatColor);
-            rig.capsule(-0.10, tl * 0.2, bodyU, tf, tl, tu, 0.055, pCol, outline, 0.012);
+            rig.capsule(-0.10, tl * 0.2, bodyU, tf, tl, tu, 0.055, pCol, outline, 0.012, rig.isBackFacing ? 0.008 : 0);
         }
 
-        // Left & Right feathered wings spreading laterally (-lat & +lat) with smooth phase lag!
         const drawFeatheredWing = (sideSign: -1 | 1, phaseOffset: number, col: number) => {
             const flapVal = Math.sin(flapFreq + phaseOffset) * (isMoving || isCel ? 0.72 : 0.22);
             const plumeCount = 5;
@@ -806,10 +845,9 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
         drawFeatheredWing(-1, 0.35, wingCol);
         drawFeatheredWing(1, 0, wingCol);
 
-        // Bird torso capsule along fwd
-        rig.oval(0, 0, bodyU, 0.19, 0.13, 0.14, bodyCol, { width: 0.022, color: outline });
+        // Oriented torso along +fwd
+        rig.capsule(-0.10, 0, bodyU, 0.10, 0, bodyU + 0.04, 0.24, bodyCol, outline, 0.022);
 
-        // Neck + head + beak ahead (+fwd)
         const headBob = Math.sin(flapFreq * 2) * 0.025;
         const hf = 0.16;
         const hu = bodyU + 0.15 - headBob;
@@ -818,49 +856,44 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
             for (let c = 0; c < 3; c++) {
                 rig.sphere(hf - 0.04 + c * 0.045, 0, hu + 0.105 - Math.abs(c - 1) * 0.01, 0.036, 0xef4444, undefined, 0.006);
             }
-            rig.oval(hf + 0.06, 0, hu - 0.085, 0.03, 0.025, 0.045, 0xdc2626, undefined, 0.006);
+            rig.frontOval(hf + 0.06, 0, hu - 0.085, 0.03, 0.025, 0.045, 0xdc2626, undefined, 0.006);
         }
-        // Golden pointed beak extending straight forward (+fwd)
-        rig.capsule(hf + 0.07, 0, hu, hf + 0.21, 0, hu - 0.025, 0.05, 0xfacc15, outline, 0.012, 0.01);
-        rig.sphere(hf + 0.06, -0.075, hu + 0.02, 0.022, 0x0f172a, undefined, 0.012);
-        rig.sphere(hf + 0.06, 0.075, hu + 0.02, 0.022, 0x0f172a, undefined, 0.012);
+        rig.capsule(hf + 0.07, 0, hu, hf + 0.22, 0, hu - 0.025, 0.05, 0xfacc15, outline, 0.012, rig.isBackFacing ? -0.008 : 0.01);
+        rig.frontSphere(hf + 0.06, -0.075, hu + 0.02, 0.022, 0x0f172a, undefined, 0.012);
+        rig.frontSphere(hf + 0.06, 0.075, hu + 0.02, 0.022, 0x0f172a, undefined, 0.012);
 
         rig.flush();
         return;
     }
 
-    // ------------------------------------------------------------ 3. TREE FROG (crouched 4-limb launch + extended mid-air leap + vocal sac)
+    // ------------------------------------------------------------ 3. TREE FROG (Oriented Body + Parabolic Launch + Vocal Sac)
     if (kind === 'frog') {
         const frogGreen = mix(0x22c55e, seatColor, 0.24);
         const belly = 0xd9f99d;
         const leapExtend = isMoving ? Math.min(1, opts.hopZ * 1.7 + Math.max(0, Math.sin(phase * 1.4)) * 0.7) : (isCel ? Math.abs(Math.sin(t * 7)) * 0.7 : 0);
         const bodyU = 0.24 + leapExtend * 0.14;
 
-        // Articulated hind legs tucked at sides or extending backward (-fwd) mid-air
         const h1 = -0.45 - leapExtend * 0.8;
         const h2 = 1.55 - leapExtend * 1.35;
         rig.limb(-0.08, -0.10, bodyU - 0.05, h1, 0.16, h2, 0.15, 0.065, 0.048, shade(frogGreen, 0.75), frogGreen, outline, belly, 0.036);
         rig.limb(-0.08, 0.10, bodyU - 0.05, h1 * 0.92, 0.16, h2 * 0.92, 0.15, 0.065, 0.048, frogGreen, frogGreen, outline, belly, 0.036);
 
-        // Sleek amphibian torso + front vocal sac (+fwd)
-        rig.oval(0, 0, bodyU, 0.20, 0.15, 0.135, frogGreen, { width: 0.022, color: outline });
+        rig.capsule(-0.10, 0, bodyU - 0.02, 0.11, 0, bodyU + 0.04, 0.26, frogGreen, outline, 0.022);
         const sacPulse = 0.045 + Math.max(0, Math.sin(t * 4.5)) * (isCel ? 0.08 : 0.05);
-        rig.sphere(0.15, 0, bodyU - 0.04, sacPulse, belly, { width: 0.014, color: outline }, 0.008);
+        rig.frontSphere(0.16, 0, bodyU - 0.04, sacPulse, belly, { width: 0.014, color: outline }, 0.008);
 
-        // Front legs reaching forward (+fwd)
         rig.limb(0.11, -0.09, bodyU - 0.04, 0.35 + leapExtend * 0.4, 0.12, -0.25, 0.11, 0.045, 0.036, frogGreen, belly, outline, belly, 0.03);
         rig.limb(0.11, 0.09, bodyU - 0.04, 0.35 + leapExtend * 0.4, 0.12, -0.25, 0.11, 0.045, 0.036, frogGreen, belly, outline, belly, 0.03);
 
-        // Twin perched frog eyes looking ahead (+fwd)
         for (const el of [-0.07, 0.07] as const) {
-            rig.sphere(0.12, el, bodyU + 0.11, 0.056, 0xfef08a, { width: 0.016, color: outline }, 0.008);
-            rig.sphere(0.15, el, bodyU + 0.11, 0.026, 0x0f172a, undefined, 0.014);
+            rig.sphere(0.12, el, bodyU + 0.11, 0.056, 0xfef08a, { width: 0.016, color: outline }, 0.006);
+            rig.frontSphere(0.155, el, bodyU + 0.11, 0.026, 0x0f172a, undefined, 0.014);
         }
         rig.flush();
         return;
     }
 
-    // ------------------------------------------------------------ 4. RED KANGAROO (3-joint articulated hind legs + balancing tail)
+    // ------------------------------------------------------------ 4. RED KANGAROO (3-Joint Bounds + Balancing Tail + Boxing Forepaws)
     if (kind === 'kangaroo') {
         const fur = mix(0xc2410c, seatColor, 0.26);
         const belly = 0xfef3c7;
@@ -869,38 +902,33 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
         const hipU = 0.38 + bob;
         const pitch = -0.18 + bound * 0.14;
 
-        // Balancing tail behind (-fwd)
-        rig.capsule(-0.08, 0, hipU - 0.04, -0.28, 0, hipU - 0.11, 0.07, shade(fur, 0.8), outline, 0.022);
-        rig.capsule(-0.28, 0, hipU - 0.11, -0.45, 0, hipU + 0.04 + bound * 0.08, 0.055, shade(fur, 0.8), outline, 0.02);
+        rig.capsule(-0.08, 0, hipU - 0.04, -0.28, 0, hipU - 0.11, 0.07, shade(fur, 0.8), outline, 0.022, rig.isBackFacing ? 0.012 : 0);
+        rig.capsule(-0.28, 0, hipU - 0.11, -0.45, 0, hipU + 0.04 + bound * 0.08, 0.055, shade(fur, 0.8), outline, 0.02, rig.isBackFacing ? 0.014 : 0);
 
-        // 3-joint hind legs
         rig.leg3(-0.04, -0.075, hipU - 0.04, bound, false, true, 0.16, 0.15, 0.12, 0.08, 0.05, shade(fur, 0.76), belly, 0x78350f, outline);
         rig.leg3(-0.04, 0.075, hipU - 0.04, bound * 0.92, false, true, 0.16, 0.15, 0.12, 0.08, 0.05, fur, belly, 0x78350f, outline);
 
-        // Upright torso leaning slightly forward (+fwd) + chest pouch
         const shF = 0.12 + pitch * 0.12;
         const shU = hipU + 0.26;
         rig.capsule(0, 0, hipU, shF, 0, shU, 0.18, fur, outline, 0.024);
-        rig.oval(shF * 0.65 + 0.06, 0, (hipU + shU) * 0.5, 0.06, 0.075, 0.11, belly, undefined, 0.004);
+        rig.frontOval(shF * 0.65 + 0.06, 0, (hipU + shU) * 0.5, 0.06, 0.075, 0.11, belly, undefined, 0.004);
 
-        // Tucked boxing forepaws (+fwd)
         rig.limb(shF + 0.04, -0.075, shU - 0.05, 0.65 + Math.sin(t * 5) * 0.15, 0.1, -0.9, 0.09, 0.042, 0.032, fur, belly, outline, 0x78350f, 0.025);
         rig.limb(shF + 0.04, 0.075, shU - 0.05, 0.65 - Math.sin(t * 5) * 0.15, 0.1, -0.9, 0.09, 0.042, 0.032, fur, belly, outline, 0x78350f, 0.025);
 
-        // Head + muzzle (+fwd) + tall alert ears
         const hf = shF + 0.09;
         const hu = shU + 0.11;
         rig.capsule(hf - 0.03, -0.045, hu + 0.04, hf - 0.06, -0.06, hu + 0.22, 0.044, fur, outline, 0.015);
         rig.capsule(hf - 0.03, 0.045, hu + 0.04, hf - 0.06, 0.06, hu + 0.22, 0.044, fur, outline, 0.015);
-        rig.oval(hf + 0.05, 0, hu, 0.12, 0.075, 0.075, fur, { width: 0.02, color: outline }, 0.004);
-        rig.sphere(hf + 0.08, -0.055, hu + 0.02, 0.02, 0x0f172a, undefined, 0.01);
-        rig.sphere(hf + 0.08, 0.055, hu + 0.02, 0.02, 0x0f172a, undefined, 0.01);
+        rig.capsule(hf, 0, hu, hf + 0.13, 0, hu - 0.02, 0.125, fur, outline, 0.02, 0.004);
+        rig.frontSphere(hf + 0.08, -0.055, hu + 0.02, 0.02, 0x0f172a, undefined, 0.01);
+        rig.frontSphere(hf + 0.08, 0.055, hu + 0.02, 0.02, 0x0f172a, undefined, 0.01);
 
         rig.flush();
         return;
     }
 
-    // ------------------------------------------------------------ 5. QUADRUPEDS (Wild Lion, Royal Elephant, Wild Stallion, Alpha Wolf, Silverback Gorilla)
+    // ------------------------------------------------------------ 5. QUADRUPEDS (360° Oriented Spine Capsules: Lion, Elephant, Horse, Wolf, Gorilla)
     const isEleph = kind === 'elephant';
     const isHorse = kind === 'horse';
     const isLion = kind === 'lion';
@@ -930,98 +958,117 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
     const bodyPitch = isMoving ? Math.cos(gFreq) * 0.04 : (isCel ? -0.14 : 0);
 
     const torsoU = (isEleph ? 0.50 : isHorse ? 0.50 : 0.44) + bodyBob;
-    const rearF = -(isEleph ? 0.18 : 0.19);
-    const frontF = isEleph ? 0.17 : 0.18;
+    const rearF = -(isEleph ? 0.19 : 0.20);
+    const frontF = isEleph ? 0.18 : 0.19;
     const legLat = isEleph ? 0.11 : 0.085;
     const legW = isEleph ? 0.088 : isGorilla ? 0.08 : 0.054;
     const segL = isEleph ? 0.15 : isHorse ? 0.155 : 0.135;
 
-    // 4 articulated 3-joint legs (Left & Right separated laterally so depth sort swaps automatically!)
+    // 4 articulated 3-joint legs separated laterally
     rig.leg3(rearF, -legLat, torsoU - 0.08 - bodyPitch * 0.2, rL, false, isHorse, segL, segL, segL * 0.72, legW, legW * 0.78, shade(coat, 0.8), shade(under, 0.8), hoofCol, outline);
     rig.leg3(frontF, -legLat, torsoU - 0.08 + bodyPitch * 0.2, fL, true, isHorse, segL, segL, segL * 0.72, legW, legW * 0.78, shade(coat, 0.8), shade(under, 0.8), hoofCol, outline);
     rig.leg3(rearF, legLat, torsoU - 0.08 - bodyPitch * 0.2, rR, false, isHorse, segL, segL, segL * 0.72, legW, legW * 0.78, coat, under, hoofCol, outline);
     rig.leg3(frontF, legLat, torsoU - 0.08 + bodyPitch * 0.2, fR, true, isHorse, segL, segL, segL * 0.72, legW, legW * 0.78, coat, under, hoofCol, outline);
 
-    // Swishing tail at -fwd
+    // Swishing tail at -fwd (with higher depth when walking North so tail draws over hindquarters naturally!)
     if (!isGorilla) {
         const tailWave = Math.sin(t * 4 + phase) * 0.06;
         const tfEnd = rearF - (isHorse ? 0.24 : 0.22);
         const tuEnd = torsoU - (isHorse ? 0.14 : 0.06);
-        rig.capsule(rearF - 0.05, 0, torsoU + 0.02, tfEnd, tailWave, tuEnd, isHorse ? 0.06 : 0.036, isLion ? coat : isHorse ? under : coat, outline, 0.012);
-        if (isLion) rig.sphere(tfEnd, tailWave, tuEnd, 0.045, 0x78350f, undefined, 0.002);
+        rig.capsule(rearF - 0.05, 0, torsoU + 0.02, tfEnd, tailWave, tuEnd, isHorse ? 0.06 : 0.036, isLion ? coat : isHorse ? under : coat, outline, 0.012, rig.isBackFacing ? 0.012 : 0);
+        if (isLion) rig.sphere(tfEnd, tailWave, tuEnd, 0.045, 0x78350f, undefined, rig.isBackFacing ? 0.014 : 0.002);
     }
 
-    // Weighted quadruped 3D torso capsule
+    // True 360° oriented spine capsule for all quadrupeds so torso length rotates cleanly toward path!
     if (isGorilla) {
         rig.capsule(rearF - 0.02, 0, torsoU - 0.03, frontF + 0.04, 0, torsoU + 0.07, 0.26, coat, outline, 0.024);
-        rig.oval(-0.02, 0, torsoU + 0.08, 0.13, 0.12, 0.06, under, undefined, 0.004);
+        // Silver-grey saddle back patch visible from behind/top when walking North
+        rig.capsule(rearF + 0.02, 0, torsoU + 0.08, frontF - 0.04, 0, torsoU + 0.13, 0.16, under, undefined, 0, rig.isBackFacing ? 0.008 : 0.004);
     } else {
-        rig.oval(0, 0, torsoU - 0.02, isEleph ? 0.28 : 0.25, isEleph ? 0.16 : 0.125, isEleph ? 0.19 : 0.135, coat, { width: 0.024, color: outline });
+        rig.capsule(rearF, 0, torsoU - 0.03, frontF, 0, torsoU, isEleph ? 0.30 : 0.23, coat, outline, 0.024);
         if (isEleph) {
-            rig.oval(0, 0, torsoU + 0.06, 0.15, 0.17, 0.12, seatColor, { width: 0.02, color: 0xfacc15 }, 0.003);
+            rig.disc3(0, 0, torsoU + 0.14, 0.16, 0.15, seatColor, { width: 0.02, color: 0xfacc15 }, 0.004);
         }
     }
 
-    // Gorilla chest-beat celebration arms
     if (isGorilla && isCel) {
         const beat = Math.sin(t * 16) * 0.35;
         rig.limb(frontF + 0.04, -0.11, torsoU + 0.06, 0.7 - beat, 0.14, 1.2, 0.12, 0.07, 0.06, coat, coat, outline, 0x0f172a, 0.038);
         rig.limb(frontF + 0.04, 0.11, torsoU + 0.06, 0.7 + beat, 0.14, 1.2, 0.12, 0.07, 0.06, coat, coat, outline, 0x0f172a, 0.038);
     }
 
-    // Head strictly ahead (+fwd)
-    const hf = frontF + (isHorse ? 0.14 : isEleph ? 0.12 : 0.10);
+    // Head strictly ahead (+fwd); face/eyes/snout details cull cleanly when walking North (`isBackFacing`)
+    const hf = frontF + (isHorse ? 0.15 : isEleph ? 0.12 : 0.11);
     const hu = torsoU + (isHorse ? 0.24 : isGorilla ? 0.18 : 0.15) + bodyPitch * 0.3;
 
     if (isLion) {
-        // Radial 3D mane ring in (lat, up)
         for (let k = 0; k < 10; k++) {
             const ang = (k / 10) * Math.PI * 2;
-            rig.sphere(hf - 0.03, Math.cos(ang) * 0.105, hu + Math.sin(ang) * 0.105, 0.066, 0x78350f);
+            rig.sphere(hf - 0.03, Math.cos(ang) * 0.105, hu + Math.sin(ang) * 0.105, 0.068, 0x78350f);
         }
         rig.sphere(hf + 0.04, 0, hu, 0.11, coat, { width: 0.02, color: outline }, 0.004);
-        rig.oval(hf + 0.13, 0, hu - 0.03, 0.055, 0.055, 0.04, under, undefined, 0.008);
-        rig.sphere(hf + 0.11, -0.05, hu + 0.03, 0.02, 0x0f172a, undefined, 0.012);
-        rig.sphere(hf + 0.11, 0.05, hu + 0.03, 0.02, 0x0f172a, undefined, 0.012);
+        rig.frontOval(hf + 0.13, 0, hu - 0.03, 0.055, 0.055, 0.04, under, undefined, 0.008);
+        rig.frontSphere(hf + 0.11, -0.05, hu + 0.03, 0.02, 0x0f172a, undefined, 0.012);
+        rig.frontSphere(hf + 0.11, 0.05, hu + 0.03, 0.02, 0x0f172a, undefined, 0.012);
     } else if (isEleph) {
-        // Broad floppy ears at left & right + curved tusks + forward swinging trunk!
-        rig.oval(hf - 0.04, -0.13, hu, 0.04, 0.10, 0.135, shade(coat, 0.85), { width: 0.02, color: outline });
-        rig.oval(hf - 0.04, 0.13, hu, 0.04, 0.10, 0.135, shade(coat, 0.85), { width: 0.02, color: outline });
+        const earFlap = Math.sin(t * 4.5 + phase) * 0.03;
+        rig.oval(hf - 0.04, -0.14 - earFlap, hu, 0.045, 0.105, 0.135, shade(coat, 0.85), { width: 0.02, color: outline });
+        rig.oval(hf - 0.04, 0.14 + earFlap, hu, 0.045, 0.105, 0.135, shade(coat, 0.85), { width: 0.02, color: outline });
         rig.sphere(hf + 0.05, 0, hu + 0.02, 0.13, coat, { width: 0.022, color: outline }, 0.004);
         const trunkLift = isCel ? 0.25 : Math.sin(t * 3 + phase) * 0.08;
         rig.capsule(hf + 0.13, 0, hu - 0.02, hf + 0.26, 0, hu - 0.12 + trunkLift, 0.068, coat, outline, 0.016, 0.008);
         rig.capsule(hf + 0.26, 0, hu - 0.12 + trunkLift, hf + 0.22, 0, hu - 0.27 + trunkLift * 1.4, 0.054, coat, outline, 0.014, 0.008);
-        // Twin ivory tusks pointing forward (+fwd)
-        rig.capsule(hf + 0.10, -0.06, hu - 0.06, hf + 0.23, -0.075, hu - 0.03, 0.032, 0xfefce8, outline, 0.01, 0.01);
-        rig.capsule(hf + 0.10, 0.06, hu - 0.06, hf + 0.23, 0.075, hu - 0.03, 0.032, 0xfefce8, outline, 0.01, 0.01);
-        rig.sphere(hf + 0.12, -0.065, hu + 0.04, 0.022, 0x0f172a, undefined, 0.014);
-        rig.sphere(hf + 0.12, 0.065, hu + 0.04, 0.022, 0x0f172a, undefined, 0.014);
+        rig.frontCapsule(hf + 0.10, -0.06, hu - 0.06, hf + 0.24, -0.075, hu - 0.03, 0.032, 0xfefce8, outline, 0.01, 0.01);
+        rig.frontCapsule(hf + 0.10, 0.06, hu - 0.06, hf + 0.24, 0.075, hu - 0.03, 0.032, 0xfefce8, outline, 0.01, 0.01);
+        rig.frontSphere(hf + 0.12, -0.065, hu + 0.04, 0.022, 0x0f172a, undefined, 0.014);
+        rig.frontSphere(hf + 0.12, 0.065, hu + 0.04, 0.022, 0x0f172a, undefined, 0.014);
     } else if (isHorse) {
-        rig.capsule(frontF, 0, torsoU + 0.02, hf - 0.03, 0, hu - 0.04, 0.15, coat, outline, 0.02);
-        rig.capsule(frontF - 0.06, 0, torsoU + 0.06, hf - 0.09, 0, hu + 0.02, 0.065, under, undefined, 0, 0.002);
+        rig.capsule(frontF, 0, torsoU + 0.02, hf - 0.02, 0, hu - 0.04, 0.15, coat, outline, 0.02);
+        // Flowing equine mane ridge along back of neck (-fwd) visible cleanly from behind
+        rig.capsule(frontF - 0.06, 0, torsoU + 0.06, hf - 0.09, 0, hu + 0.04, 0.072, under, outline, 0.01, rig.isBackFacing ? 0.012 : 0.002);
         rig.capsule(hf - 0.04, -0.045, hu + 0.05, hf - 0.07, -0.055, hu + 0.17, 0.038, coat, outline, 0.01);
         rig.capsule(hf - 0.04, 0.045, hu + 0.05, hf - 0.07, 0.055, hu + 0.17, 0.038, coat, outline, 0.01);
-        rig.oval(hf + 0.07, 0, hu, 0.12, 0.075, 0.068, coat, { width: 0.02, color: outline }, 0.005);
-        rig.sphere(hf + 0.09, -0.05, hu + 0.02, 0.02, 0x0f172a, undefined, 0.012);
-        rig.sphere(hf + 0.09, 0.05, hu + 0.02, 0.02, 0x0f172a, undefined, 0.012);
+        rig.capsule(hf, 0, hu, hf + 0.14, 0, hu - 0.02, 0.12, coat, outline, 0.018, 0.005);
+        rig.frontSphere(hf + 0.09, -0.05, hu + 0.02, 0.02, 0x0f172a, undefined, 0.012);
+        rig.frontSphere(hf + 0.09, 0.05, hu + 0.02, 0.02, 0x0f172a, undefined, 0.012);
     } else if (isWolf) {
         const howlLift = isCel ? 0.14 : 0;
         rig.capsule(hf - 0.03, -0.05, hu + 0.05 + howlLift, hf - 0.06, -0.065, hu + 0.18 + howlLift, 0.038, coat, outline, 0.01);
         rig.capsule(hf - 0.03, 0.05, hu + 0.05 + howlLift, hf - 0.06, 0.065, hu + 0.18 + howlLift, 0.038, coat, outline, 0.01);
-        rig.oval(hf + 0.03, 0, hu + howlLift, 0.11, 0.085, 0.08, coat, { width: 0.02, color: outline }, 0.004);
-        rig.capsule(hf + 0.09, 0, hu - 0.01 + howlLift, hf + 0.21, 0, hu - 0.02 + howlLift * 1.4, 0.068, under, outline, 0.014, 0.008);
-        rig.sphere(hf + 0.09, -0.055, hu + 0.02 + howlLift, 0.022, 0xfacc15, undefined, 0.012);
-        rig.sphere(hf + 0.09, 0.055, hu + 0.02 + howlLift, 0.022, 0xfacc15, undefined, 0.012);
+        rig.capsule(hf, 0, hu + howlLift, hf + 0.09, 0, hu + howlLift, 0.14, coat, outline, 0.018, 0.004);
+        rig.capsule(hf + 0.09, 0, hu - 0.01 + howlLift, hf + 0.22, 0, hu - 0.02 + howlLift * 1.4, 0.068, under, outline, 0.014, rig.isBackFacing ? -0.006 : 0.008);
+        rig.frontSphere(hf + 0.09, -0.055, hu + 0.02 + howlLift, 0.022, 0xfacc15, undefined, 0.012);
+        rig.frontSphere(hf + 0.09, 0.055, hu + 0.02 + howlLift, 0.022, 0xfacc15, undefined, 0.012);
     } else {
-        // Silverback gorilla crest + broad face
-        rig.sphere(hf - 0.01, 0, hu + 0.06, 0.07, coat);
+        rig.sphere(hf - 0.01, 0, hu + 0.06, 0.072, coat);
         rig.sphere(hf + 0.02, 0, hu, 0.115, coat, { width: 0.02, color: outline }, 0.004);
-        rig.oval(hf + 0.08, 0, hu - 0.02, 0.055, 0.07, 0.058, 0x475569, undefined, 0.008);
-        rig.sphere(hf + 0.10, -0.045, hu + 0.02, 0.02, 0x0f172a, undefined, 0.012);
-        rig.sphere(hf + 0.10, 0.045, hu + 0.02, 0.02, 0x0f172a, undefined, 0.012);
+        rig.frontOval(hf + 0.08, 0, hu - 0.02, 0.055, 0.07, 0.058, 0x475569, undefined, 0.008);
+        rig.frontSphere(hf + 0.10, -0.045, hu + 0.02, 0.02, 0x0f172a, undefined, 0.012);
+        rig.frontSphere(hf + 0.10, 0.045, hu + 0.02, 0.02, 0x0f172a, undefined, 0.012);
     }
 
     rig.flush();
+}
+
+/**
+ * Draws an articulated seat-colored square pad + 360° directional path chevron pointer
+ * anchored on the board square for Human & Animal tokens.
+ */
+export function drawAnimalGroundAura(
+    g: GraphicsLike,
+    seatColor: number,
+    facingRad: number,
+    movable: boolean,
+): void {
+    g.clear();
+    const bright = mix(seatColor, 0xffffff, 0.38);
+    const rx = movable ? 0.68 : 0.58;
+    const ry = rx * 0.44;
+    g.poly([-rx, 0, 0, -ry, rx, 0, 0, ry]).fill({ color: seatColor, alpha: movable ? 0.30 : 0.22 });
+    g.poly([-rx * 0.84, 0, 0, -ry * 0.84, rx * 0.84, 0, 0, ry * 0.84])
+        .fill({ color: seatColor, alpha: movable ? 0.42 : 0.30 })
+        .stroke({ width: movable ? 0.08 : 0.055, color: bright, alpha: movable ? 0.98 : 0.86 });
+    drawGroundChevron(g, facingRad, seatColor, rx * 0.94, movable);
 }
 
 // ---------------------------------------------------------------- Public Draw API

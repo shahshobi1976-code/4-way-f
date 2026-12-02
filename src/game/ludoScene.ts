@@ -1,6 +1,6 @@
 // The Ludo Dethroned game scene: tilted/rotating pseudo-3D board, 3D-style pawns, two dice,
 // computer players that gang up on the leader, penalties, Lucky Seven, talk and sound.
-import { Application, Circle, Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
+import { Application, Circle, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import type { Stage } from './stage';
 import { DEFAULT_PLAYERS, store, shouldShowCaptureWarning, type PlayerCfg } from '../state/store';
 import { recordCompletedMatch, resolvePersonalSeat } from '../state/matchHistory';
@@ -12,7 +12,7 @@ import { bus, type NameplateBound } from './bus';
 import { tr, colorName } from '../i18n';
 import {
     BASE_CENTER, BASE_SPOTS, CENTER_HOME_POS, COLORED_PATH_START_POS, COLORS, HOME, HOME_COL, IN_BASE, LAST_TRACK, PATH_START, SAFE, STAR_IDX, START_IDX, TRACK,
-    boardPos, createEmptyGrudges, decrementSeatGrudge, evaluateCaptureObligation, evaluateRivalryState, findCombinedSprintMove, fineProgress, getTokenPathWorldDir,
+    boardPos, createEmptyGrudges, decrementSeatGrudge, evaluateCaptureObligation, evaluateRivalryState, findCombinedSprintMove, fineProgress, getFinalOutsideRunnerIdx, getTokenPathWorldDir,
     globalIdx, hasWon, isLoneTokenOnTrack, isLuckySum, legalMovesForTurn, luckySevenAllowed, newTokens, offendingTokensForPenalty, percent,
     pickBestAIMove, randDie, recordCaptureGrudge, resolveAutoPlayGulAction, resolvePawnTapMove, shouldPromptGulChoice, type CaptureObligation, type Move, type Tokens,
 } from './rules';
@@ -20,9 +20,9 @@ import { BG_BASE, drawBackground, drawBoardDie3D, drawDie, drawPawn, mix, shade 
 import { resolveBoardTheme } from './themes';
 import { drawThemedBoardFX, drawThemedBoardSurface } from './boardThemesRender';
 import {
+    drawAnimalGroundAura,
     drawToken3D,
     getTokenLocomotion,
-    isAnimalTokenKind,
     resolveMatchSeatTokenKind,
     type LocomotionMode,
     type ResolvedTokenKind,
@@ -34,6 +34,7 @@ import {
     isMarvelHeroKind,
 } from './marvelTokens';
 import { TOKEN_URLS_BY_PLAYER, getCachedPawnTexture, loadPawnTexture } from './tokenAssets';
+import { preloadCharacterPortraits } from './tokenPortraitAssets';
 import * as sfx from './sfx';
 import * as banter from './banter';
 import type { AIPersonality, BanterEvent, Cat, RivalryCalloutKind } from './banter';
@@ -109,7 +110,9 @@ interface TokView {
     t: number;
     c: Container;
     body: Graphics;
+    fxG: Graphics;
     sprite?: Sprite;
+    charSprite: Sprite;
     shadow: Graphics;
     ring: Graphics;
     vx: number;
@@ -156,6 +159,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     const boardG = new Graphics();
     const boardFxG = new Graphics();
     boardFxG.eventMode = 'none';
+    const boardHomeLayer = new Container();
+    boardHomeLayer.eventMode = 'none';
+    boardHomeLayer.interactiveChildren = false;
     const shadowLayer = new Container();
     const burnoutLayer = new Graphics();
     burnoutLayer.eventMode = 'none';
@@ -176,7 +182,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     speechLayer.eventMode = 'none';
     speechLayer.interactiveChildren = false;
     const handLayer = new Container();
-    root.addChild(bgFill, bgG, boardG, boardFxG, shadowLayer, burnoutLayer, tokenLayer, plateLayer, flyLayer, uiLayer, fxLayer, speechLayer, handLayer);
+    root.addChild(bgFill, bgG, boardG, boardFxG, boardHomeLayer, shadowLayer, burnoutLayer, tokenLayer, plateLayer, flyLayer, uiLayer, fxLayer, speechLayer, handLayer);
+    preloadCharacterPortraits();
 
     const isOnline = () => {
         return Boolean(
@@ -312,6 +319,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         colors: number[];
         scale: number;
         playSfx: boolean;
+        confettiCount?: number;
     }
     const MAX_FIREWORK_PARTICLES = 480;
     const fireworkParticles: FireworkParticle[] = [];
@@ -488,7 +496,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const baseNow = Date.now();
 
         if (prefersReducedMotion()) {
-            spawnFireworkBurstAt(hub.x, hub.y, palette, 0.9 * boost, 10, 16);
+            spawnFireworkBurstAt(hub.x, hub.y, palette, 0.9 * boost, isMarvelHeroKind(resolvedCharId) ? 0 : 10, 16);
             return;
         }
 
@@ -504,6 +512,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             { offsetMs: 1520, sx: basePt.x, sy: basePt.y - 12, scale: 1.1 * boost },
         ];
 
+        const marvelConfettiOverride = isMarvelHeroKind(resolvedCharId) ? 0 : undefined;
         for (const item of salvo) {
             pendingBursts.push({
                 fireAtMs: baseNow + item.offsetMs,
@@ -512,6 +521,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 colors: item.colors ?? palette,
                 scale: item.scale,
                 playSfx: true,
+                ...(marvelConfettiOverride !== undefined ? { confettiCount: marvelConfettiOverride } : {}),
             });
         }
     }
@@ -554,7 +564,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             for (let i = pendingBursts.length - 1; i >= 0; i--) {
                 if (nowWall >= pendingBursts[i].fireAtMs) {
                     const b = pendingBursts.splice(i, 1)[0];
-                    spawnFireworkBurstAt(b.sx, b.sy, b.colors, b.scale);
+                    spawnFireworkBurstAt(b.sx, b.sy, b.colors, b.scale, b.confettiCount);
                     if (b.playSfx) {
                         sfx.playFireworkBurst(b.scale);
                     }
@@ -766,6 +776,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     let outline = COLORS[current];
     let platesAlpha = 1;
     let moving = false;
+    let shakeMag = 0;
 
     const getPitchRad = () => rad(pitch);
 
@@ -1038,33 +1049,28 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         return genderOf(p) === 'female' ? 'girl' : 'boy';
     };
 
-    const paintTokenShadow = (shG: Graphics, seatIdx: number, kind: ResolvedTokenKind) => {
+    const paintTokenShadow = (shG: Graphics, _seatIdx: number, kind: ResolvedTokenKind) => {
         shG.clear();
-        if (isAnimalTokenKind(kind) || isMarvelHeroKind(kind)) {
-            const c = COLORS[seatIdx];
-            shG.ellipse(0, 0, 0.58, 0.24).fill({ color: c, alpha: 0.30 });
-            shG.ellipse(0, 0, 0.43, 0.17).fill({ color: mix(0x000000, c, 0.38), alpha: 0.48 });
-            shG.ellipse(0, 0, 0.54, 0.22).stroke({ width: 0.065, color: c, alpha: 0.92 });
-            shG.ellipse(0, 0, 0.47, 0.19).stroke({ width: 0.025, color: mix(c, 0xffffff, 0.45), alpha: 0.55 });
-        } else {
-            shG.ellipse(0, 0, 0.38, 0.15).fill({ color: 0x000000, alpha: 0.35 });
-        }
+        // Pure neutral dark shadow beneath the token — seat colors remain strictly anchored on the board square
+        const rx = kind === 'default' ? 0.38 : 0.44;
+        const ry = kind === 'default' ? 0.15 : 0.18;
+        shG.ellipse(0, 0, rx, ry).fill({ color: 0x000000, alpha: 0.38 });
     };
 
-    const paintTurnRing = (ringG: Graphics, seatIdx: number, mode: 'classic' | 'custom' | 'flash') => {
+    const paintTurnRing = (ringG: Graphics, seatIdx: number, mode: 'classic' | 'custom' | 'flash', movable = false) => {
         ringG.clear();
         if (mode === 'flash') {
             ringG.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.08, color: 0xff2a2a, alpha: 0.96 });
         } else if (mode === 'custom') {
             const seatColor = COLORS[seatIdx];
-            const brightSeat = mix(seatColor, 0xffffff, 0.36);
-            // Soft seat-colored ground spotlight fill
-            ringG.ellipse(0, 0, 0.88, 0.37).fill({ color: seatColor, alpha: 0.20 });
-            ringG.ellipse(0, 0, 0.66, 0.28).fill({ color: seatColor, alpha: 0.32 });
-            // Wider translucent halo ring
-            ringG.ellipse(0, 0, 0.78, 0.33).stroke({ width: 0.11, color: seatColor, alpha: 0.46 });
-            // Crisp bright seat-colored outline ring
-            ringG.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.085, color: brightSeat, alpha: 0.98 });
+            const brightSeat = mix(seatColor, 0xffffff, 0.38);
+            const rx = movable ? 0.68 : 0.58;
+            const ry = rx * 0.44;
+            // Seat-colored diamond/square tile marker staying anchored ON THE SQUARE (never carried by tokens!)
+            ringG.poly([-rx, 0, 0, -ry, rx, 0, 0, ry]).fill({ color: seatColor, alpha: movable ? 0.30 : 0.22 });
+            ringG.poly([-rx * 0.84, 0, 0, -ry * 0.84, rx * 0.84, 0, 0, ry * 0.84])
+                .fill({ color: seatColor, alpha: movable ? 0.42 : 0.30 })
+                .stroke({ width: movable ? 0.08 : 0.055, color: brightSeat, alpha: movable ? 0.98 : 0.86 });
         } else {
             ringG.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.08, color: 0xffffff, alpha: 0.95 });
         }
@@ -1073,15 +1079,95 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
 
     let lastRenderedTokenSig = '';
 
+    /**
+     * Canonical world-plane path direction [wx, wy] for token in every state:
+     * - Base Yard (pos < 0): face from pawn base slot toward seat entry tile (path[0])
+     * - Moving Tween: follow segment (with smooth corner blend near tile completion) or send-home return vector
+     * - Entering / Inside Center Home: face inward toward center hub [7.5, 7.5]
+     * - Track & Home Stretch: current tile -> next tile
+     */
+    const computeTokenWorldDir = (
+        seatP: number,
+        posR: number,
+        tokIdx: number,
+        tw: Tween | null,
+    ): [number, number] => {
+        if (tw && tw.pts.length > tw.seg + 1) {
+            const aPt = tw.pts[tw.seg];
+            const bPt = tw.pts[tw.seg + 1];
+            const dx = bPt[0] - aPt[0];
+            const dy = bPt[1] - aPt[1];
+            const dLen = Math.hypot(dx, dy);
+            if (dLen > 1e-4) {
+                let wx = dx / dLen;
+                let wy = dy / dLen;
+                // Smoothly turn across corners near segment completion so 90°/72° turns don't snap
+                if (tw.pts.length > tw.seg + 2 && tw.u > 0.65) {
+                    const cPt = tw.pts[tw.seg + 2];
+                    const ndx = cPt[0] - bPt[0];
+                    const ndy = cPt[1] - bPt[1];
+                    const ndLen = Math.hypot(ndx, ndy);
+                    if (ndLen > 1e-4) {
+                        const blend = Math.min(1, Math.max(0, (tw.u - 0.65) / 0.35));
+                        const ang0 = Math.atan2(wy, wx);
+                        const ang1 = Math.atan2(ndy / ndLen, ndx / ndLen);
+                        const diff = Math.atan2(Math.sin(ang1 - ang0), Math.cos(ang1 - ang0));
+                        const ang = ang0 + diff * blend;
+                        wx = Math.cos(ang);
+                        wy = Math.sin(ang);
+                    }
+                }
+                return [wx, wy];
+            }
+        }
+        if (posR < 0) {
+            const from = boardPos(seatP, IN_BASE, tokIdx);
+            const to = boardPos(seatP, 0, tokIdx);
+            const dx = to[0] - from[0];
+            const dy = to[1] - from[1];
+            const len = Math.hypot(dx, dy);
+            if (len > 1e-4) return [dx / len, dy / len];
+        } else if (posR >= HOME - 1) {
+            const from = boardPos(seatP, posR, tokIdx);
+            const dx = 7.5 - from[0];
+            const dy = 7.5 - from[1];
+            const len = Math.hypot(dx, dy);
+            if (len > 1e-4) return [dx / len, dy / len];
+        }
+        return getTokenPathWorldDir(seatP, posR, tokIdx);
+    };
+
+    const projectTokenScreenFacing = (
+        worldX: number,
+        worldY: number,
+        wx: number,
+        wy: number,
+    ): { dirX: number; dirY: number; facingRad: number } => {
+        const pDir0 = P(worldX, worldY, 0);
+        const pDir1 = P(worldX + wx * 0.35, worldY + wy * 0.35, 0);
+        const scrDx = pDir1.x - pDir0.x;
+        const scrDy = pDir1.y - pDir0.y;
+        const scrLen = Math.hypot(scrDx, scrDy) || 1;
+        const dirX = scrDx / scrLen;
+        const dirY = scrDy / scrLen;
+        return { dirX, dirY, facingRad: Math.atan2(dirY, dirX) };
+    };
+
     for (let p = 0; p < 4; p++) {
         const tokenUrl = TOKEN_URLS_BY_PLAYER[p];
         const initKind = seatTokenKind(p);
         const initRingMode: 'classic' | 'custom' = initKind === 'default' ? 'classic' : 'custom';
         for (let t = 0; t < 4; t++) {
             const c = new Container();
+            const fxG = new Graphics();
+            fxG.eventMode = 'none';
             const body = new Graphics();
             drawPawn(body, COLORS[p]);
-            c.addChild(body);
+            const charSprite = new Sprite(Texture.EMPTY);
+            charSprite.anchor.set(0.5, 0.94);
+            charSprite.eventMode = 'none';
+            charSprite.visible = false;
+            c.addChild(fxG, body, charSprite);
             c.eventMode = 'static';
             c.cursor = 'pointer';
             c.interactiveChildren = false; // hitArea receives taps directly without child interception
@@ -1089,35 +1175,18 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             const shadow = new Graphics();
             paintTokenShadow(shadow, p, initKind);
             const ring = new Graphics();
-            paintTurnRing(ring, p, initRingMode);
+            paintTurnRing(ring, p, initRingMode, false);
             ring.visible = false;
             const [bx, by] = boardPos(p, IN_BASE, t);
-            const pathScreenFacingRad = (seatP: number, posR: number, tokIdx: number, tw: Tween | null): number => {
-                let wx = 1, wy = 0;
-                if (tw && tw.pts.length > tw.seg + 1) {
-                    const aPt = tw.pts[tw.seg], bPt = tw.pts[tw.seg + 1];
-                    const dx = bPt[0] - aPt[0], dy = bPt[1] - aPt[1];
-                    const dLen = Math.hypot(dx, dy);
-                    if (dLen > 1e-4) {
-                        wx = dx / dLen;
-                        wy = dy / dLen;
-                    } else {
-                        [wx, wy] = getTokenPathWorldDir(seatP, posR, tokIdx);
-                    }
-                } else {
-                    [wx, wy] = getTokenPathWorldDir(seatP, posR, tokIdx);
-                }
-                const aYaw = rad(yaw), caYaw = Math.cos(aYaw), saYaw = Math.sin(aYaw);
-                const sdx = wx * caYaw - wy * saYaw;
-                const sdy = wx * saYaw + wy * caYaw;
-                return Math.atan2(sdy, sdx);
-            };
-            const [initWx, initWy] = getTokenPathWorldDir(p, tokens[p][t], t);
+            const [initWx, initWy] = computeTokenWorldDir(p, tokens[p][t], t, null);
+            const initProj = projectTokenScreenFacing(bx, by, initWx, initWy);
             const v: TokView = {
                 p,
                 t,
                 c,
                 body,
+                fxG,
+                charSprite,
                 shadow,
                 ring,
                 vx: bx,
@@ -1129,9 +1198,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 prevRenderY: by,
                 travelPhase: Math.random() * 6,
                 speedNorm: 0,
-                facingRad: pathScreenFacingRad(p, tokens[p][t], t, null),
-                dirX: 1,
-                dirY: 0,
+                facingRad: initProj.facingRad,
+                dirX: initProj.dirX,
+                dirY: initProj.dirY,
                 worldDirX: initWx,
                 worldDirY: initWy,
                 burnoutPhase: 'none',
@@ -1517,14 +1586,34 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 tw.tok.vz = 0;
             } else if (tw.mode === 'fly') {
                 // Sustained aerial soar over intermediate squares, landing cleanly at destination
-                const env = Math.pow(Math.sin(Math.PI * totalU), 0.65);
+                const env = Math.pow(Math.sin(Math.PI * totalU), 0.58);
                 const cruise = Math.min(1, totalU * 4) * Math.min(1, (1 - totalU) * 4);
-                const wingLift = Math.sin(totalU * totalSegs * Math.PI * 2) * 0.08 * cruise;
+                const hoverWave = Math.sin(totalU * totalSegs * Math.PI) * 0.04 * cruise;
                 tw.tok.vx = baseX;
                 tw.tok.vy = baseY;
-                tw.tok.vz = tw.hop * env + wingLift;
+                tw.tok.vz = tw.hop * env + hoverWave;
+            } else if (tw.mode === 'swing') {
+                // Spider-Man acrobatic web-swing: 1 wide arc for short moves, 2 sweeping skyscraper arcs for long moves
+                const swings = totalSegs >= 5 ? 2 : 1;
+                const arc = Math.abs(Math.sin(Math.PI * totalU * swings));
+                const dip = swings === 2 && totalU > 0.35 && totalU < 0.65 ? 0.28 : 0;
+                tw.tok.vx = baseX;
+                tw.tok.vy = baseY;
+                tw.tok.vz = tw.hop * Math.max(dip, Math.pow(arc, 0.72));
+            } else if (tw.mode === 'leap') {
+                // Hulk heavy stomp on 1-step moves, single towering Gamma Smash leap on multi-step moves
+                if (totalSegs <= 1) {
+                    tw.tok.vx = baseX;
+                    tw.tok.vy = baseY;
+                    tw.tok.vz = Math.sin(Math.PI * u) * 0.24;
+                } else {
+                    const leapArc = Math.pow(Math.sin(Math.PI * totalU), 0.64);
+                    tw.tok.vx = baseX;
+                    tw.tok.vy = baseY;
+                    tw.tok.vz = tw.hop * leapArc;
+                }
             } else if (tw.mode === 'walk') {
-                // Smooth grounded walk/trot/gallop with zero tile-by-tile hop on track
+                // Smooth grounded sprint/walk with zero tile-by-tile hop on track
                 tw.tok.vx = baseX;
                 tw.tok.vy = baseY;
                 tw.tok.vz = Math.sin(Math.PI * u) * tw.hop;
@@ -1609,40 +1698,23 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     v.travelPhase += dtSec * (7.5 + v.speedNorm * 8.5);
                 }
 
-                // Always compute projected screen-space travel direction (dirX, dirY) & world path vector
-                let wx = 1, wy = 0;
-                if (v.tween && v.tween.pts.length > v.tween.seg + 1) {
-                    const aPt = v.tween.pts[v.tween.seg], bPt = v.tween.pts[v.tween.seg + 1];
-                    const dx = bPt[0] - aPt[0], dy = bPt[1] - aPt[1];
-                    const dLen = Math.hypot(dx, dy);
-                    if (dLen > 1e-4) {
-                        wx = dx / dLen;
-                        wy = dy / dLen;
-                    } else {
-                        [wx, wy] = getTokenPathWorldDir(p, tokens[p][v.t], v.t);
-                    }
-                } else {
-                    [wx, wy] = getTokenPathWorldDir(p, tokens[p][v.t], v.t);
-                }
+                // Always compute 3D-tilted & rotated screen-space forward direction (dirX, dirY)
+                const [wx, wy] = computeTokenWorldDir(p, tokens[p][v.t], v.t, v.tween);
                 v.worldDirX = wx;
                 v.worldDirY = wy;
-                const pDir0 = P(v.renderX, v.renderY, 0);
-                const pDir1 = P(v.renderX + wx * 0.25, v.renderY + wy * 0.25, 0);
-                const scrDx = pDir1.x - pDir0.x;
-                const scrDy = pDir1.y - pDir0.y;
-                const scrLen = Math.hypot(scrDx, scrDy) || 1;
-                v.dirX = scrDx / scrLen;
-                v.dirY = scrDy / scrLen;
+                const projDir = projectTokenScreenFacing(v.renderX, v.renderY, wx, wy);
+                v.dirX = projDir.dirX;
+                v.dirY = projDir.dirY;
 
-                const aYaw = rad(yaw), caYaw = Math.cos(aYaw), saYaw = Math.sin(aYaw);
-                const targetFacingRad = Math.atan2(wx * saYaw + wy * caYaw, wx * caYaw - wy * saYaw);
+                const targetFacingRad = projDir.facingRad;
                 const angDiff = Math.atan2(Math.sin(targetFacingRad - v.facingRad), Math.cos(targetFacingRad - v.facingRad));
                 if (styleSwitched) {
                     v.facingRad = targetFacingRad;
                 } else {
+                    const turnLerp = Math.min(1, dtSec * (moving ? 22 : 16));
                     v.facingRad = Math.atan2(
-                        Math.sin(v.facingRad + angDiff * Math.min(1, dtSec * 15)),
-                        Math.cos(v.facingRad + angDiff * Math.min(1, dtSec * 15)),
+                        Math.sin(v.facingRad + angDiff * turnLerp),
+                        Math.cos(v.facingRad + angDiff * turnLerp),
                     );
                 }
 
@@ -1652,23 +1724,80 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 const isCustom = seatKind !== 'default';
                 const isCelebrating = v.celebrateUntil > now;
                 const celebratePhase = isCelebrating ? Math.min(1, 1 - (v.celebrateUntil - now) / 1100) : 0;
+                const isMovingTok = !!v.tween || v.speedNorm > 0.06;
+                const loco = getTokenLocomotion(seatKind);
 
                 if (styleSwitched) {
                     paintTokenShadow(v.shadow, p, seatKind);
                     if (isCustom) {
                         if (v.sprite && !v.sprite.destroyed) v.sprite.visible = false;
-                        v.body.visible = true;
                     } else if (v.sprite && !v.sprite.destroyed) {
                         v.sprite.visible = true;
                         v.body.visible = false;
+                        v.charSprite.visible = false;
+                        v.fxG.clear();
                     } else {
                         drawPawn(v.body, COLORS[p]);
                         v.body.visible = true;
+                        v.charSprite.visible = false;
+                        v.fxG.clear();
                     }
                 }
 
                 if (isCustom) {
+                    // Use true 360° articulated 3D token rig on the board so every hero, human, and animal
+                    // rotates seamlessly along its path direction in 3D space!
+                    v.charSprite.visible = false;
                     v.body.visible = true;
+                    v.fxG.clear();
+                    const ux = Math.cos(v.facingRad);
+                    const uy = Math.sin(v.facingRad);
+
+                    if (seatKind === 'hero_iron' && (isMovingTok || isCelebrating || v.vz > 0.04)) {
+                        const flame = 0.24 + (isMovingTok ? 0.28 : 0.1) + Math.abs(Math.sin(timeSec * 26)) * 0.12;
+                        v.fxG.moveTo(-ux * 0.14, -0.30 - uy * 0.10)
+                            .lineTo(-ux * (0.34 + flame), -0.14 - uy * (0.16 + flame * 0.45))
+                            .stroke({ width: 0.11, color: 0x38bdf8, alpha: 0.88, cap: 'round' });
+                        v.fxG.circle(-ux * 0.14, -0.30 - uy * 0.10, 0.09).fill({ color: 0xfef08a, alpha: 0.9 });
+                    } else if (seatKind === 'hero_thor' && (isMovingTok || isCelebrating)) {
+                        const boltAng = Math.floor(timeSec * 14) * 1.1;
+                        v.fxG.moveTo(ux * 0.12, -1.22 + uy * 0.08)
+                            .lineTo(ux * 0.22 + Math.cos(boltAng) * 0.34, -0.95 + Math.sin(boltAng) * 0.16)
+                            .lineTo(ux * 0.18 + Math.cos(boltAng + 1.2) * 0.24, -0.68)
+                            .stroke({ width: 0.055, color: 0x67e8f9, alpha: 0.92, cap: 'round' });
+                    } else if (seatKind === 'hero_strange' || seatKind === 'hero_scarlet') {
+                        const magicCol = seatKind === 'hero_strange' ? 0xfbbf24 : 0xf43f5e;
+                        const ringA = isMovingTok || isCelebrating ? 0.85 : 0.38;
+                        v.fxG.ellipse(0, 0.02, 0.62, 0.26).stroke({ width: 0.048, color: magicCol, alpha: ringA });
+                        if (isMovingTok || isCelebrating) {
+                            const orbX = -ux * 0.36;
+                            const orbY = -0.58 - uy * 0.18;
+                            v.fxG.circle(orbX, orbY, 0.11).fill({ color: magicCol, alpha: 0.62 });
+                        }
+                    } else if (seatKind === 'hero_spidey' && (isMovingTok || v.vz > 0.05)) {
+                        const handX = ux * 0.22;
+                        const handY = -0.92 + uy * 0.08;
+                        const anchorX = ux * 0.92;
+                        const anchorY = -2.95 + uy * 0.22;
+                        v.fxG.moveTo(handX, handY).lineTo(anchorX, anchorY).stroke({ width: 0.042, color: 0xffffff, alpha: 0.92, cap: 'round' });
+                        v.fxG.circle(handX, handY, 0.055).fill({ color: 0xe2e8f0, alpha: 0.9 });
+                    } else if (seatKind === 'hero_hulk' && isMovingTok && v.vz < 0.08) {
+                        v.fxG.ellipse(0, 0.02, 0.72, 0.28).stroke({ width: 0.065, color: 0x4ade80, alpha: 0.72 });
+                    } else if (seatKind === 'ninja' && isMovingTok) {
+                        const puff = 0.5 + 0.5 * Math.sin(timeSec * 18 + v.phase);
+                        v.fxG.circle(-ux * (0.28 + puff * 0.22), -0.18 - uy * 0.14, 0.13 + puff * 0.06).fill({ color: 0x94a3b8, alpha: 0.42 });
+                        v.fxG.circle(-ux * (0.45 + puff * 0.18), -0.26 - uy * 0.18, 0.10).fill({ color: 0x64748b, alpha: 0.28 });
+                    } else if (seatKind === 'model' && (isMovingTok || isCelebrating)) {
+                        const flashPhase = (timeSec * 3.5 + v.phase) % 1;
+                        if (flashPhase < 0.22) {
+                            v.fxG.circle(ux * 0.48, -0.98 + uy * 0.15, 0.14).fill({ color: 0xfef08a, alpha: 0.75 });
+                        }
+                    }
+
+                    if (isCelebrating) {
+                        v.fxG.circle(0, -0.78, 0.62).stroke({ width: 0.045, color: 0xfacc15, alpha: 0.78 });
+                    }
+
                     drawToken3D(v.body, seatKind, COLORS[p], {
                         timeSec,
                         travelPhase: v.travelPhase,
@@ -1676,12 +1805,11 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                         hopZ: v.vz,
                         facingRad: v.facingRad,
                         gender: seatGender,
-                        animState: isCelebrating ? 'celebrate' : (v.speedNorm > 0.06 || !!v.tween ? 'move' : 'idle'),
+                        animState: isCelebrating ? 'celebrate' : (isMovingTok ? 'move' : 'idle'),
                         celebratePhase,
                     });
                 }
 
-                const loco = getTokenLocomotion(seatKind);
                 const bounce = v.movable && loco.movableBounce > 0
                     ? Math.abs(Math.sin(timeSec * 6 + v.phase)) * loco.movableBounce
                     : 0;
@@ -1725,39 +1853,49 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     v.c.zIndex = -gr.d * 100 + (v.tween ? 500 : 0);
                 }
                 if (v.shadow?.position) v.shadow.position.set(gr.x + offX * 0.5, gr.y + offY * 0.5);
-                const shAirScale = isAnimalTokenKind(seatKind) || isMarvelHeroKind(seatKind)
-                    ? Math.max(0.68, 1 - Math.min(0.32, v.vz * 0.22))
+                const shAirScale = isCustom
+                    ? Math.max(0.62, 1 - Math.min(0.38, v.vz * 0.24))
                     : (1 - Math.min(0.5, v.vz * 0.25));
                 if (v.shadow?.scale) v.shadow.scale.set(S * gr.k * crowd * TOKEN_SIZE_SCALE * shAirScale * sxMult, S * gr.k * crowd * TOKEN_SIZE_SCALE * shAirScale);
+
+                // Seat color indicator + 360° directional path chevron stays strictly anchored ON THE BOARD SQUARE (NEVER carried by moving tokens!)
                 const isMarvel = isCustom && isMarvelHeroKind(seatKind);
-                const isMovingTok = !!v.tween || v.speedNorm > 0.06;
-                const marvelAuraActive = isMarvel && v.flash <= 0 && (v.movable || isMovingTok);
+                const onSquarePad = isCustom && tokens[p][v.t] < HOME;
+                const sqAnchorX = v.tween && v.tween.pts.length > 0 ? v.tween.pts[0][0] : targetX;
+                const sqAnchorY = v.tween && v.tween.pts.length > 0 ? v.tween.pts[0][1] : targetY;
+                const sqGr = P(sqAnchorX, sqAnchorY, 0);
+                const marvelAuraActive = isMarvel && v.flash <= 0 && (v.movable || onSquarePad);
+                const customPadActive = isCustom && !isMarvel && v.flash <= 0 && (v.movable || onSquarePad);
                 const targetRingMode: 'classic' | 'custom' | 'flash' =
                     v.flash > 0 ? 'flash' : (isCustom ? 'custom' : 'classic');
                 if (marvelAuraActive) {
-                    drawMarvelHeroGroundAura(v.ring, COLORS[p], timeSec, v.movable, isMovingTok);
+                    drawMarvelHeroGroundAura(v.ring, COLORS[p], timeSec, v.movable, false, v.facingRad);
                     v.ring.tint = 0xffffff;
                     v.ringMode = undefined;
-                } else if (v.ringMode !== targetRingMode || (styleSwitched && targetRingMode === 'custom')) {
-                    paintTurnRing(v.ring, p, targetRingMode);
+                } else if (customPadActive) {
+                    drawAnimalGroundAura(v.ring, COLORS[p], v.facingRad, v.movable);
+                    v.ring.tint = 0xffffff;
+                    v.ringMode = undefined;
+                } else if (v.ringMode !== targetRingMode || styleSwitched) {
+                    paintTurnRing(v.ring, p, targetRingMode, v.movable);
                     v.ringMode = targetRingMode;
                 }
                 const ringPulse = 0.5 + 0.5 * Math.sin(now / 160);
-                const baseRingScale = S * gr.k * crowd * TOKEN_SIZE_SCALE;
-                const ringScale = marvelAuraActive
+                const baseRingScale = S * sqGr.k * crowd * TOKEN_SIZE_SCALE;
+                const ringScale = marvelAuraActive || customPadActive
                     ? baseRingScale
                     : targetRingMode === 'custom'
-                        ? baseRingScale * (0.97 + 0.07 * ringPulse)
+                        ? baseRingScale * (v.movable ? 0.98 + 0.06 * ringPulse : 1)
                         : baseRingScale;
-                if (v.ring?.position) v.ring.position.set(gr.x, gr.y);
+                if (v.ring?.position) v.ring.position.set(sqGr.x, sqGr.y);
                 if (v.ring?.scale) v.ring.scale.set(ringScale);
-                v.ring.visible = v.movable || v.flash > 0 || marvelAuraActive;
+                v.ring.visible = v.movable || v.flash > 0 || onSquarePad;
                 if (v.flash > 0) {
                     v.ring.alpha = 0.5 + 0.5 * Math.sin(now / 90);
-                } else if (marvelAuraActive) {
-                    v.ring.alpha = v.movable ? 0.86 + 0.14 * ringPulse : 0.78;
+                } else if (marvelAuraActive || customPadActive) {
+                    v.ring.alpha = v.movable ? 0.88 + 0.12 * ringPulse : 0.72;
                 } else if (targetRingMode === 'custom') {
-                    v.ring.alpha = 0.66 + 0.34 * ringPulse;
+                    v.ring.alpha = v.movable ? 0.74 + 0.26 * ringPulse : 0.72;
                 } else {
                     v.ring.alpha = 0.6 + 0.4 * Math.sin(now / 160);
                 }
@@ -1971,7 +2109,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             sumC.visible = false;
             sumC.on('pointertap', () => triggerDieTap(2));
             uiLayer.addChild(sumC);
-            // Central HOME text on board hub (clean white bold text, no orange circle)
+            // Central HOME text on board surface layer (strictly UNDER board dice & tokens!)
+            boardHomeLayer.removeChildren();
             homeCenterTxt = new Text({
                 text: 'HOME',
                 style: {
@@ -1985,7 +2124,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             });
             homeCenterTxt.anchor.set(0.5);
             homeCenterTxt.eventMode = 'none';
-            uiLayer.addChild(homeCenterTxt);
+            boardHomeLayer.addChild(homeCenterTxt);
 
             // 0.75x roll hint text
             turnTxt = new Text({ text: '', style: { fontFamily: 'Arial, sans-serif', fontSize: 13, fontWeight: '800', fill: 0xffffff, stroke: { color: 0x000000, width: 2.5 } } });
@@ -3869,6 +4008,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             }
             // the token keeps its old logical position until the move ends
             await tween(v, pts, loco.stepMs, loco.hop, expectedEpoch, loco.mode, false);
+            if (!dead && !prefersReducedMotion() && (kind === 'hero_hulk' || kind === 'hero_thor' || kind === 'wrestler' || kind === 'weightlifter' || kind === 'elephant' || kind === 'gorilla') && steps >= 2) {
+                shakeMag = Math.max(shakeMag, kind === 'hero_hulk' ? 5.5 : 3.5);
+            }
         }
         // Never overwrite authoritative synced state if turn already changed mid-animation
         if (expectedEpoch === undefined || !isOnline() || turnEpoch === expectedEpoch) {
@@ -3883,13 +4025,19 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const kind = seatTokenKind(p);
         const loco = getTokenLocomotion(kind, false);
         const grounded = loco.mode === 'slither' || loco.mode === 'skid';
+        const returnMode =
+            loco.mode === 'fly' || loco.mode === 'swing' || loco.mode === 'leap'
+                ? loco.mode
+                : grounded
+                    ? loco.mode
+                    : 'hop';
         await tween(
             v,
             [from, to],
             ms,
             grounded ? 0 : 1.8,
             undefined,
-            grounded ? loco.mode : 'hop',
+            returnMode,
             false,
         );
         tokens[p][t] = IN_BASE;
@@ -3950,6 +4098,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             sfx.capture();
             views[p][m.tok].celebrateUntil = now + 1100;
             sfx.playTokenEventSfx(kind, 'capture');
+            if (!prefersReducedMotion() && (kind === 'hero_hulk' || kind === 'hero_thor' || kind === 'wrestler' || kind === 'weightlifter' || kind === 'elephant' || kind === 'gorilla')) {
+                shakeMag = Math.max(shakeMag, kind === 'hero_hulk' ? 7.5 : 5.0);
+            }
             if (isLocalMissionSeat(p)) {
                 recordMissionEvent('capture', effectiveCaptureCount);
             }
@@ -4455,10 +4606,12 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 const loneTokIdx = isLoneTokenOnTrack(tokens, p)
                     ? tokens[p].findIndex((r) => r >= 0 && r < CENTER_HOME_POS)
                     : -1;
+                const finalOutsideIdx = getFinalOutsideRunnerIdx(tokens, p);
+                const combinedRunnerIdx = loneTokIdx >= 0 ? loneTokIdx : finalOutsideIdx;
                 const preferCombinedByDefault =
                     hasCombined &&
-                    loneTokIdx >= 0 &&
-                    (tokens[p][loneTokIdx] + dice[0] + dice[1] >= COLORED_PATH_START_POS ||
+                    combinedRunnerIdx >= 0 &&
+                    (tokens[p][combinedRunnerIdx] + dice[0] + dice[1] >= COLORED_PATH_START_POS ||
                         !(tokens[p].some((r) => r === IN_BASE) && (dice[0] === 6 || dice[1] === 6)));
                 if (preferCombinedByDefault) {
                     selDie = 2;
@@ -4709,6 +4862,15 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         updateFly(dt, now);
         checkHomeEntryBursts();
         updateFireworks(dt);
+        if (shakeMag > 0.05) {
+            shakeMag = Math.max(0, shakeMag - dt * 0.032);
+            const sx = (Math.random() - 0.5) * 2 * shakeMag;
+            const sy = (Math.random() - 0.5) * 2 * shakeMag;
+            root.position.set(sx, sy);
+        } else if (root.position.x !== 0 || root.position.y !== 0) {
+            shakeMag = 0;
+            root.position.set(0, 0);
+        }
         drawDice(now);
         syncHand();
         updateHand(dt);
@@ -4764,6 +4926,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             offResize();
             unsubStore();
             app.ticker.remove(tick);
+            root.position.set(0, 0);
             bus.chat = undefined;
             bus.react = undefined;
             bus.onRemoteReaction = undefined;

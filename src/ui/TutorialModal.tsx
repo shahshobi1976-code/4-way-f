@@ -64,10 +64,10 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             bullets: [
                 '1. Roll both dice on your turn.',
                 '2. Check for captures first—capturing on non-safe open squares is compulsory.',
-                '3. Split dice across two tokens, or move a lone active token by the combined sum of both dice.',
+                '3. Split dice across two tokens, or move a lone active token—or your final outside token (when the other 3 are already inside your coloured path/centre)—by the combined sum of both dice.',
                 '4. Reaching Centre Home (56) opens "Gul or Pass?" only when you have 1 active runner reaching 56 on the full roll (2+ active tokens enter Gul directly). Choose GUL to finish the token for a Bonus Turn, or PASS to stay safely on the coloured path and pass the turn (timing out also auto-PASSes).',
-                '5. Earn an extra turn on unlimited 6+6, capture, entering Gul, or Lucky 7.',
-                '6. Otherwise, play passes clockwise to the next player.',
+                '5. Full-Roll Entry Rule: You can never enter your coloured path, reach Centre Home (56), or win on a single die if another die would stay unspent and unusable.',
+                '6. Earn an extra turn on unlimited 6+6, capture, entering Gul, or Lucky 7; otherwise play passes clockwise.',
             ],
             accentColor: '#a855f7',
         }),
@@ -81,7 +81,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
                 'See how real game situations play out:',
             bullets: [
                 '• Capture & Reroll: Roll 5 and 2, take a capture on an open square, send the opponent back to base, and get an extra turn.',
-                '• Lone Token Full-Total: With 1 active token near your coloured path and 2 dice left, enter using the full combined sum of both dice.',
+                '• Full-Roll Entry & Win Guard: With 1 active runner—or 3 tokens already inside/finished and 1 outside token 6 steps from Gul—rolling 6+4 or 6+2 blocks a single-die 6 win: an inner token must spend the 4 or 2 first (leaving 6 for the win), or the outside token must use the combined sum if it fits without overshooting 56.',
                 '• Lucky 7 Bonus: With 0 tokens on the open track and at least 1 token in base, rolling 4 + 3 = 7 converts into 6 + 6 with an extra turn.',
                 '• Exit Base: Roll 6 and 2, bring a token out with 6, move 2 spaces, then play passes clockwise.',
             ],
@@ -122,10 +122,10 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             part: 'rules',
             guideNumber: 2,
             icon: '🎲🎲',
-            badge: 'GUIDE 2 OF 13 • TWO DICE & LONE TOKEN',
-            title: 'GUIDE 2 — Two Dice & Lone Token Sum',
+            badge: 'GUIDE 2 OF 13 • FULL-ROLL ENTRY & COMBINED SUM',
+            title: 'GUIDE 2 — Two Dice & Full-Roll Entry',
             content:
-                'Roll two dice each turn and use them across two tokens or together. When you have only 1 active token out on the board, it may move by the combined sum of both dice and can only enter your coloured home path or centre home using the full combined total while 2 dice remain.',
+                'Roll two dice each turn and split them across tokens or combine them. A single die can NEVER enter your coloured home path, reach Centre Home (56), or win the match while another die remains unspent and unusable (lone active runner, final 4th outside token when 3 are already inside/finished, or when no token can legally play the remaining die). Both a lone runner and your final outside runner can move, enter, or win using the full combined sum (tap the token or USE total button) whenever it does not overshoot 56.',
             accentColor: '#00f0ff',
         }),
         applyLoc('g3', {
@@ -193,7 +193,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             badge: 'GUIDE 9 OF 13 • GUL OR PASS?',
             title: 'GUIDE 9 — Centre Home (Gul or Pass?)',
             content:
-                'Reaching Centre Home (56) requires an exact roll. The "Gul or Pass?" popup opens only when 1 active runner reaches 56 on the full roll. GUL finishes the token in Centre Home and awards a Bonus Turn. PASS keeps the token safely on its coloured home path, spends the dice, and passes the turn without a bonus turn. Auto-Pass & Multi-Token: Unplayable single-die Gul rolls auto-pass, 2+ active tokens on track enter Gul directly without a prompt, and if the Turn Timer expires on the prompt, it automatically resolves as PASS instead of entering Gul.',
+                'Reaching Centre Home (56) requires an exact roll, and neither Gul nor coloured-path entry is allowed on 1 die if the second die would be left unspent and unplayable (e.g., 3 tokens inside and the 4th outside token 6 steps away rolling 6+4 or 6+2 must either spend the 4 or 2 on an inner token first or use the combined total if it fits). The "Gul or Pass?" popup opens only when 1 active runner reaches 56 on the full roll. GUL finishes the token in Centre Home and awards a Bonus Turn. PASS keeps the token safely on its coloured home path, spends the dice, and passes the turn without a bonus turn. Auto-Pass & Multi-Token: Unplayable single-die Gul rolls auto-pass, 2+ active tokens on track enter Gul directly without a prompt, and if the Turn Timer expires on the prompt, it automatically resolves as PASS instead of entering Gul.',
             accentColor: '#ec4899',
         }),
         applyLoc('g10', {
@@ -233,7 +233,7 @@ export function buildHowToPlayCards(lang = 'en'): GuideCard[] {
             badge: 'GUIDE 13 OF 13 • HOW MATCH ENDS',
             title: 'GUIDE 13 — How the Match Ends',
             content:
-                'The match ends immediately as soon as one player gets all 4 tokens onto their coloured home path (or centre home). Remaining players are ranked by their progress percentage.',
+                'The match ends immediately as soon as one player gets all 4 tokens onto their coloured home path (or centre home) with no unspent dice left behind—if 3 tokens are already inside, the final outside token cannot win with a single die while another die stays unspent unless an inner token spends that die first or the combined sum lands within 56. Remaining players are ranked by their progress percentage.',
             accentColor: '#10b981',
         }),
     ];

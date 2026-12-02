@@ -4,8 +4,9 @@ import { colorName } from '../i18n';
 import { COLORS, createEmptyGrudges } from '../game/rules';
 import { multiplayerClient } from '../network/multiplayerClient';
 import { preloadInterstitialAd, showInterstitialAd } from '../sdk/adService';
-import { resolveMatchSeatTokenKind, type ResolvedTokenKind } from '../game/tokens';
+import { resolveMatchSeatTokenKind, isMarvelHeroKind, type ResolvedTokenKind } from '../game/tokens';
 import { getMarvelHeroAccent } from '../game/marvelTokens';
+import { computeMarvelVictoryCameraShake } from '../game/marvelVfxShader';
 import { drawFullScreenTokenCelebration, getTokenDisplayBadge } from '../game/tokenCanvasPreview';
 import { CelebrationCanvas } from './CelebrationCanvas';
 import { PostGameSummary, type SummaryLeaderboardRow } from './PostGameSummary';
@@ -57,16 +58,25 @@ function VictoryTokenStage({
 
         const renderFrame = (nowPerf: number) => {
             const elapsed = Math.max(0, nowPerf - startedAt);
+            const tSec = elapsed / 1000;
             ctx.clearRect(0, 0, width, height);
+            ctx.save();
+            if (isMarvelHeroKind(charId)) {
+                const shake = computeMarvelVictoryCameraShake(charId, tSec, reducedMotion);
+                ctx.translate(width * 0.5 + shake.x, height * 0.5 + shake.y);
+                ctx.rotate((shake.rotDeg * Math.PI) / 180);
+                ctx.translate(-width * 0.5, -height * 0.5);
+            }
             drawFullScreenTokenCelebration(ctx, width, height, {
                 charId,
                 seatColor,
                 gender,
-                timeSec: elapsed / 1000,
+                timeSec: tSec,
                 progress: Math.min(1, elapsed / 750),
                 kind: 'victory',
                 reducedMotion,
             });
+            ctx.restore();
             rafId = requestAnimationFrame(renderFrame);
         };
 
@@ -251,7 +261,11 @@ export function VictoryCelebrationModal() {
     if (!winAnimationCompleted || watchingFireworks) {
         return (
             <>
-                <CelebrationCanvas accentHex={winnerSeatHex} heroAccentHex={winnerHeroAccentHex} />
+                <CelebrationCanvas
+                    accentHex={winnerSeatHex}
+                    heroAccentHex={winnerHeroAccentHex}
+                    charId={winnerTokenKind}
+                />
                 <VictoryTokenStage
                     charId={winnerTokenKind}
                     seatColor={winnerSeatHex}

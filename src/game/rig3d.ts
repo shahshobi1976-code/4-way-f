@@ -1,4 +1,4 @@
-// Shared 3D projected vector rig and pedestal primitives for PixiJS Graphics & Canvas2D Adapter.
+// Shared 3D projected vector rig, 360° path-aligned primitives, and directional ground auras.
 import { mix, shade } from './draw';
 
 export interface GraphicsStrokeOpts {
@@ -31,7 +31,7 @@ export interface TokenRenderOpts {
     travelPhase: number;
     speedNorm: number; // 0 = stationary, 0..1 = moving / settling
     hopZ: number; // board jump height (>= 0)
-    facingRad: number; // projected 2D facing angle on screen
+    facingRad: number; // projected 360° 2D path direction angle on screen
     gender: 'girl' | 'boy';
     animState: 'idle' | 'move' | 'celebrate';
     celebratePhase: number; // 0..1
@@ -40,12 +40,20 @@ export interface TokenRenderOpts {
 export function createRig3D(g: GraphicsLike, facingRad: number) {
     const ux = Math.cos(facingRad);
     const uy = Math.sin(facingRad);
+    // Right-hand perpendicular vector on the board plane: rx = -uy, ry = ux
+    const rx = -uy;
+    const ry = ux;
+    // True when token faces away from camera (walking North / up-screen)
+    const isBackFacing = uy < -0.25;
+    // Soft visibility factor (1 when facing camera, 0 when clearly walking away North)
+    const frontFactor = Math.max(0, Math.min(1, (uy + 0.25) / 0.28));
+
     let seq = 0;
     const cmds: { depth: number; seq: number; draw: () => void }[] = [];
 
     const proj = (f: number, l: number, u: number) => {
-        const sx = f * ux - l * uy;
-        const gy = f * uy + l * ux;
+        const sx = f * ux + l * rx;
+        const gy = f * uy + l * ry;
         const sy = gy * 0.42 - u;
         return { x: sx, y: sy, d: gy };
     };
@@ -84,11 +92,68 @@ export function createRig3D(g: GraphicsLike, facingRad: number) {
         alpha = 1,
     ) => {
         const p = proj(f, l, u);
-        const rx = Math.max(0.012, Math.hypot(rf * ux, rl * uy));
-        const ry = Math.max(0.012, Math.hypot(ru, Math.hypot(rf * uy, rl * ux) * 0.42));
+        const erx = Math.max(0.012, Math.hypot(rf * ux, rl * rx));
+        const ery = Math.max(0.012, Math.hypot(ru, Math.hypot(rf * uy, rl * ry) * 0.42));
         push(p.d + depthBias, () => {
-            g.ellipse(p.x, p.y, rx, ry).fill({ color: fill, alpha });
+            g.ellipse(p.x, p.y, erx, ery).fill({ color: fill, alpha });
             if (stroke) g.stroke({ width: stroke.width, color: stroke.color, alpha: stroke.alpha ?? 1 });
+        });
+    };
+
+    /**
+     * Rotated 3D horizontal disc / oval projected cleanly at any 360° heading `(ux, uy)`
+     * so elongated shields, skateboards, rings, and shockwaves turn smoothly at diagonal angles.
+     */
+    const disc3 = (
+        f: number,
+        l: number,
+        u: number,
+        rf: number,
+        rl: number,
+        fill: number,
+        stroke?: { width: number; color: number; alpha?: number },
+        depthBias = 0,
+        alpha = 1,
+        segs = 10,
+    ) => {
+        const pts: number[] = [];
+        let sumD = 0;
+        for (let i = 0; i < segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            const p = proj(f + Math.cos(a) * rf, l + Math.sin(a) * rl, u);
+            pts.push(p.x, p.y);
+            sumD += p.d;
+        }
+        push(sumD / segs + depthBias, () => {
+            g.poly(pts).fill({ color: fill, alpha });
+            if (stroke) g.stroke({ width: stroke.width, color: stroke.color, alpha: stroke.alpha ?? 1 });
+        });
+    };
+
+    /**
+     * Oriented 3D ellipsoid torso / body stretched strictly along `(ux, uy)` using projected silhouette ribs
+     * so quadrupeds & leaning torsos never appear axis-aligned at diagonal angles.
+     */
+    const torso3 = (
+        f: number,
+        l: number,
+        u: number,
+        rf: number,
+        rl: number,
+        ru: number,
+        fill: number,
+        outline?: number,
+        depthBias = 0,
+    ) => {
+        const pBack = proj(f - rf * 0.52, l, u);
+        const pFront = proj(f + rf * 0.52, l, u);
+        const coreR = Math.max(rl, ru) * 1.45;
+        const midD = (pBack.d + pFront.d) * 0.5;
+        push(midD + depthBias, () => {
+            if (outline !== undefined) {
+                g.moveTo(pBack.x, pBack.y).lineTo(pFront.x, pFront.y).stroke({ width: coreR + 0.03, color: outline, cap: 'round' });
+            }
+            g.moveTo(pBack.x, pBack.y).lineTo(pFront.x, pFront.y).stroke({ width: coreR, color: fill, cap: 'round' });
         });
     };
 
@@ -134,6 +199,57 @@ export function createRig3D(g: GraphicsLike, facingRad: number) {
             g.poly(flat).fill({ color: fill, alpha });
             if (stroke) g.stroke({ width: stroke.width, color: stroke.color, alpha: stroke.alpha ?? 1 });
         });
+    };
+
+    /** Front-hemisphere only sphere: completely culled when token walks away North (uy < -0.25). */
+    const frontSphere = (
+        f: number,
+        l: number,
+        u: number,
+        r: number,
+        fill: number,
+        stroke?: { width: number; color: number; alpha?: number },
+        depthBias = 0,
+        alpha = 1,
+    ) => {
+        if (isBackFacing) return;
+        sphere(f, l, u, r, fill, stroke, depthBias, alpha * frontFactor);
+    };
+
+    /** Front-hemisphere only oval: completely culled when token walks away North (uy < -0.25). */
+    const frontOval = (
+        f: number,
+        l: number,
+        u: number,
+        rf: number,
+        rl: number,
+        ru: number,
+        fill: number,
+        stroke?: { width: number; color: number; alpha?: number },
+        depthBias = 0,
+        alpha = 1,
+    ) => {
+        if (isBackFacing) return;
+        oval(f, l, u, rf, rl, ru, fill, stroke, depthBias, alpha * frontFactor);
+    };
+
+    /** Front-hemisphere only capsule: completely culled when token walks away North (uy < -0.25). */
+    const frontCapsule = (
+        f1: number,
+        l1: number,
+        u1: number,
+        f2: number,
+        l2: number,
+        u2: number,
+        width: number,
+        col: number,
+        outlineCol?: number,
+        outlineExtra = 0.024,
+        depthBias = 0,
+        alpha = 1,
+    ) => {
+        if (isBackFacing) return;
+        capsule(f1, l1, u1, f2, l2, u2, width, col, outlineCol, outlineExtra, depthBias, alpha * frontFactor);
     };
 
     const limb = (
@@ -212,10 +328,62 @@ export function createRig3D(g: GraphicsLike, facingRad: number) {
         for (let i = 0; i < cmds.length; i++) cmds[i].draw();
     };
 
-    return { ux, uy, proj, sphere, oval, capsule, poly3, limb, leg3, flush };
+    return {
+        ux,
+        uy,
+        rx,
+        ry,
+        isBackFacing,
+        frontFactor,
+        proj,
+        sphere,
+        oval,
+        disc3,
+        torso3,
+        capsule,
+        poly3,
+        frontSphere,
+        frontOval,
+        frontCapsule,
+        limb,
+        leg3,
+        flush,
+    };
 }
 
 export type Rig3D = ReturnType<typeof createRig3D>;
+
+/**
+ * Projects a ground point `(fwd, lat)` using the 360° path unit vector `(ux, uy)` with tilted ground foreshortening (`* 0.44`).
+ */
+export function mapGround(fwd: number, lat: number, facingRad: number): [number, number] {
+    const ux = Math.cos(facingRad);
+    const uy = Math.sin(facingRad);
+    const rx = -uy;
+    const ry = ux;
+    return [fwd * ux + lat * rx, (fwd * uy + lat * ry) * 0.44];
+}
+
+/**
+ * Renders the crisp forward directional chevron pointer `mapGround(+fwd)` anchored on the square pad.
+ */
+export function drawGroundChevron(
+    g: GraphicsLike,
+    facingRad: number,
+    seatColor: number,
+    radius = 0.60,
+    movable = false,
+): void {
+    const bright = mix(seatColor, 0xffffff, 0.58);
+    const tip = mapGround(radius * 1.18, 0, facingRad);
+    const left = mapGround(radius * 0.68, -radius * 0.34, facingRad);
+    const notch = mapGround(radius * 0.80, 0, facingRad);
+    const right = mapGround(radius * 0.68, radius * 0.34, facingRad);
+
+    g.poly([tip[0], tip[1], left[0], left[1], notch[0], notch[1], right[0], right[1]])
+        .fill({ color: bright, alpha: movable ? 0.98 : 0.86 })
+        .stroke({ width: movable ? 0.045 : 0.032, color: shade(seatColor, 0.35), alpha: 0.92 });
+}
 
 export function drawPedestal(g: GraphicsLike, seatColor: number, radius = 0.34) {
     const dark = shade(seatColor, 0.52);

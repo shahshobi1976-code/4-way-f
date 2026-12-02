@@ -1,4 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { isMarvelHeroKind, type MarvelHeroKind } from '../game/marvelTokens';
+import { createMarvelVfxRenderer } from '../game/marvelVfxShader';
+import type { ResolvedTokenKind } from '../game/tokens';
 
 interface Particle {
     x: number;
@@ -14,6 +17,32 @@ interface Particle {
     shape: 'rect' | 'circle' | 'star';
     alpha: number;
     decay: number;
+}
+
+interface CinemaSpark {
+    x: number;
+    y: number;
+    px: number;
+    py: number;
+    vx: number;
+    vy: number;
+    z: number;
+    vz: number;
+    size: number;
+    color: string;
+    kind: 'ember' | 'shard' | 'streak';
+    alpha: number;
+    decay: number;
+}
+
+interface CinemaShockwave {
+    x: number;
+    y: number;
+    r: number;
+    maxR: number;
+    color: string;
+    alpha: number;
+    elliptical: boolean;
 }
 
 const DEFAULT_COLORS = [
@@ -69,12 +98,243 @@ export function buildCelebrationCanvasPalette(
 export interface CelebrationCanvasProps {
     accentHex?: number | string;
     heroAccentHex?: number | string;
+    charId?: ResolvedTokenKind;
 }
 
-export function CelebrationCanvas({ accentHex, heroAccentHex }: CelebrationCanvasProps = {}) {
-    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+function MarvelCinematicCelebration({
+    charId,
+    accentHex,
+    heroAccentHex,
+}: {
+    charId: MarvelHeroKind;
+    accentHex?: number | string;
+    heroAccentHex?: number | string;
+}) {
+    const shaderCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
     useEffect(() => {
+        const shaderCanvas = shaderCanvasRef.current;
+        const fxCanvas = fxCanvasRef.current;
+        if (!shaderCanvas || !fxCanvas) return;
+        const fxCtx = fxCanvas.getContext('2d');
+        if (!fxCtx) return;
+
+        const reducedMotion =
+            typeof window !== 'undefined' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        const vfxShader = createMarvelVfxRenderer(shaderCanvas);
+        const palette = buildCelebrationCanvasPalette(accentHex, heroAccentHex);
+        const heroCss = toCssHex(heroAccentHex) ?? palette[0] ?? '#38bdf8';
+        const seatCss = toCssHex(accentHex) ?? palette[1] ?? '#facc15';
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        const syncSize = () => {
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            vfxShader.resize(width, height, dpr);
+            fxCanvas.width = Math.max(1, Math.round(width * dpr));
+            fxCanvas.height = Math.max(1, Math.round(height * dpr));
+            fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+        syncSize();
+        window.addEventListener('resize', syncSize);
+
+        const sparks: CinemaSpark[] = [];
+        const waves: CinemaShockwave[] = [];
+
+        const spawnImpactWave = (cx: number, cy: number, boost = 1) => {
+            waves.push({
+                x: cx,
+                y: cy,
+                r: 18,
+                maxR: Math.min(width, height) * (charId === 'hero_hulk' ? 0.72 : 0.62) * boost,
+                color: heroCss,
+                alpha: 0.95,
+                elliptical: charId === 'hero_hulk' || charId === 'hero_thor',
+            });
+            const count = reducedMotion ? 16 : 44;
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = (5 + Math.random() * 14) * boost;
+                const kind: CinemaSpark['kind'] =
+                    charId === 'hero_hulk'
+                        ? (i % 3 === 0 ? 'shard' : 'ember')
+                        : (i % 2 === 0 ? 'streak' : 'ember');
+                sparks.push({
+                    x: cx,
+                    y: cy,
+                    px: cx,
+                    py: cy,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd - (charId === 'hero_hulk' ? 4.5 : 1.2),
+                    z: 0.5 + Math.random() * 1.4,
+                    vz: (Math.random() - 0.3) * 0.03,
+                    size: kind === 'shard' ? 5 + Math.random() * 6 : 2 + Math.random() * 3.5,
+                    color: i % 4 === 0 ? '#ffffff' : i % 2 === 0 ? heroCss : seatCss,
+                    kind,
+                    alpha: 1,
+                    decay: 0.012 + Math.random() * 0.016,
+                });
+            }
+        };
+
+        spawnImpactWave(width * 0.5, height * (charId === 'hero_hulk' ? 0.68 : 0.52), 1.15);
+
+        let lastPulseIdx = 0;
+        const handleLaunchJashan = () => {
+            spawnImpactWave(width * 0.5, height * 0.54, 1.2);
+            spawnImpactWave(width * 0.25, height * 0.45, 0.85);
+            spawnImpactWave(width * 0.75, height * 0.45, 0.85);
+        };
+        window.addEventListener('launch-jashan', handleLaunchJashan);
+
+        const startedAt = performance.now();
+        let rafId = 0;
+
+        const renderFrame = (nowPerf: number) => {
+            const elapsedSec = Math.max(0, (nowPerf - startedAt) / 1000);
+            const shake = vfxShader.render(elapsedSec, charId, accentHex, heroAccentHex, reducedMotion);
+
+            // Spawn synchronized secondary impact shockwaves on Hulk slams / Thor lightning / Iron Man bursts
+            if (!reducedMotion) {
+                const cyclePeriod = charId === 'hero_hulk' ? 1.25 : charId === 'hero_thor' ? 1.35 : 1.5;
+                const pulseIdx = Math.floor(Math.max(0, elapsedSec - 0.35) / cyclePeriod);
+                if (pulseIdx > lastPulseIdx) {
+                    lastPulseIdx = pulseIdx;
+                    spawnImpactWave(
+                        width * 0.5,
+                        height * (charId === 'hero_hulk' ? 0.68 : 0.52),
+                        charId === 'hero_hulk' ? 1.15 : 0.95,
+                    );
+                }
+            }
+
+            fxCtx.clearRect(0, 0, width, height);
+            fxCtx.save();
+            fxCtx.translate(shake.x * 0.65, shake.y * 0.65);
+
+            // 1. 3D-Perspective Expanding Shockwave & Crater Rings
+            for (let i = waves.length - 1; i >= 0; i--) {
+                const wv = waves[i];
+                wv.r += (wv.maxR - wv.r) * 0.11 + 4;
+                wv.alpha *= 0.94;
+                if (wv.alpha <= 0.03 || wv.r >= wv.maxR) {
+                    waves.splice(i, 1);
+                    continue;
+                }
+                fxCtx.save();
+                fxCtx.globalAlpha = wv.alpha;
+                fxCtx.strokeStyle = wv.color;
+                fxCtx.lineWidth = Math.max(1.5, 5.5 * (1 - wv.r / wv.maxR));
+                fxCtx.beginPath();
+                if (wv.elliptical) {
+                    fxCtx.ellipse(wv.x, wv.y, wv.r, wv.r * 0.34, 0, 0, Math.PI * 2);
+                } else {
+                    fxCtx.arc(wv.x, wv.y, wv.r, 0, Math.PI * 2);
+                }
+                fxCtx.stroke();
+                fxCtx.restore();
+            }
+
+            // 2. Hero-Specific High-Voltage Arcs / Repulsor Flares / Seismic Sparks (NO generic confetti)
+            if (!reducedMotion && charId === 'hero_thor' && shake.impactPulse > 0.35) {
+                fxCtx.save();
+                fxCtx.strokeStyle = '#e0f2fe';
+                fxCtx.shadowColor = '#38bdf8';
+                fxCtx.shadowBlur = 14;
+                fxCtx.lineWidth = 2.6;
+                for (let b = 0; b < 3; b++) {
+                    const ang = (b * 2.1) + Math.floor(elapsedSec * 14) * 0.9;
+                    let lx = width * 0.5;
+                    let ly = height * 0.44;
+                    fxCtx.beginPath();
+                    fxCtx.moveTo(lx, ly);
+                    for (let seg = 1; seg <= 6; seg++) {
+                        const dist = seg * Math.min(width, height) * 0.08;
+                        lx = width * 0.5 + Math.cos(ang) * dist + (Math.random() - 0.5) * 34;
+                        ly = height * 0.44 + Math.sin(ang) * dist + (Math.random() - 0.5) * 34;
+                        fxCtx.lineTo(lx, ly);
+                    }
+                    fxCtx.stroke();
+                }
+                fxCtx.restore();
+            }
+
+            // 3. 3D-Depth Velocity Streaks & Impact Shards
+            for (let i = sparks.length - 1; i >= 0; i--) {
+                const sp = sparks[i];
+                sp.px = sp.x;
+                sp.py = sp.y;
+                sp.z = Math.max(0.25, sp.z + sp.vz);
+                sp.x += sp.vx * sp.z;
+                sp.y += sp.vy * sp.z;
+                if (sp.kind === 'shard') sp.vy += 0.34;
+                else sp.vy += 0.06;
+                sp.vx *= 0.975;
+                sp.alpha -= sp.decay;
+
+                if (sp.alpha <= 0 || sp.x < -40 || sp.x > width + 40 || sp.y < -40 || sp.y > height + 40) {
+                    sparks.splice(i, 1);
+                    continue;
+                }
+
+                fxCtx.save();
+                fxCtx.globalAlpha = Math.max(0, sp.alpha);
+                if (sp.kind === 'shard') {
+                    // Jagged 3D stone/vibranium fragment
+                    const sz = sp.size * sp.z;
+                    fxCtx.fillStyle = sp.color;
+                    fxCtx.beginPath();
+                    fxCtx.moveTo(sp.x, sp.y - sz);
+                    fxCtx.lineTo(sp.x + sz * 0.9, sp.y + sz * 0.3);
+                    fxCtx.lineTo(sp.x - sz * 0.6, sp.y + sz * 0.8);
+                    fxCtx.closePath();
+                    fxCtx.fill();
+                } else {
+                    // High-speed cinematic motion-blurred plasma streak
+                    fxCtx.strokeStyle = sp.color;
+                    fxCtx.lineWidth = sp.size * sp.z * 0.75;
+                    fxCtx.lineCap = 'round';
+                    fxCtx.beginPath();
+                    fxCtx.moveTo(sp.px, sp.py);
+                    fxCtx.lineTo(sp.x, sp.y);
+                    fxCtx.stroke();
+                }
+                fxCtx.restore();
+            }
+
+            fxCtx.restore();
+            rafId = requestAnimationFrame(renderFrame);
+        };
+
+        rafId = requestAnimationFrame(renderFrame);
+        return () => {
+            cancelAnimationFrame(rafId);
+            window.removeEventListener('resize', syncSize);
+            window.removeEventListener('launch-jashan', handleLaunchJashan);
+            vfxShader.destroy();
+        };
+    }, [charId, accentHex, heroAccentHex]);
+
+    return (
+        <>
+            <canvas ref={shaderCanvasRef} className="fixed inset-0 pointer-events-none z-[29]" />
+            <canvas ref={fxCanvasRef} className="fixed inset-0 pointer-events-none z-30" />
+        </>
+    );
+}
+
+export function CelebrationCanvas({ accentHex, heroAccentHex, charId }: CelebrationCanvasProps = {}) {
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const isMarvel = !!(charId && isMarvelHeroKind(charId));
+
+    useEffect(() => {
+        if (isMarvel) return;
         const canvas = canvasRef.current;
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
@@ -241,8 +501,11 @@ export function CelebrationCanvas({ accentHex, heroAccentHex }: CelebrationCanva
             window.removeEventListener('resize', handleResize);
             window.removeEventListener('launch-jashan', handleLaunchJashan);
         };
-    }, [accentHex, heroAccentHex]);
+    }, [accentHex, heroAccentHex, isMarvel]);
+
+    if (isMarvel && charId && isMarvelHeroKind(charId)) {
+        return <MarvelCinematicCelebration charId={charId} accentHex={accentHex} heroAccentHex={heroAccentHex} />;
+    }
 
     return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-30" />;
 }
-

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { store, useStore } from '../state/store';
 import { LANGS, tr, colorName } from '../i18n';
-import { BGM_TRACKS, DEFAULT_BGM_TRACK, setBgmTrack, setMusicOn, setSong, clearSong, stopMusic } from '../game/music';
+import { BGM_TRACKS, DEFAULT_BGM_TRACK, ensureThemeMusicForTokenStyle, setBgmTrack, setMusicOn, setSong, clearSong, stopMusic } from '../game/music';
 import { BG_NAMES } from '../game/draw';
 import { BOARD_THEME_LIST, DICE_STYLE_LIST, resolveBoardTheme } from '../game/themes';
-import { TOKEN_STYLE_LIST, normalizeTokenStyleId, type HumanGenderMode } from '../game/tokens';
+import { TOKEN_STYLE_LIST, normalizeTokenStyleId, resolveSeatTokenKind, type HumanGenderMode, type TokenStyleId } from '../game/tokens';
+import { drawFullScreenTokenCelebration } from '../game/tokenCanvasPreview';
+import { onPortraitAssetsReady, preloadCharacterPortraits } from '../game/tokenPortraitAssets';
 import { REACTIONS, quickPhrases } from '../game/banter';
 import { bus } from '../game/bus';
 import { Chip, Modal, Toggle, U } from './kit';
@@ -44,6 +46,61 @@ import {
 import * as sfx from '../game/sfx';
 
 const close = () => store.patch({ modal: null });
+
+function TokenMiniPortrait({ tokenStyle, gender }: { tokenStyle: TokenStyleId; gender: HumanGenderMode }) {
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+    useEffect(() => {
+        preloadCharacterPortraits();
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const charId = resolveSeatTokenKind(tokenStyle, 0);
+        const resolvedGender: 'girl' | 'boy' = gender === 'girl' ? 'girl' : 'boy';
+        let rafId = 0;
+        const started = performance.now();
+
+        const render = (now: number) => {
+            const w = 48;
+            const h = 48;
+            if (canvas.width !== 96 || canvas.height !== 96) {
+                canvas.width = 96;
+                canvas.height = 96;
+            }
+            ctx.setTransform(2, 0, 0, 2, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+            drawFullScreenTokenCelebration(ctx, w, h, {
+                charId,
+                seatColor: COLORS[0],
+                gender: resolvedGender,
+                timeSec: (now - started) / 1000,
+                progress: 1,
+                kind: 'center_home',
+            });
+            rafId = requestAnimationFrame(render);
+        };
+        rafId = requestAnimationFrame(render);
+        const unsub = onPortraitAssetsReady(() => {
+            // next raf picks up decoded sprite texture automatically
+        });
+        return () => {
+            cancelAnimationFrame(rafId);
+            unsub();
+        };
+    }, [tokenStyle, gender]);
+
+    return (
+        <canvas
+            ref={canvasRef}
+            width={96}
+            height={96}
+            className="w-10 h-10 rounded-xl bg-slate-950/80 border border-white/15 shrink-0"
+            aria-hidden="true"
+        />
+    );
+}
 
 function MusicPicker() {
     const s = useStore((st) => st.settings);
@@ -341,9 +398,12 @@ function Settings() {
 
                     <div className="flex flex-col gap-1.5 rounded-xl bg-white/5 border border-white/10 p-2">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-cyan-200 text-xs">
-                                🎭 Token Style <span className="text-amber-300/90 text-[10px]">({prog.unlockedTokens.length}/{TOKEN_STYLE_LIST.length})</span>
-                            </span>
+                            <div className="flex items-center gap-2 min-w-0">
+                                <TokenMiniPortrait tokenStyle={activeTokenStyleId} gender={activeGenderMode} />
+                                <span className="font-bold text-cyan-200 text-xs truncate">
+                                    🎭 Token Style <span className="text-amber-300/90 text-[10px]">({prog.unlockedTokens.length}/{TOKEN_STYLE_LIST.length})</span>
+                                </span>
+                            </div>
                             <button
                                 type="button"
                                 onClick={() => {
@@ -351,7 +411,7 @@ function Settings() {
                                     previewSeatRef.current = (previewSeatRef.current + 1) % 4;
                                     sfx.playTokenPreviewSfx(activeTokenStyleId, seat, activeGenderMode);
                                 }}
-                                className="px-2 py-0.5 rounded-lg bg-amber-400/20 border border-amber-400/60 text-amber-200 font-extrabold text-[10px] hover:bg-amber-400/35 cursor-pointer"
+                                className="px-2 py-0.5 rounded-lg bg-amber-400/20 border border-amber-400/60 text-amber-200 font-extrabold text-[10px] hover:bg-amber-400/35 cursor-pointer shrink-0"
                             >
                                 🔊 Preview
                             </button>
@@ -394,11 +454,15 @@ function Settings() {
                                 <div className="grid grid-cols-2 gap-1">
                                     {marvelTokens.map((tk) => {
                                         const unlocked = prog.unlockedTokens.includes(tk.id);
+                                        const equipMarvel = () => {
+                                            store.patchSettings({ tokenStyle: tk.id });
+                                            ensureThemeMusicForTokenStyle(tk.id);
+                                        };
                                         return unlocked ? (
                                             <Chip
                                                 key={tk.id}
                                                 active={activeTokenStyleId === tk.id}
-                                                onClick={() => store.patchSettings({ tokenStyle: tk.id })}
+                                                onClick={equipMarvel}
                                             >
                                                 {tk.icon} {tk.name}
                                             </Chip>
@@ -409,7 +473,7 @@ function Settings() {
                                                 tk.id,
                                                 `${tk.icon} ${tk.name}`,
                                                 tk.name,
-                                                () => store.patchSettings({ tokenStyle: tk.id }),
+                                                equipMarvel,
                                                 true,
                                             )
                                         );
@@ -439,11 +503,15 @@ function Settings() {
                                 <div className="grid grid-cols-2 gap-1">
                                     {humanTokens.map((tk) => {
                                         const unlocked = prog.unlockedTokens.includes(tk.id);
+                                        const equipHuman = () => {
+                                            store.patchSettings({ tokenStyle: tk.id });
+                                            ensureThemeMusicForTokenStyle(tk.id);
+                                        };
                                         return unlocked ? (
                                             <Chip
                                                 key={tk.id}
                                                 active={activeTokenStyleId === tk.id}
-                                                onClick={() => store.patchSettings({ tokenStyle: tk.id })}
+                                                onClick={equipHuman}
                                             >
                                                 {tk.icon} {tk.name}
                                             </Chip>
@@ -454,7 +522,7 @@ function Settings() {
                                                 tk.id,
                                                 `${tk.icon} ${tk.name}`,
                                                 tk.name,
-                                                () => store.patchSettings({ tokenStyle: tk.id }),
+                                                equipHuman,
                                             )
                                         );
                                     })}
@@ -468,11 +536,15 @@ function Settings() {
                                 <div className="grid grid-cols-2 gap-1">
                                     {animalTokens.map((tk) => {
                                         const unlocked = prog.unlockedTokens.includes(tk.id);
+                                        const equipAnimal = () => {
+                                            store.patchSettings({ tokenStyle: tk.id });
+                                            ensureThemeMusicForTokenStyle(tk.id);
+                                        };
                                         return unlocked ? (
                                             <Chip
                                                 key={tk.id}
                                                 active={activeTokenStyleId === tk.id}
-                                                onClick={() => store.patchSettings({ tokenStyle: tk.id })}
+                                                onClick={equipAnimal}
                                             >
                                                 {tk.icon} {tk.name}
                                             </Chip>
@@ -483,7 +555,7 @@ function Settings() {
                                                 tk.id,
                                                 `${tk.icon} ${tk.name}`,
                                                 tk.name,
-                                                () => store.patchSettings({ tokenStyle: tk.id }),
+                                                equipAnimal,
                                             )
                                         );
                                     })}

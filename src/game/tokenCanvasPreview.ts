@@ -3,10 +3,13 @@ import { drawPawn, mix } from './draw';
 import type { GraphicsFillOpts, GraphicsLike, GraphicsStrokeOpts } from './rig3d';
 import {
     drawToken3D,
+    isMarvelHeroKind,
     TOKEN_STYLE_LIST,
     type ResolvedTokenKind,
     type TokenStyleId,
 } from './tokens';
+import { drawMarvelHeroPortrait } from './marvelHeroPortraits';
+import { getCharacterPortraitCanvas } from './tokenPortraitAssets';
 
 function hexCss(color: number, alpha = 1): string {
     const clamped = Math.max(0, Math.min(0xffffff, Math.round(color)));
@@ -198,37 +201,41 @@ export function drawFullScreenTokenCelebration(
     ctx.save();
     ctx.globalAlpha = env;
 
-    // 1. Subtle radial spotlight backdrop behind celebrating character
-    const spotR = minDim * (opts.kind === 'victory' ? 0.46 : 0.40);
-    const radial = ctx.createRadialGradient(cx, cy - minDim * 0.08, spotR * 0.06, cx, cy - minDim * 0.08, spotR);
-    radial.addColorStop(0, hexCss(brightSeat, opts.kind === 'victory' ? 0.40 : 0.34));
-    radial.addColorStop(0.5, hexCss(seatCol, 0.22));
-    radial.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = radial;
-    ctx.fillRect(0, 0, width, height);
+    const isMarvelVictory = isMarvelHeroKind(opts.charId) && opts.kind === 'victory';
 
-    // 2. Rotating hero energy beams (skip spin when reducedMotion)
-    const beamCount = 8;
-    const rotBase = opts.reducedMotion ? 0 : t * 0.75;
-    ctx.save();
-    ctx.translate(cx, cy - minDim * 0.09);
-    for (let i = 0; i < beamCount; i++) {
-        const ang = rotBase + (i / beamCount) * Math.PI * 2;
+    // 1. Subtle radial spotlight backdrop (lightened for Marvel Victory so custom WebGL shader remains crisp)
+    const spotR = minDim * (opts.kind === 'victory' ? 0.46 : 0.40);
+    if (!isMarvelVictory) {
+        const radial = ctx.createRadialGradient(cx, cy - minDim * 0.08, spotR * 0.06, cx, cy - minDim * 0.08, spotR);
+        radial.addColorStop(0, hexCss(brightSeat, opts.kind === 'victory' ? 0.40 : 0.34));
+        radial.addColorStop(0.5, hexCss(seatCol, 0.22));
+        radial.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = radial;
+        ctx.fillRect(0, 0, width, height);
+
+        // 2. Rotating hero energy beams (skip spin when reducedMotion)
+        const beamCount = 8;
+        const rotBase = opts.reducedMotion ? 0 : t * 0.75;
         ctx.save();
-        ctx.rotate(ang);
-        const grad = ctx.createLinearGradient(0, 0, spotR * 0.92, 0);
-        grad.addColorStop(0, hexCss(brightSeat, 0.28));
-        grad.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(spotR * 0.92, -spotR * 0.11);
-        ctx.lineTo(spotR * 0.92, spotR * 0.11);
-        ctx.closePath();
-        ctx.fill();
+        ctx.translate(cx, cy - minDim * 0.09);
+        for (let i = 0; i < beamCount; i++) {
+            const ang = rotBase + (i / beamCount) * Math.PI * 2;
+            ctx.save();
+            ctx.rotate(ang);
+            const grad = ctx.createLinearGradient(0, 0, spotR * 0.92, 0);
+            grad.addColorStop(0, hexCss(brightSeat, 0.28));
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(spotR * 0.92, -spotR * 0.11);
+            ctx.lineTo(spotR * 0.92, spotR * 0.11);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
         ctx.restore();
     }
-    ctx.restore();
 
     // 3. Archetype signature full-screen VFX behind hero stage
     const stageScale = minDim * 0.26;
@@ -312,39 +319,72 @@ export function drawFullScreenTokenCelebration(
         }
     }
 
-    // 4. Glowing pedestal disc under character
+    // 4. Subtle dark ground shadow on stage (no colored pedestal glued under characters)
     ctx.save();
-    ctx.fillStyle = hexCss(seatCol, 0.34);
-    ctx.strokeStyle = hexCss(brightSeat, 0.9);
-    ctx.lineWidth = Math.max(2, minDim * 0.005);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.48)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + stageScale * 0.1, stageScale * 0.68, stageScale * 0.24, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + stageScale * 0.15, stageScale * 0.62, stageScale * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
     ctx.restore();
 
-    // 5. Large scaled equipped token at center stage!
-    const unitScale = Math.max(85, Math.min(240, minDim * (opts.kind === 'victory' ? 0.30 : 0.27))) * popScale;
-    const facing = opts.reducedMotion ? Math.PI * 0.5 : Math.PI * 0.5 + Math.sin(t * 2.1) * 0.42;
-
-    ctx.save();
-    ctx.translate(cx, cy + stageScale * 0.08);
-    ctx.scale(unitScale, unitScale);
-    const gfx = createCanvas2DGraphicsAdapter(ctx);
-    if (opts.charId === 'default') {
-        drawPawn(gfx, seatCol);
-    } else {
-        drawToken3D(gfx, opts.charId, seatCol, {
+    // 5. Large scaled animated character image at center stage!
+    if (isMarvelHeroKind(opts.charId)) {
+        const heroScale = Math.max(120, Math.min(265, minDim * (opts.kind === 'victory' ? 0.34 : 0.31))) * popScale;
+        drawMarvelHeroPortrait(ctx, opts.charId, {
+            cx,
+            cy: cy - stageScale * 0.14,
+            scale: heroScale,
             timeSec: t,
-            travelPhase: t * 6.5,
-            speedNorm: 0,
-            hopZ: 0,
-            facingRad: facing,
-            gender: opts.gender,
-            animState: 'celebrate',
-            celebratePhase: (t * 0.9) % 1,
+            seatColor: seatCol,
+            reducedMotion: opts.reducedMotion,
         });
+    } else if (opts.charId === 'default') {
+        const unitScale = Math.max(85, Math.min(240, minDim * (opts.kind === 'victory' ? 0.30 : 0.27))) * popScale;
+        ctx.save();
+        ctx.translate(cx, cy + stageScale * 0.08);
+        ctx.scale(unitScale, unitScale);
+        const gfx = createCanvas2DGraphicsAdapter(ctx);
+        drawPawn(gfx, seatCol);
+        ctx.restore();
+    } else {
+        const portraitCanvas = getCharacterPortraitCanvas(opts.charId);
+        if (portraitCanvas) {
+            const targetH = Math.max(210, Math.min(460, minDim * (opts.kind === 'victory' ? 0.62 : 0.56))) * popScale;
+            const aspect = portraitCanvas.width / Math.max(1, portraitCanvas.height);
+            const drawH = targetH;
+            const drawW = drawH * aspect;
+            const breatheY = opts.reducedMotion ? 0 : Math.sin(t * 4.2) * (drawH * 0.025);
+            const swayTilt = opts.reducedMotion ? 0 : Math.sin(t * 2.6) * 0.045;
+            const squashX = opts.reducedMotion ? 1 : 1 + Math.sin(t * 4.2) * 0.022;
+            const squashY = opts.reducedMotion ? 1 : 1 - Math.sin(t * 4.2) * 0.022;
+
+            ctx.save();
+            ctx.translate(cx, cy - drawH * 0.34 + breatheY);
+            ctx.rotate(swayTilt);
+            ctx.scale(squashX, squashY);
+            ctx.shadowColor = hexCss(brightSeat, 0.55);
+            ctx.shadowBlur = Math.max(12, minDim * 0.028);
+            ctx.drawImage(portraitCanvas, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+            ctx.restore();
+        } else {
+            const unitScale = Math.max(85, Math.min(240, minDim * (opts.kind === 'victory' ? 0.30 : 0.27))) * popScale;
+            const facing = opts.reducedMotion ? Math.PI * 0.5 : Math.PI * 0.5 + Math.sin(t * 2.1) * 0.42;
+            ctx.save();
+            ctx.translate(cx, cy + stageScale * 0.08);
+            ctx.scale(unitScale, unitScale);
+            const gfx = createCanvas2DGraphicsAdapter(ctx);
+            drawToken3D(gfx, opts.charId, seatCol, {
+                timeSec: t,
+                travelPhase: t * 6.5,
+                speedNorm: 0,
+                hopZ: 0,
+                facingRad: facing,
+                gender: opts.gender,
+                animState: 'celebrate',
+                celebratePhase: (t * 0.9) % 1,
+            });
+            ctx.restore();
+        }
     }
-    ctx.restore();
     ctx.restore();
 }
