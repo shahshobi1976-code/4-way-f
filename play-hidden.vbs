@@ -1,4 +1,4 @@
-' Silent launcher for Ludo Emperor 4 Way.
+' Silent launcher for Ludo Dethroned 3D.
 ' Starts the game's local server in the background (hidden, no console window)
 ' and opens the game in the default browser. The server keeps running after this
 ' script exits, so the link stays valid.
@@ -20,7 +20,7 @@ url = "http://127.0.0.1:" & port & "/"
 If Not fso.FileExists(server) Then
     MsgBox "Could not find the game server at:" & vbCrLf & server & vbCrLf & vbCrLf & _
            "The folder may be incomplete. You can still play by double-clicking" & vbCrLf & _
-           "PLAY-WEB.html or PLAY-MOBILE.html.", 16, "Ludo Emperor"
+           "PLAY-WEB.html or PLAY-MOBILE.html.", 16, "Ludo Dethroned 3D"
     WScript.Quit 1
 End If
 

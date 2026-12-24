@@ -1,0 +1,21 @@
+{
+  "lang": "en",
+  "voice": "man",
+  "entries": [
+    {
+      "id": "howto_basics.basics_base_yard",
+      "textHash": "8634533e",
+      "durationMs": 450
+    },
+    {
+      "id": "howto_basics.basics_roll_six",
+      "textHash": "b6d2bb23",
+      "durationMs": 550
+    },
+    {
+      "id": "howto_basics.basics_exit_base",
+      "textHash": "0cfaeb49",
+      "durationMs": 650
+    }
+  ]
+}

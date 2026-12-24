@@ -19,7 +19,8 @@ export interface Stage {
  * Design-resolution stage. Portrait: width is 720 units, height grows with the screen.
  * Landscape (fullscreen on a wide screen): height is 720 units, width grows with the screen.
  */
-export function createStage(app: Application): Stage {
+export function createStage(app: Application, opts?: { isolated?: boolean }): Stage {
+    const isolated = Boolean(opts?.isolated);
     const root = new Container();
     app.stage.addChild(root);
     const subs = new Set<() => void>();
@@ -39,9 +40,11 @@ export function createStage(app: Application): Stage {
             h = sh / u;
         }
         root.scale.set(u);
-        const frame = document.getElementById('app-frame');
-        frame?.classList.toggle('land', land);
-        if (store.get().landscape !== land) store.patch({ landscape: land });
+        if (!isolated) {
+            const frame = document.getElementById('app-frame');
+            frame?.classList.toggle('land', land);
+            if (store.get().landscape !== land) store.patch({ landscape: land });
+        }
         subs.forEach((cb) => cb());
     };
     app.renderer.on('resize', layout);

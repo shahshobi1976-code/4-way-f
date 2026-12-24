@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================
-rem   Ludo Emperor 4 Way  --  start the shared game server
+rem   Ludo Dethroned 3D  --  start the shared game server
 rem ============================================================
 rem Serves the game so this PC and any phone on the same Wi-Fi
 rem can play. The console prints both addresses:

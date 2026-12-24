@@ -123,12 +123,25 @@ function resolvePort(): number {
 const PORT = resolvePort();
 const isProduction = process.env.NODE_ENV === 'production';
 
+app.use((_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'microphone=(self)');
+    next();
+});
 app.use(express.json());
 
 // Broadcast callback so RoomManager can push events directly to Socket.io rooms
 roomManager.setBroadcastCallback((roomCode: string, event: string, payload: any) => {
     io.to(roomCode).emit(event, payload);
 });
+
+function emitToUnblockedRoom(room: NonNullable<ReturnType<typeof roomManager.getRoom>>, senderSeat: number, event: string, payload: unknown) {
+    for (let seat = 0; seat < room.players.length; seat++) {
+        const recipient = room.players[seat];
+        if (!recipient || recipient.isAI || !recipient.connected || !recipient.socketId) continue;
+        if (roomManager.isSeatBlockedBy(room, seat, senderSeat)) continue;
+        io.to(recipient.socketId).emit(event, payload);
+    }
+}
 
 // Strict per-IP sliding window rate limiter for REST / proxy endpoints
 const apiRateWindows = new Map<string, number[]>();
@@ -619,7 +632,7 @@ io.on('connection', (socket) => {
                 timestamp: Date.now(),
                 messageCount,
             };
-            io.to(`ludo:${auth.room.code}`).emit('ludo:chat', payload);
+            emitToUnblockedRoom(auth.room, auth.seatIndex, 'ludo:chat', payload);
             if (typeof callback === 'function') callback({ success: true, messageCount });
         },
     );
@@ -643,7 +656,7 @@ io.on('connection', (socket) => {
                 if (typeof callback === 'function') callback({ success: false, error: 'Empty emoji' });
                 return;
             }
-            io.to(`ludo:${auth.room.code}`).emit('ludo:reaction', {
+            emitToUnblockedRoom(auth.room, auth.seatIndex, 'ludo:reaction', {
                 seatIndex: auth.seatIndex,
                 emoji: cleanEmoji,
                 sender: auth.player.name,
@@ -680,7 +693,8 @@ io.on('connection', (socket) => {
             const duration = computeAudioDurationSec(buf, safeMime, 1, 7);
             const messageCount = roomManager.incrementMessageCount(auth.room);
 
-            io.to(`ludo:${auth.room.code}`).emit('ludo:voice', {
+            // Ephemeral RAM-only relay to unblocked room seats — audio is never stored permanently on servers
+            emitToUnblockedRoom(auth.room, auth.seatIndex, 'ludo:voice', {
                 sender: auth.player.name,
                 avatar: auth.player.avatar,
                 seatIndex: auth.seatIndex,
@@ -741,6 +755,10 @@ io.on('connection', (socket) => {
                     if (typeof callback === 'function') callback({ success: false, error: `${target.name} is disconnected` });
                     return;
                 }
+                if (roomManager.isSeatBlockedBetween(auth.room, auth.seatIndex, seat)) {
+                    if (typeof callback === 'function') callback({ success: false, error: 'Whisper unavailable because a player block is active' });
+                    return;
+                }
                 validTargets.push({ seat, socketId: target.socketId, name: target.name });
             }
 
@@ -765,7 +783,7 @@ io.on('connection', (socket) => {
             const timestamp = Date.now();
             const whisperId = `wh_${auth.seatIndex}_${timestamp}_${Math.random().toString(36).slice(2, 6)}`;
 
-            // Relay audio ONLY to selected recipient socket IDs — never broadcast audio to room
+            // Relay audio transiently in memory ONLY to selected unblocked recipient socket IDs — never stored on servers
             for (const target of validTargets) {
                 io.to(target.socketId).emit('voice:whisper', {
                     id: whisperId,
@@ -781,9 +799,9 @@ io.on('connection', (socket) => {
                 });
             }
 
-            // Transparent mode: notify room metadata-only (no audio)
+            // Transparent mode (default): notify unblocked room seats metadata-only (no audio)
             if (!auth.room.secretWhispers) {
-                io.to(`ludo:${auth.room.code}`).emit('ludo:whisper_notice', {
+                emitToUnblockedRoom(auth.room, auth.seatIndex, 'ludo:whisper_notice', {
                     fromSeat: auth.seatIndex,
                     senderName: auth.player.name,
                     toSeats: validTargets.map((t) => t.seat),
@@ -794,6 +812,28 @@ io.on('connection', (socket) => {
 
             if (typeof callback === 'function') {
                 callback({ success: true, duration, deliveredTo: validTargets.map((t) => t.seat) });
+            }
+        },
+    );
+
+    socket.on(
+        'ludo:block_player',
+        (data: { roomCode: string; sessionToken?: string; token?: string; targetSeat: number; blocked: boolean }, callback) => {
+            const { roomCode, sessionToken, token, targetSeat, blocked } = data || {};
+            const res = roomManager.setSeatBlocked(roomCode, sessionToken || token || '', socket.id, targetSeat, !!blocked);
+            if (typeof callback === 'function') {
+                callback(res.ok ? { success: true, blocked: res.blocked, blockedSeats: res.blockedSeats } : { success: false, error: res.error });
+            }
+        },
+    );
+
+    socket.on(
+        'ludo:report_player',
+        (data: { roomCode: string; sessionToken?: string; token?: string; targetSeat: number; reason: string; details?: string }, callback) => {
+            const { roomCode, sessionToken, token, targetSeat, reason, details } = data || {};
+            const res = roomManager.submitPlayerReport(roomCode, sessionToken || token || '', socket.id, targetSeat, reason, details);
+            if (typeof callback === 'function') {
+                callback(res.ok ? { success: true, reportId: res.reportId } : { success: false, error: res.error });
             }
         },
     );

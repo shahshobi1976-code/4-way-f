@@ -3,6 +3,7 @@ import { multiplayerClient } from '../network/multiplayerClient';
 import { Modal } from './kit';
 import { safeStorage } from '../state/storage';
 import { store, useStore } from '../state/store';
+import { tr } from '../i18n';
 import { UniversalAudioCapture, requestMicrophonePermission, type AudioCaptureResult } from '../game/audioCapture';
 import { AI_PERSONALITIES, type AIPersonality } from '../game/banter';
 
@@ -133,12 +134,19 @@ function LobbyChatVoiceBar() {
     const capRef = useRef<UniversalAudioCapture | null>(null);
     const listRef = useRef<HTMLDivElement | null>(null);
     const chatLog = multiplayerClient.chatLog;
+    const blockedSeats = useStore((s) => s.blockedSeats);
+    const mySeat = multiplayerClient.myPlayerIndex ?? 0;
+    const visibleChatLog = chatLog.filter(
+        (entry) =>
+            entry.kind === 'system' ||
+            (!blockedSeats.includes(entry.seatIndex) && !multiplayerClient.isSeatBlocked(entry.seatIndex)),
+    );
 
     useEffect(() => {
         if (listRef.current) {
             listRef.current.scrollTop = listRef.current.scrollHeight;
         }
-    }, [chatLog.length]);
+    }, [visibleChatLog.length]);
 
     useEffect(() => {
         return () => {
@@ -221,10 +229,11 @@ function LobbyChatVoiceBar() {
                 </div>
             </div>
 
-            {chatLog.length > 0 && (
+            {visibleChatLog.length > 0 && (
                 <div ref={listRef} className="max-h-20 overflow-y-auto flex flex-col gap-0.5 pr-1">
-                    {chatLog.slice(-15).map((entry) => {
+                    {visibleChatLog.slice(-15).map((entry) => {
                         const hasClip = (entry.kind === 'voice' || entry.kind === 'whisper_in' || entry.kind === 'whisper_out') && !!entry.payload;
+                        const canBlock = entry.kind !== 'system' && entry.seatIndex !== mySeat && entry.seatIndex >= 0 && entry.seatIndex <= 3;
                         return (
                             <div key={entry.id} className="flex items-center justify-between gap-1 text-[10px] text-slate-200 bg-[#05121d] px-1.5 py-0.5 rounded">
                                 <span className="truncate">
@@ -232,15 +241,27 @@ function LobbyChatVoiceBar() {
                                     {entry.emoji ? `${entry.emoji} ` : ''}
                                     {entry.text}
                                 </span>
-                                {hasClip && (
-                                    <button
-                                        type="button"
-                                        onClick={() => multiplayerClient.playClipById(entry.id)}
-                                        className="shrink-0 px-1.5 py-0.2 rounded bg-[#00ff66]/15 border border-[#00ff66]/50 text-[#00ff66] text-[9px] font-black cursor-pointer"
-                                    >
-                                        ▶ {entry.duration || 1}s
-                                    </button>
-                                )}
+                                <div className="flex items-center gap-1 shrink-0">
+                                    {hasClip && (
+                                        <button
+                                            type="button"
+                                            onClick={() => multiplayerClient.playClipById(entry.id)}
+                                            className="px-1.5 py-0.2 rounded bg-[#00ff66]/15 border border-[#00ff66]/50 text-[#00ff66] text-[9px] font-black cursor-pointer"
+                                        >
+                                            ▶ {entry.duration || 1}s
+                                        </button>
+                                    )}
+                                    {canBlock && (
+                                        <button
+                                            type="button"
+                                            onClick={() => void multiplayerClient.toggleSeatBlock(entry.seatIndex, true)}
+                                            title={`Block ${entry.sender}`}
+                                            className="px-1 py-0.2 rounded bg-[#02070A] border border-[#ff1e42]/45 text-[#ff8866] text-[8px] font-black cursor-pointer hover:bg-[#ff1e42]/20"
+                                        >
+                                            🚫
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         );
                     })}
@@ -312,6 +333,11 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
     // Wish numbers state for current player (Host or Guest)
     const [wishDieA, setWishDieA] = useState<number>(6);
     const [wishDieB, setWishDieB] = useState<number>(5);
+    const [reportSeat, setReportSeat] = useState<number | null>(null);
+    const [reportReason, setReportReason] = useState('Abusive Voice / Audio');
+    const [reportDetails, setReportDetails] = useState('');
+    const [reportAlsoBlock, setReportAlsoBlock] = useState(true);
+    const blockedSeats = useStore((s) => s.blockedSeats);
     const micPermission = useStore((s) => s.micPermission);
     const micChecking = micPermission === 'checking';
     const micGranted = micPermission === 'granted';
@@ -481,12 +507,18 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
         store.patch({ phase: 'menu', modal: null });
     };
 
-    // Always show all 4 slots for 4-Way Ludo Emperor Arena (unfilled seats auto-fill with AI Bots on start)
+    const lang = useStore((s) => s.settings.lang);
+
+    // Always show all 4 slots for 4-Way Ludo Dethroned Arena (unfilled seats auto-fill with AI Bots on start)
     const effectiveMax = 4;
     const visibleSlots = [0, 1, 2, 3];
 
     return (
-        <Modal title={isDirectGuestInvite ? "Arena Match Invite" : (roomCode ? "Host Arena Lobby" : "Multiplayer Arena")} onClose={handleGoBackToMainMenu} slim>
+        <Modal
+            title={tr(lang, isDirectGuestInvite ? 'arenaInviteTitle' : roomCode ? 'arenaHostTitle' : 'arenaTitle')}
+            onClose={handleGoBackToMainMenu}
+            slim
+        >
             {!roomCode || !roomState ? (
                 isDirectGuestInvite ? (
                     /* SPECIAL CLEAN GUEST JOIN SCREEN: No Create tabs, No Paste buttons! Just Name + Avatar + ENTER THE ARENA */
@@ -957,21 +989,51 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                             </div>
                                         </div>
 
-                                        {/* Status Badge + Per-Seat Mute Toggle */}
-                                        <div className="shrink-0 flex items-center gap-1 text-right">
+                                        {/* Status Badge + Per-Seat Mute / Block / Report Controls */}
+                                        <div className="shrink-0 flex items-center gap-0.5 text-right">
                                             {p && !isMe && !p.isAI && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => multiplayerClient.toggleSeatMute(slotIdx)}
-                                                    title={multiplayerClient.isSeatMuted(slotIdx) ? 'Unmute Player' : 'Mute Player Chat & Voice'}
-                                                    className={`w-5 h-5 rounded-md border flex items-center justify-center text-[10px] cursor-pointer transition-all ${
-                                                        multiplayerClient.isSeatMuted(slotIdx)
-                                                            ? 'bg-[#02070A] border-[#ff1e42]/70 text-[#ff8866]'
-                                                            : 'bg-[#02070A] border-[#0297DE]/45 text-slate-200 hover:border-[#38bdf8]'
-                                                    }`}
-                                                >
-                                                    {multiplayerClient.isSeatMuted(slotIdx) ? '🔇' : '🔊'}
-                                                </button>
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => multiplayerClient.toggleSeatMute(slotIdx)}
+                                                        title={multiplayerClient.isSeatMuted(slotIdx) ? 'Unmute Player' : 'Mute Player Chat & Voice'}
+                                                        className={`w-5 h-5 rounded-md border flex items-center justify-center text-[10px] cursor-pointer transition-all ${
+                                                            multiplayerClient.isSeatMuted(slotIdx)
+                                                                ? 'bg-[#02070A] border-[#ff1e42]/70 text-[#ff8866]'
+                                                                : 'bg-[#02070A] border-[#0297DE]/45 text-slate-200 hover:border-[#38bdf8]'
+                                                        }`}
+                                                    >
+                                                        {multiplayerClient.isSeatMuted(slotIdx) ? '🔇' : '🔊'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void multiplayerClient.toggleSeatBlock(slotIdx)}
+                                                        title={
+                                                            blockedSeats.includes(slotIdx) || multiplayerClient.isSeatBlocked(slotIdx)
+                                                                ? `Unblock ${p.name}`
+                                                                : `Block ${p.name}`
+                                                        }
+                                                        className={`w-5 h-5 rounded-md border flex items-center justify-center text-[9px] cursor-pointer transition-all ${
+                                                            blockedSeats.includes(slotIdx) || multiplayerClient.isSeatBlocked(slotIdx)
+                                                                ? 'bg-[#ff1e42]/25 border-[#ff1e42] text-[#ff8866]'
+                                                                : 'bg-[#02070A] border-[#ff1e42]/35 text-[#ff8866]/80 hover:border-[#ff1e42]'
+                                                        }`}
+                                                    >
+                                                        🚫
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setReportSeat((cur) => (cur === slotIdx ? null : slotIdx))}
+                                                        title={`Report ${p.name}`}
+                                                        className={`w-5 h-5 rounded-md border flex items-center justify-center text-[9px] cursor-pointer transition-all ${
+                                                            reportSeat === slotIdx
+                                                                ? 'bg-[#FC734D]/25 border-[#FC734D] text-[#FC734D]'
+                                                                : 'bg-[#02070A] border-[#FC734D]/35 text-[#FC734D]/85 hover:border-[#FC734D]'
+                                                        }`}
+                                                    >
+                                                        🚩
+                                                    </button>
+                                                </>
                                             )}
                                             {p ? (
                                                 p.isHost ? (
@@ -1037,6 +1099,68 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                         })}
                     </div>
 
+                    {reportSeat !== null && roomState.players[reportSeat] && (
+                        <div className="p-2 rounded-lg bg-[#05121d] border border-[#FC734D]/60 flex flex-col gap-1.5 text-[10px]">
+                            <div className="flex items-center justify-between">
+                                <span className="font-black text-[#FC734D]">
+                                    🚩 Report {roomState.players[reportSeat]!.name}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setReportSeat(null)}
+                                    className="text-slate-300 hover:text-white font-black cursor-pointer"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                            <div className="flex gap-1">
+                                <select
+                                    aria-label="Report reason"
+                                    value={reportReason}
+                                    onChange={(e) => setReportReason(e.target.value)}
+                                    className="flex-1 bg-[#02070A] border border-[#0297DE]/40 rounded px-1.5 py-1 text-[10px] text-[#f8fafc] outline-none"
+                                >
+                                    <option value="Abusive Voice / Audio">Abusive Voice / Audio</option>
+                                    <option value="Harassment / Bullying">Harassment / Bullying</option>
+                                    <option value="Inappropriate Chat">Inappropriate Chat</option>
+                                    <option value="Spam / Disruptive">Spam / Disruptive</option>
+                                </select>
+                                <input
+                                    type="text"
+                                    maxLength={120}
+                                    value={reportDetails}
+                                    onChange={(e) => setReportDetails(e.target.value)}
+                                    placeholder="Details (optional)"
+                                    className="flex-1 bg-[#02070A] border border-[#0297DE]/40 rounded px-1.5 py-1 text-[10px] text-[#f8fafc] outline-none"
+                                />
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="flex items-center gap-1 text-[9px] text-slate-300 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={reportAlsoBlock}
+                                        onChange={(e) => setReportAlsoBlock(e.target.checked)}
+                                    />
+                                    <span>Also block &amp; mute player</span>
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void multiplayerClient
+                                            .reportPlayer(reportSeat, reportReason, reportDetails, reportAlsoBlock)
+                                            .then(() => {
+                                                setReportDetails('');
+                                                setReportSeat(null);
+                                            });
+                                    }}
+                                    className="px-2.5 py-0.5 rounded bg-[#FC734D] text-[#02070A] font-black text-[10px] cursor-pointer hover:brightness-110"
+                                >
+                                    Submit Report
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     {/* Lucky Wish Selector & Editor for Host and Guest */}
                     <LuckyWishPicker
                         dieA={wishDieA}
@@ -1062,21 +1186,21 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
                                         onClick={() => void multiplayerClient.toggleSecretWhispers(!roomState.secretWhispers)}
                                         title={
                                             roomState.secretWhispers
-                                                ? 'Hidden: Only recipients know about whispers'
-                                                : 'Transparent: Room sees who whispered to whom (no audio leaked)'
+                                                ? 'Hidden: Only recipients know about whispers (RAM-only relay, not stored)'
+                                                : 'Transparent (Default): Room sees who whispered to whom (RAM-only relay, not stored)'
                                         }
                                         className={`px-1.5 py-0.2 text-[9px] font-black rounded border cursor-pointer ${
                                             roomState.secretWhispers
                                                 ? 'bg-[#c026ff]/25 border-[#c026ff] text-[#f8fafc]'
-                                                : 'bg-[#05121d] border-[#0297DE]/35 text-slate-300'
+                                                : 'bg-[#05121d] border-[#0297DE]/45 text-[#38bdf8]'
                                         }`}
                                     >
-                                        {roomState.secretWhispers ? 'Hidden' : 'Transparent'}
+                                        {roomState.secretWhispers ? 'Hidden' : 'Transparent (Default)'}
                                     </button>
                                 </div>
                             ) : (
-                                <span className="text-[9px] text-[#c026ff] font-bold">
-                                    🤫 {roomState.secretWhispers ? 'Hidden' : 'Transparent'}
+                                <span className="text-[9px] text-[#38bdf8] font-bold">
+                                    🤫 {roomState.secretWhispers ? 'Hidden' : 'Transparent (Default)'}
                                 </span>
                             )}
                             {isHost ? (
@@ -1119,6 +1243,19 @@ export function MultiplayerLobbyModal({ onClose, initialRoomCode }: Props) {
 
                     {/* Live Lobby Chat & Voice Notes Panel */}
                     <LobbyChatVoiceBar />
+
+                    <div className="px-2 py-1 rounded-lg bg-[#05121d] border border-[#0297DE]/25 flex items-center justify-between gap-2 text-[9px] text-slate-300">
+                        <span className="truncate">
+                            🔒 Recorded voice notes &amp; whispers relay in RAM only (not stored). Use 🔇 Mute, 🚫 Block, or 🚩 Report anytime.
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => store.openChildModal('privacy')}
+                            className="shrink-0 font-black text-[#38bdf8] hover:text-white underline cursor-pointer"
+                        >
+                            Privacy &amp; Audio Rules
+                        </button>
+                    </div>
 
                     {/* Error Banner */}
                     {errorMsg && (

@@ -1,43 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { store, useStore } from '../state/store';
-import { LANGS, tr, colorName } from '../i18n';
-import { BGM_TRACKS, DEFAULT_BGM_TRACK, ensureThemeMusicForTokenStyle, setBgmTrack, setMusicOn, setSong, clearSong, stopMusic } from '../game/music';
-import { BG_NAMES } from '../game/draw';
-import { BOARD_THEME_LIST, DICE_STYLE_LIST, resolveBoardTheme } from '../game/themes';
-import { TOKEN_STYLE_LIST, normalizeTokenStyleId, resolveSeatTokenKind, type HumanGenderMode, type TokenStyleId } from '../game/tokens';
-import { drawFullScreenTokenCelebration } from '../game/tokenCanvasPreview';
-import { onPortraitAssetsReady, preloadCharacterPortraits } from '../game/tokenPortraitAssets';
+import { tr, colorName } from '../i18n';
 import { REACTIONS, quickPhrases } from '../game/banter';
 import { bus } from '../game/bus';
-import { Chip, Modal, Toggle, U } from './kit';
+import { Chip, Modal, U } from './kit';
 import { MultiplayerLobbyModal } from './MultiplayerLobbyModal';
-import { TutorialModal } from './TutorialModal';
-import { formatMatchDuration } from './PostGameSummary';
-import {
-    clearMatchHistory,
-    computeMatchHistorySummary,
-    useMatchHistory,
-    type MatchHistoryRecord,
-} from '../state/matchHistory';
-import { COLORS } from '../game/rules';
+import { PixiHowToModal } from './PixiHowToModal';
+import { PixiInfoModalHost } from './PixiInfoModalHost';
+import { DemoMenuModal } from './DemoMenuModal';
 import { multiplayerClient } from '../network/multiplayerClient';
-import { preloadRewardedAd, showRewardedAd } from '../sdk/adService';
-import {
-    BONUS_PROGRESS_GOAL,
-    areAllDailyMissionsComplete,
-    claimDailyMissionChest,
-    ensureDailyMissionsCurrent,
-    getEffectiveStreakCount,
-    getMsUntilLocalMidnight,
-    getUnlockGemCost,
-    unlockSpecificItem,
-    unlockWithStreakCurrency,
-    useProgression,
-    type DailyChestClaimResult,
-    type UnlockCategory,
-} from '../sdk/progression';
+import { isRewardedAdsEnabled } from '../sdk/adService';
 import {
     UniversalAudioCapture,
+    isInsideIframe,
     probeMicrophoneStatus,
     requestMicrophonePermission,
     type AudioCaptureResult,
@@ -45,638 +20,20 @@ import {
 
 import * as sfx from '../game/sfx';
 
-const close = () => store.patch({ modal: null });
-
-function TokenMiniPortrait({ tokenStyle, gender }: { tokenStyle: TokenStyleId; gender: HumanGenderMode }) {
-    const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-    useEffect(() => {
-        preloadCharacterPortraits();
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
-        const charId = resolveSeatTokenKind(tokenStyle, 0);
-        const resolvedGender: 'girl' | 'boy' = gender === 'girl' ? 'girl' : 'boy';
-        let rafId = 0;
-        const started = performance.now();
-
-        const render = (now: number) => {
-            const w = 48;
-            const h = 48;
-            if (canvas.width !== 96 || canvas.height !== 96) {
-                canvas.width = 96;
-                canvas.height = 96;
-            }
-            ctx.setTransform(2, 0, 0, 2, 0, 0);
-            ctx.clearRect(0, 0, w, h);
-            drawFullScreenTokenCelebration(ctx, w, h, {
-                charId,
-                seatColor: COLORS[0],
-                gender: resolvedGender,
-                timeSec: (now - started) / 1000,
-                progress: 1,
-                kind: 'center_home',
-            });
-            rafId = requestAnimationFrame(render);
-        };
-        rafId = requestAnimationFrame(render);
-        const unsub = onPortraitAssetsReady(() => {
-            // next raf picks up decoded sprite texture automatically
-        });
-        return () => {
-            cancelAnimationFrame(rafId);
-            unsub();
-        };
-    }, [tokenStyle, gender]);
-
-    return (
-        <canvas
-            ref={canvasRef}
-            width={96}
-            height={96}
-            className="w-10 h-10 rounded-xl bg-[#02070A] border border-[#0297DE]/50 shrink-0"
-            aria-hidden="true"
-        />
-    );
-}
-
-function MusicPicker() {
-    const s = useStore((st) => st.settings);
-    const fileRef = useRef<HTMLInputElement>(null);
-    const activeTrackId = s.bgmTrack || DEFAULT_BGM_TRACK;
-    return (
-        <>
-            <Toggle on={s.music} onChange={setMusicOn} label="🎵 Music" />
-            <div className="text-[11px] font-bold text-[#38bdf8] mt-1 mb-1">🎶 Soundtracks</div>
-            <div className="grid grid-cols-2" style={{ gap: U(6) }}>
-                {BGM_TRACKS.map((track) => (
-                    <Chip
-                        key={track.id}
-                        active={activeTrackId === track.id && !s.songName && s.music}
-                        onClick={() => setBgmTrack(track.id)}
-                    >
-                        🎧 {track.label}
-                    </Chip>
-                ))}
-            </div>
-            <input ref={fileRef} type="file" accept="audio/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setSong(f); e.target.value = ''; }} />
-            <button onClick={() => fileRef.current?.click()} className="btn-sec-blue w-full rounded-xl cursor-pointer" style={{ marginTop: U(14), padding: U(12), fontSize: U(22) }}>
-                📁 Choose a song from my device
-            </button>
-            {s.songName && (
-                <div className="flex items-center justify-between rounded-xl bg-[#05121d] border border-[#0297DE]/30" style={{ marginTop: U(8), padding: U(10), fontSize: U(20) }}>
-                    <span className="truncate text-[#f8fafc]">🎶 {s.songName}</span>
-                    <button onClick={() => clearSong()} className="font-bold text-[#FC734D] hover:text-[#ff8866] cursor-pointer">Remove my song</button>
-                </div>
-            )}
-            <p className="text-slate-300/70" style={{ fontSize: U(17), marginTop: U(8) }}>Your song is used only while the game is open; it is not uploaded or saved.</p>
-        </>
-    );
-}
-
-function Settings() {
-    const s = useStore((st) => st.settings);
-    const phase = useStore((st) => st.phase);
-    const landscape = useStore((st) => st.landscape);
-    const prog = useProgression();
-    const activeBoardThemeId = resolveBoardTheme(s.boardTheme).id;
-    const activeTokenStyleId = normalizeTokenStyleId(s.tokenStyle);
-    const activeGenderMode = s.humanGenderMode || 'auto';
-    const previewSeatRef = useRef(0);
-
-    useEffect(() => {
-        void preloadRewardedAd('settings_unlock_dice');
-    }, []);
-
-    const watchAdUnlock = (
-        category: UnlockCategory,
-        itemId: string | number,
-        itemLabel: string,
-        onUnlocked: () => void,
-    ) => {
-        showRewardedAd({
-            placement: `settings_unlock_${category}`,
-            title: `Unlock ${itemLabel}`,
-            rewardLabel: `Watch ad to unlock & equip ${itemLabel}`,
-            onAdComplete: () => {
-                unlockSpecificItem(category, itemId);
-                onUnlocked();
-                multiplayerClient.showToast(`Unlocked: ${itemLabel}!`, 'info');
-            },
-            onAdError: (reason) => {
-                multiplayerClient.showToast(reason || 'Watch full ad to unlock', 'warn');
-            },
-        });
-    };
-
-    const unlockWithGems = (
-        category: UnlockCategory,
-        itemId: string | number,
-        itemLabel: string,
-        onUnlocked: () => void,
-    ) => {
-        const res = unlockWithStreakCurrency(category, itemId);
-        if (res.ok) {
-            sfx.fanfare();
-            onUnlocked();
-            multiplayerClient.showToast(`Unlocked with 💎 Gems: ${itemLabel}!`, 'info');
-        } else {
-            multiplayerClient.showToast(res.reason || 'Complete Daily Missions to earn more 💎 Gems!', 'warn');
-        }
-    };
-
-    const renderLockedCard = (
-        key: string | number,
-        category: UnlockCategory,
-        itemId: string | number,
-        label: string,
-        itemLabel: string,
-        onUnlocked: () => void,
-        amberBorder = false,
-    ) => {
-        const gemCost = getUnlockGemCost(category, itemId);
-        const canAfford = prog.dailyStreak.streakCurrency >= gemCost;
-        return (
-            <div
-                key={key}
-                className={`flex items-center justify-between gap-1 rounded-xl border ${
-                    amberBorder ? 'border-[#ffb703]/35 bg-[#05121d]' : 'border-[#0297DE]/25 bg-[#05121d]'
-                } px-2 py-1.5 text-[11px] font-bold text-[#f8fafc]/85`}
-            >
-                <span className="truncate flex-1 min-w-0">🔒 {label}</span>
-                <div className="flex items-center gap-1 shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => unlockWithGems(category, itemId, itemLabel, onUnlocked)}
-                        title={`Unlock ${itemLabel} for ${gemCost} Streak Gems`}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-black whitespace-nowrap cursor-pointer transition-all ${
-                            canAfford
-                                ? 'dice-silver-badge hover:brightness-110'
-                                : 'bg-[#081f30] border border-[#0297DE]/35 text-[#38bdf8]/80 hover:bg-[#0297DE]/20'
-                        }`}
-                    >
-                        💎 {gemCost}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => watchAdUnlock(category, itemId, itemLabel, onUnlocked)}
-                        title={`Unlock ${itemLabel} (Watch Ad)`}
-                        className="px-1.5 py-0.5 rounded bg-[#FC734D] hover:bg-[#ff8866] text-[#02070A] text-[9px] font-black whitespace-nowrap cursor-pointer transition-all"
-                    >
-                        Unlock (Ad)
-                    </button>
-                </div>
-            </div>
-        );
-    };
-
-    const [tokenCategoryTab, setTokenCategoryTab] = useState<'all' | 'marvel' | 'human' | 'animal'>('all');
-
-    const classicTokens = TOKEN_STYLE_LIST.filter((t) => t.category === 'classic');
-    const marvelTokens = TOKEN_STYLE_LIST.filter((t) => t.category === 'marvel');
-    const humanTokens = TOKEN_STYLE_LIST.filter((t) => t.category === 'human');
-    const animalTokens = TOKEN_STYLE_LIST.filter((t) => t.category === 'animal');
-
-    return (
-        <Modal title="⚙️ Settings" onClose={close} wide={landscape}>
-            <div className="frost-card mb-2 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5">
-                <div className="flex items-center gap-2 text-xs font-black text-[#f8fafc]">
-                    <span className="dice-silver-badge px-2 py-0.5 rounded-md text-[10px]">💎 {prog.dailyStreak.streakCurrency} Streak Gems</span>
-                    <span className="text-[10px] font-bold text-[#FC734D]">🔥 {getEffectiveStreakCount()}d Streak</span>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => store.patch({ modal: 'missions' })}
-                    className="btn-sec-blue rounded-lg px-2 py-0.5 text-[10px] cursor-pointer"
-                >
-                    🎯 Earn Gems
-                </button>
-            </div>
-            <div className={`text-xs ${landscape ? 'grid grid-cols-2 gap-3 items-start' : 'flex flex-col gap-2'}`}>
-                {/* Column 1: Board, Tilt, Timer, Language */}
-                <div className="flex flex-col gap-2">
-                    <Toggle on={s.rotate} onChange={(v) => store.patchSettings({ rotate: v })} label="Rotate board to player" />
-                    
-                    <div className="rounded-xl bg-[#05121d] border border-[#0297DE]/25 p-2 flex flex-col gap-1">
-                        <div className="flex justify-between font-bold text-[#f8fafc] text-xs">
-                            <span>Camera tilt</span>
-                            <span className="text-[#38bdf8]">{s.tilt}°</span>
-                        </div>
-                        <input
-                            type="range"
-                            min={20}
-                            max={90}
-                            value={s.tilt}
-                            onChange={(e) => store.patchSettings({ tilt: Number(e.target.value) })}
-                            className="w-full accent-[#0297DE] h-1.5 cursor-pointer"
-                        />
-                        <div className="flex justify-between text-[10px] text-slate-300/70">
-                            <span>low angle</span>
-                            <span>top view</span>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-[#38bdf8]">⏱️ Turn Timer</span>
-                            <span className="font-bold text-[#38bdf8] text-[11px]">
-                                {s.timerEnabled ? `⏳ ${s.timerSec}s` : '♾️ Off'}
-                            </span>
-                        </div>
-                        <div className="grid grid-cols-4 gap-1">
-                            <Chip active={!s.timerEnabled} onClick={() => store.patchSettings({ timerEnabled: false })}>
-                                ♾️ Off
-                            </Chip>
-                            {([60, 90, 120] as const).map((sec) => (
-                                <Chip
-                                    key={sec}
-                                    active={s.timerEnabled && s.timerSec === sec}
-                                    onClick={() => store.patchSettings({ timerEnabled: true, timerSec: sec })}
-                                >
-                                    {sec}s
-                                </Chip>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                        <span className="font-bold text-[#38bdf8] shrink-0 text-xs">🌐 Language</span>
-                        <select
-                            value={s.lang}
-                            onChange={(e) => store.patchSettings({ lang: e.target.value })}
-                            className="flex-1 rounded-lg border border-[#0297DE]/50 bg-[#02070A] text-[#f8fafc] px-2 py-1 text-xs outline-none focus:border-[#38bdf8]"
-                        >
-                            {LANGS.map((l) => (
-                                <option key={l.code} value={l.code}>
-                                    {l.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div className="flex flex-col gap-1 pt-1">
-                        <span className="font-bold text-[#38bdf8] text-xs">⚠️ Capture Warning (Compulsory Rule)</span>
-                        <select
-                            aria-label="Capture Warning (Compulsory Rule)"
-                            value={s.captureWarningMode || 'first3'}
-                            onChange={(e) => store.patchSettings({ captureWarningMode: e.target.value as 'first3' | 'always' | 'off' })}
-                            className="w-full rounded-lg border border-[#0297DE]/50 bg-[#02070A] text-[#f8fafc] px-2 py-1.5 text-xs outline-none focus:border-[#38bdf8]"
-                        >
-                            <option value="first3">Newcomers (First 3 Matches per Player)</option>
-                            <option value="always">Always ON</option>
-                            <option value="off">Off</option>
-                        </select>
-                    </div>
-                </div>
-
-                {/* Column 2: Audio, Backgrounds, Music, Return to Menu */}
-                <div className="flex flex-col gap-2">
-                    <Toggle on={s.sound} onChange={(v) => store.patchSettings({ sound: v })} label="🔊 Sound Effects" />
-                    <Toggle
-                        on={!s.aiMute}
-                        onChange={(v) => {
-                            store.patchSettings({ aiMute: !v });
-                            if (!v) sfx.stopSpeech();
-                        }}
-                        label="🎙️ AI Talking (Mute AI Only)"
-                    />
-
-                    <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between">
-                            <span className="font-bold text-[#38bdf8] text-xs">🖼️ Background Arena</span>
-                            <span className="text-[10px] font-bold text-[#FC734D]">
-                                {prog.unlockedBgs.length}/{BG_NAMES.length}
-                            </span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1">
-                            {BG_NAMES.map((n, i) => {
-                                const unlocked = prog.unlockedBgs.includes(i);
-                                return unlocked ? (
-                                    <Chip key={n} active={s.bg === i} onClick={() => store.patchSettings({ bg: i })}>
-                                        {n}
-                                    </Chip>
-                                ) : (
-                                    renderLockedCard(n, 'bg', i, n, n, () => store.patchSettings({ bg: i }))
-                                );
-                            })}
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between">
-                            <span className="font-bold text-[#38bdf8] text-xs">🏁 Board Layout</span>
-                            <span className="text-[10px] font-bold text-[#FC734D]">
-                                {prog.unlockedBoardThemes.length}/{BOARD_THEME_LIST.length}
-                            </span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1">
-                            {BOARD_THEME_LIST.map((theme) => {
-                                const unlocked = prog.unlockedBoardThemes.includes(theme.id);
-                                return unlocked ? (
-                                    <Chip
-                                        key={theme.id}
-                                        active={activeBoardThemeId === theme.id}
-                                        onClick={() => store.patchSettings({ boardTheme: theme.id })}
-                                    >
-                                        {theme.icon} {theme.name}
-                                    </Chip>
-                                ) : (
-                                    renderLockedCard(
-                                        theme.id,
-                                        'board',
-                                        theme.id,
-                                        `${theme.icon} ${theme.name}`,
-                                        theme.name,
-                                        () => store.patchSettings({ boardTheme: theme.id }),
-                                    )
-                                );
-                            })}
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5 rounded-xl bg-[#05121d] border border-[#0297DE]/30 p-2">
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <TokenMiniPortrait tokenStyle={activeTokenStyleId} gender={activeGenderMode} />
-                                <span className="font-bold text-[#38bdf8] text-xs truncate">
-                                    🎭 Token Style <span className="text-[#FC734D] text-[10px]">({prog.unlockedTokens.length}/{TOKEN_STYLE_LIST.length})</span>
-                                </span>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const seat = previewSeatRef.current % 4;
-                                    previewSeatRef.current = (previewSeatRef.current + 1) % 4;
-                                    sfx.playTokenPreviewSfx(activeTokenStyleId, seat, activeGenderMode);
-                                }}
-                                className="px-2 py-0.5 rounded-lg bg-[#ffb703]/20 border border-[#ffb703]/60 text-[#ffb703] font-extrabold text-[10px] hover:bg-[#ffb703]/35 cursor-pointer shrink-0"
-                            >
-                                🔊 Preview
-                            </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-1">
-                            {classicTokens.map((tk) => (
-                                <Chip
-                                    key={tk.id}
-                                    active={activeTokenStyleId === tk.id}
-                                    onClick={() => store.patchSettings({ tokenStyle: tk.id })}
-                                >
-                                    {tk.icon} {tk.name}
-                                </Chip>
-                            ))}
-                        </div>
-
-                        <div className="grid grid-cols-4 gap-1 pt-0.5" role="tablist" aria-label="Token categories">
-                            {([
-                                { id: 'all', label: 'All' },
-                                { id: 'marvel', label: '🦸 Marvel' },
-                                { id: 'human', label: '🧍 Heroes' },
-                                { id: 'animal', label: '🐾 Animals' },
-                            ] as const).map((tab) => (
-                                <Chip
-                                    key={tab.id}
-                                    active={tokenCategoryTab === tab.id}
-                                    onClick={() => setTokenCategoryTab(tab.id)}
-                                >
-                                    {tab.label}
-                                </Chip>
-                            ))}
-                        </div>
-
-                        {(tokenCategoryTab === 'all' || tokenCategoryTab === 'marvel') && (
-                            <>
-                                <div className="text-[10px] font-bold text-[#FC734D] pt-0.5">
-                                    Marvel Superheroes
-                                </div>
-                                <div className="grid grid-cols-2 gap-1">
-                                    {marvelTokens.map((tk) => {
-                                        const unlocked = prog.unlockedTokens.includes(tk.id);
-                                        const equipMarvel = () => {
-                                            store.patchSettings({ tokenStyle: tk.id });
-                                            ensureThemeMusicForTokenStyle(tk.id);
-                                        };
-                                        return unlocked ? (
-                                            <Chip
-                                                key={tk.id}
-                                                active={activeTokenStyleId === tk.id}
-                                                onClick={equipMarvel}
-                                            >
-                                                {tk.icon} {tk.name}
-                                            </Chip>
-                                        ) : (
-                                            renderLockedCard(
-                                                tk.id,
-                                                'token',
-                                                tk.id,
-                                                `${tk.icon} ${tk.name}`,
-                                                tk.name,
-                                                equipMarvel,
-                                                true,
-                                            )
-                                        );
-                                    })}
-                                </div>
-                            </>
-                        )}
-
-                        {(tokenCategoryTab === 'all' || tokenCategoryTab === 'human') && (
-                            <>
-                                <div className="flex items-center justify-between gap-1 pt-0.5">
-                                    <span className="text-[10px] font-bold text-[#38bdf8]">Human Style</span>
-                                    <div className="grid grid-cols-3 gap-1">
-                                        {(['auto', 'girl', 'boy'] as HumanGenderMode[]).map((gm) => (
-                                            <Chip
-                                                key={gm}
-                                                active={activeGenderMode === gm}
-                                                onClick={() => store.patchSettings({ humanGenderMode: gm })}
-                                            >
-                                                {gm === 'auto' ? 'Auto' : gm === 'girl' ? 'Girl' : 'Boy'}
-                                            </Chip>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                <div className="text-[10px] font-bold text-slate-300">Human 3D Characters</div>
-                                <div className="grid grid-cols-2 gap-1">
-                                    {humanTokens.map((tk) => {
-                                        const unlocked = prog.unlockedTokens.includes(tk.id);
-                                        const equipHuman = () => {
-                                            store.patchSettings({ tokenStyle: tk.id });
-                                            ensureThemeMusicForTokenStyle(tk.id);
-                                        };
-                                        return unlocked ? (
-                                            <Chip
-                                                key={tk.id}
-                                                active={activeTokenStyleId === tk.id}
-                                                onClick={equipHuman}
-                                            >
-                                                {tk.icon} {tk.name}
-                                            </Chip>
-                                        ) : (
-                                            renderLockedCard(
-                                                tk.id,
-                                                'token',
-                                                tk.id,
-                                                `${tk.icon} ${tk.name}`,
-                                                tk.name,
-                                                equipHuman,
-                                            )
-                                        );
-                                    })}
-                                </div>
-                            </>
-                        )}
-
-                        {(tokenCategoryTab === 'all' || tokenCategoryTab === 'animal') && (
-                            <>
-                                <div className="text-[10px] font-bold text-slate-300 pt-0.5">Articulated 3D Animals</div>
-                                <div className="grid grid-cols-2 gap-1">
-                                    {animalTokens.map((tk) => {
-                                        const unlocked = prog.unlockedTokens.includes(tk.id);
-                                        const equipAnimal = () => {
-                                            store.patchSettings({ tokenStyle: tk.id });
-                                            ensureThemeMusicForTokenStyle(tk.id);
-                                        };
-                                        return unlocked ? (
-                                            <Chip
-                                                key={tk.id}
-                                                active={activeTokenStyleId === tk.id}
-                                                onClick={equipAnimal}
-                                            >
-                                                {tk.icon} {tk.name}
-                                            </Chip>
-                                        ) : (
-                                            renderLockedCard(
-                                                tk.id,
-                                                'token',
-                                                tk.id,
-                                                `${tk.icon} ${tk.name}`,
-                                                tk.name,
-                                                equipAnimal,
-                                            )
-                                        );
-                                    })}
-                                </div>
-                            </>
-                        )}
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between">
-                            <span className="font-bold text-[#38bdf8] text-xs">🎲 Dice Layout / Skins</span>
-                            <span className="text-[10px] font-bold text-[#FC734D]">
-                                {prog.unlockedDiceStyles.length}/{DICE_STYLE_LIST.length}
-                            </span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1">
-                            {DICE_STYLE_LIST.map((ds) => {
-                                const unlocked = prog.unlockedDiceStyles.includes(ds.id);
-                                return unlocked ? (
-                                    <Chip
-                                        key={ds.id}
-                                        active={(s.diceStyle || 'classic') === ds.id}
-                                        onClick={() => store.patchSettings({ diceStyle: ds.id })}
-                                    >
-                                        🎲 {ds.name}
-                                    </Chip>
-                                ) : (
-                                    renderLockedCard(
-                                        ds.id,
-                                        'dice',
-                                        ds.id,
-                                        ds.name,
-                                        ds.name,
-                                        () => store.patchSettings({ diceStyle: ds.id }),
-                                        true,
-                                    )
-                                );
-                            })}
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                        <span className="font-bold text-[#38bdf8] text-xs">🎤 Microphone</span>
-                        <MicrophoneSettingsRow />
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                        <MusicPicker />
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={() => store.patch({ modal: 'history' })}
-                        className="btn-sec-blue w-full min-h-[40px] py-2 px-3 rounded-xl text-xs cursor-pointer flex items-center justify-center gap-2"
-                    >
-                        <span>📊</span>
-                        <span>Match History &amp; Stats</span>
-                    </button>
-
-                    {phase === 'playing' && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                stopMusic();
-                                if (multiplayerClient.roomCode) {
-                                    multiplayerClient.leaveRoom();
-                                }
-                                store.patch({
-                                    modal: null,
-                                    phase: 'menu',
-                                    result: null,
-                                    matchOver: false,
-                                    winner: null,
-                                    winAnimationCompleted: false,
-                                    matchStartedAt: null,
-                                    matchDurationSec: null,
-                                    popup: null,
-                                    tokenCelebration: null,
-                                });
-                            }}
-                            className="w-full py-2 rounded-xl bg-[#ff1e42]/20 border border-[#ff1e42]/55 font-extrabold text-[#ff8866] hover:bg-[#ff1e42]/35 transition-colors text-xs uppercase tracking-wider mt-1 cursor-pointer"
-                        >
-                            ← Exit to Main Menu
-                        </button>
-                    )}
-                </div>
-            </div>
-        </Modal>
-    );
-}
-
-function HowTo() {
-    const rules = [
-        'Coloured Path Win: Move your 4 tokens clockwise around the track and onto your coloured home path (or centre home). The first player to get all 4 tokens onto their coloured home path wins immediately!',
-        'Two dice are rolled. Tap a die (or tap a glowing token directly) to move. A 6 brings a token out of base.',
-        'Unlimited Double 6s (6+6): Rolling 6+6, capturing an opponent, or entering the centre home (Gul) gives you an extra turn with no consecutive limit.',
-        'Pair / Stack Protection: Two or more tokens of the same colour on a non-safe square form a protected stack. A capture only succeeds if your tokens on the landing square equal or outnumber the opponent stack (myCount >= otherCount).',
-        'Lone Token Full-Total Rule: When you only have 1 active token out on the board, it can only enter its coloured home path or centre home using the full combined total of both dice (partial single-die entry is blocked while 2 dice remain), and it may move by the combined sum when legal.',
-        'Gul or Pass: Prompts "Gul or Pass?" when a lone active token reaches centre home (56) on the combined dice total, OR when your only 2 active tokens are inside the coloured path and both reach 56 on one die each. Choosing Pass stays on the path and passes the turn.',
-        'Compulsory Capture Penalty: If total (final square) or pair capture options exist, 1 capture is required; otherwise, you must take the maximum independent single-die captures possible. If captures made < required at the end of the turn, every token that had a capture option and did not capture goes back to base. Your first 3 matches warn before skipping.',
-        'Lucky 7: Active only when 0 tokens are on the open track and at least 1 token is still in base — rolling 1+6, 2+5, or 3+4 converts to 6+6 and an extra turn.',
-        'Optional Turn Timer (60s, 90s, 120s, or Off): Choose your timer before starting; if time expires, the move plays automatically.',
-    ];
-    return (
-        <Modal title="📖 How to play" onClose={close} wide>
-            <ol className="list-decimal" style={{ paddingLeft: U(26), display: 'grid', gap: U(10) }}>
-                {rules.map((r) => <li key={r}>{r}</li>)}
-            </ol>
-        </Modal>
-    );
-}
+const close = () => store.closeModal();
 
 function Tournament() {
     const lang = useStore((s) => s.settings.lang);
     return (
-        <Modal title={`🏆 ${tr(lang, 'tour')}`} onClose={close} slim>
+        <Modal title={`🏆 ${tr(lang, 'tour')} — Coming soon`} onClose={close} slim>
             <div className="flex flex-col items-center justify-center text-center py-2 px-1">
                 <span className="text-4xl mb-1">🏆</span>
-                <p className="font-black text-[#FC734D] text-lg sm:text-xl mb-1">{tr(lang, 'soon')}</p>
-                <p className="text-slate-300 text-xs max-w-xs mb-3">
-                    Championship tournament brackets and arena cups are preparing. Check back soon!
+                <p className="font-black text-[#FC734D] text-lg sm:text-xl mb-1">Coming soon</p>
+                <p className="text-slate-300 text-xs max-w-xs mb-1">
+                    Casual arena brackets are coming soon.
+                </p>
+                <p className="text-[10px] text-[#38bdf8] font-semibold max-w-xs mb-3">
+                    Casual &amp; Virtual Only — no buying, cash-out, or real-money prizes.
                 </p>
                 <button
                     type="button"
@@ -717,7 +74,11 @@ function Wish({ idx }: { idx: number }) {
     return (
         <Modal title={`✨ ${colorName(lang, idx)} – ${tr(lang, 'wishSet')}`} onClose={close}>
             <p className="text-slate-300 text-xs sm:text-sm">
-                Pick two dice numbers (any pair except 6 &amp; 6). Setting or changing your Wish enters a <strong>4-roll countdown</strong>. Watch an Ad to roll your Wish — once rolled, there is <strong>no more Wish</strong> for the rest of the match.
+                Pick two dice numbers (any pair except 6 &amp; 6). Setting or changing your Wish enters a <strong>4-roll countdown</strong>.{' '}
+                {isRewardedAdsEnabled()
+                    ? 'Watch an Ad to roll your Wish — once rolled, there is '
+                    : 'Roll your saved Wish for free — once rolled, there is '}
+                <strong>no more Wish</strong> for the rest of the match.
             </p>
             <div className="text-[#38bdf8] font-bold" style={{ margin: `${U(14)} 0 ${U(6)}` }}>Die 1</div><Sel v={a} on={setA} />
             <div className="text-[#38bdf8] font-bold" style={{ margin: `${U(14)} 0 ${U(6)}` }}>Die 2</div><Sel v={b} on={setB} />
@@ -741,6 +102,11 @@ function Profile({ idx }: { idx: number }) {
     const [sendingVoice, setSendingVoice] = useState(false);
     const [elapsedMs, setElapsedMs] = useState(0);
     const [err, setErr] = useState('');
+    const [reportOpen, setReportOpen] = useState(false);
+    const [reportReason, setReportReason] = useState('Abusive Voice / Audio');
+    const [reportDetails, setReportDetails] = useState('');
+    const [reportAlsoBlock, setReportAlsoBlock] = useState(true);
+    const [reportSent, setReportSent] = useState(false);
     const [, setNetTick] = useState(0);
     const capRef = useRef<UniversalAudioCapture | null>(null);
 
@@ -756,9 +122,11 @@ function Profile({ idx }: { idx: number }) {
     const mySeat = multiplayerClient.myPlayerIndex ?? 0;
     const roomPlayer = multiplayerClient.roomState?.players[idx];
     const mutedSeats = useStore((s) => s.mutedSeats);
+    const blockedSeats = useStore((s) => s.blockedSeats);
     const isMe = isMultiplayer ? idx === mySeat : idx === 0;
     const isMuted = isMultiplayer ? multiplayerClient.isSeatMuted(idx) : mutedSeats.includes(idx);
-    const canWhisper = isMultiplayer && !isMe && !!roomPlayer && !roomPlayer.isAI && roomPlayer.connected;
+    const isBlocked = isMultiplayer ? multiplayerClient.isSeatBlocked(idx) : blockedSeats.includes(idx);
+    const canWhisper = isMultiplayer && !isMe && !isBlocked && !!roomPlayer && !roomPlayer.isAI && roomPlayer.connected;
     const nm = (p.name || '').trim() || colorName(lang, idx);
 
     const recentClips = isMultiplayer
@@ -850,7 +218,7 @@ function Profile({ idx }: { idx: number }) {
                 </div>
 
                 {!isMe && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
                         {canWhisper && (
                             <button
                                 type="button"
@@ -858,7 +226,7 @@ function Profile({ idx }: { idx: number }) {
                                     close();
                                     bus.openWhisperModal?.([idx]);
                                 }}
-                                className="px-2.5 py-1 rounded-lg bg-[#c026ff]/25 hover:bg-[#c026ff]/40 border border-[#c026ff]/65 text-[#f8fafc] font-black text-xs cursor-pointer"
+                                className="px-2 py-1 rounded-lg bg-[#c026ff]/25 hover:bg-[#c026ff]/40 border border-[#c026ff]/65 text-[#f8fafc] font-black text-xs cursor-pointer"
                             >
                                 🤫 Whisper
                             </button>
@@ -869,7 +237,7 @@ function Profile({ idx }: { idx: number }) {
                                 if (isMultiplayer) multiplayerClient.toggleSeatMute(idx);
                                 else store.toggleSeatMute(idx);
                             }}
-                            className={`px-2.5 py-1 rounded-lg border font-black text-xs cursor-pointer ${
+                            className={`px-2 py-1 rounded-lg border font-black text-xs cursor-pointer ${
                                 isMuted
                                     ? 'bg-[#05121d] border-[#ff1e42] text-[#ff8866]'
                                     : 'bg-[#05121d] border-[#0297DE]/40 text-slate-200'
@@ -877,11 +245,121 @@ function Profile({ idx }: { idx: number }) {
                         >
                             {isMuted ? '🔇 Muted' : '🔊 Sound On'}
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (isMultiplayer) void multiplayerClient.toggleSeatBlock(idx);
+                                else store.setSeatBlocked(idx, !isBlocked);
+                            }}
+                            className={`px-2 py-1 rounded-lg border font-black text-xs cursor-pointer ${
+                                isBlocked
+                                    ? 'bg-[#ff1e42]/25 border-[#ff1e42] text-[#ff8866]'
+                                    : 'bg-[#05121d] border-[#ff1e42]/45 text-[#ff8866] hover:bg-[#ff1e42]/15'
+                            }`}
+                        >
+                            {isBlocked ? '🚫 Blocked' : '🚫 Block'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setReportOpen((v) => !v);
+                                setReportSent(false);
+                            }}
+                            className="px-2 py-1 rounded-lg border border-[#FC734D]/55 bg-[#05121d] text-[#FC734D] hover:bg-[#FC734D]/20 font-black text-xs cursor-pointer"
+                        >
+                            🚩 Report
+                        </button>
                     </div>
                 )}
             </div>
 
-            {recentClips.length > 0 && (
+            {!isMe && isBlocked && (
+                <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-[#ff1e42]/15 border border-[#ff1e42]/55 text-[#ff8866] text-xs font-bold flex items-center justify-between gap-2">
+                    <span>🚫 This player is blocked (chat, whispers, reactions, and voice muted).</span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (isMultiplayer) void multiplayerClient.toggleSeatBlock(idx, false);
+                            else store.setSeatBlocked(idx, false);
+                        }}
+                        className="shrink-0 underline text-white cursor-pointer"
+                    >
+                        Unblock
+                    </button>
+                </div>
+            )}
+
+            {!isMe && reportOpen && (
+                <div className="mt-2 p-2.5 rounded-xl bg-[#05121d] border border-[#FC734D]/60 flex flex-col gap-2 text-xs">
+                    <div className="font-black text-[#FC734D]">🚩 Report {nm}</div>
+                    {reportSent ? (
+                        <div className="text-[#00ff66] font-bold">
+                            ✅ Report submitted. Thank you for helping keep the game family-safe.
+                        </div>
+                    ) : (
+                        <>
+                            <select
+                                aria-label="Report reason"
+                                value={reportReason}
+                                onChange={(e) => setReportReason(e.target.value)}
+                                className="rounded-lg border border-[#0297DE]/45 bg-[#02070A] text-[#f8fafc] px-2 py-1 text-xs outline-none"
+                            >
+                                <option value="Abusive Voice / Audio">Abusive Voice / Audio</option>
+                                <option value="Harassment / Bullying">Harassment / Bullying</option>
+                                <option value="Inappropriate Chat">Inappropriate Chat</option>
+                                <option value="Spam / Disruptive">Spam / Disruptive</option>
+                            </select>
+                            <input
+                                type="text"
+                                maxLength={160}
+                                value={reportDetails}
+                                onChange={(e) => setReportDetails(e.target.value)}
+                                placeholder="Optional details (what happened)..."
+                                className="rounded-lg border border-[#0297DE]/45 bg-[#02070A] text-[#f8fafc] px-2 py-1 text-xs outline-none"
+                            />
+                            <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={reportAlsoBlock}
+                                    onChange={(e) => setReportAlsoBlock(e.target.checked)}
+                                />
+                                <span>Also block &amp; mute this player</span>
+                            </label>
+                            <div className="flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (isMultiplayer) {
+                                            void multiplayerClient
+                                                .reportPlayer(idx, reportReason, reportDetails, reportAlsoBlock)
+                                                .then(() => {
+                                                    setReportSent(true);
+                                                    setReportDetails('');
+                                                });
+                                        } else {
+                                            if (reportAlsoBlock) store.setSeatBlocked(idx, true);
+                                            setReportSent(true);
+                                            setReportDetails('');
+                                        }
+                                    }}
+                                    className="btn-cta-orange flex-1 py-1.5 rounded-lg text-xs cursor-pointer"
+                                >
+                                    Submit Report
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setReportOpen(false)}
+                                    className="btn-sec-blue px-3 py-1.5 rounded-lg text-xs cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </div>
+            )}
+
+            {recentClips.length > 0 && !isBlocked && (
                 <div className="mt-2 p-2 rounded-xl bg-[#05121d] border border-[#0297DE]/30 flex flex-col gap-1">
                     <div className="text-[11px] font-black uppercase text-[#38bdf8]">Recent Voice Clips</div>
                     <div className="flex flex-wrap gap-1.5">
@@ -952,57 +430,24 @@ function Profile({ idx }: { idx: number }) {
                     </button>
                 ))}
             </div>
-            <button onClick={close} className="btn-sec-blue w-full rounded-xl cursor-pointer" style={{ marginTop: U(12), padding: U(10), fontSize: U(22) }}>CLOSE</button>
+            <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-slate-300/85">
+                <span>🔒 Recorded voice notes (max 6.5s) relay in server RAM only — never stored.</span>
+                <button
+                    type="button"
+                    onClick={() => store.openChildModal('privacy')}
+                    className="shrink-0 font-bold text-[#38bdf8] hover:text-white underline cursor-pointer"
+                >
+                    Privacy Policy
+                </button>
+            </div>
+            <button onClick={close} className="btn-sec-blue w-full rounded-xl cursor-pointer" style={{ marginTop: U(10), padding: U(10), fontSize: U(22) }}>CLOSE</button>
         </Modal>
     );
 }
 
-function MicrophoneSettingsRow() {
-    const micPermission = useStore((s) => s.micPermission);
-    const micDeviceLabel = useStore((s) => s.micDeviceLabel);
-    const micError = useStore((s) => s.micError);
-    const isGranted = micPermission === 'granted';
-    const isChecking = micPermission === 'checking';
-
-    return (
-        <div className="rounded-xl bg-[#05121d] border border-[#0297DE]/30 p-2 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                    <div className={`text-[11px] font-extrabold truncate ${isGranted ? 'text-[#00ff66]' : micPermission === 'denied' ? 'text-[#ff8866]' : 'text-[#FC734D]'}`}>
-                        {isGranted
-                            ? `✓ Connected${micDeviceLabel ? `: ${micDeviceLabel}` : ''}`
-                            : isChecking
-                            ? '⏳ Requesting permission...'
-                            : micPermission === 'denied'
-                            ? '⚠️ Microphone Blocked'
-                            : micPermission === 'unsupported'
-                            ? '⚠️ Mic Unavailable'
-                            : '🔔 Permission Needed'}
-                    </div>
-                </div>
-                <button
-                    type="button"
-                    disabled={isChecking || micPermission === 'unsupported'}
-                    onClick={() => void requestMicrophonePermission()}
-                    className={`shrink-0 px-2.5 py-1 rounded-lg font-black text-[10px] cursor-pointer transition-all disabled:opacity-50 ${
-                        isGranted
-                            ? 'bg-[#00ff66]/15 border border-[#00ff66]/55 text-[#00ff66] hover:bg-[#00ff66]/25'
-                            : 'btn-sec-blue'
-                    }`}
-                >
-                    {isChecking ? 'Checking...' : isGranted ? 'Re-test Mic' : 'Connect Mic'}
-                </button>
-            </div>
-            {micError && (
-                <div className="text-[10px] text-[#FC734D] font-semibold leading-snug">
-                    {micError}
-                </div>
-            )}
-        </div>
-    );
-}
 
 function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
+    const lang = useStore((s) => s.settings.lang);
     const micPermission = useStore((s) => s.micPermission);
     const micDeviceLabel = useStore((s) => s.micDeviceLabel);
     const micError = useStore((s) => s.micError);
@@ -1024,7 +469,7 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
     };
 
     return (
-        <Modal title="🎤 Connect Microphone" onClose={handleSkip} slim>
+        <Modal title={`🎤 ${tr(lang, 'micModalTitle')}`} onClose={handleSkip} slim>
             <div className="flex flex-col items-center text-center gap-3 py-1">
                 <div
                     className={`w-14 h-14 rounded-2xl border-2 flex items-center justify-center text-3xl shadow-lg ${
@@ -1049,7 +494,19 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
                     <p className="text-xs text-slate-300 leading-relaxed max-w-xs">
                         {isGranted
                             ? `Ready for voice notes and whispers (${micDeviceLabel || 'Connected'}).`
-                            : 'Connect your microphone now so you can send voice notes and private whispers cleanly during the match without interruptions.'}
+                            : 'Connect your microphone now so you can send voice notes and whispers cleanly during the match without interruptions.'}
+                    </p>
+                    <p className="text-[10px] text-[#38bdf8]/90 leading-snug max-w-xs">
+                        🔒 Recorded voice notes are relayed in server RAM only (never permanently stored). Default whisper mode is Transparent; Mute, Block &amp; Report tools are always available.{' '}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                store.patch({ micPromptDismissed: true, modal: 'privacy', returnModal: null });
+                            }}
+                            className="underline font-black text-white cursor-pointer"
+                        >
+                            Privacy &amp; Audio Rules
+                        </button>
                     </p>
                 </div>
 
@@ -1078,6 +535,18 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
                         )}
                     </button>
 
+                    {isDenied && isInsideIframe() && typeof window !== 'undefined' && (
+                        <a
+                            href={window.location.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full py-2 rounded-xl text-xs font-black text-center bg-[#05121d] hover:bg-[#081f30] border border-[#0297DE]/65 text-[#38bdf8] transition-colors flex items-center justify-center gap-1.5"
+                        >
+                            <span>↗</span>
+                            <span>Open App Directly in New Tab</span>
+                        </a>
+                    )}
+
                     <div className="flex gap-2">
                         {isDenied && (
                             <button
@@ -1096,444 +565,6 @@ function MicPermissionModal({ onDismiss }: { onDismiss: () => void }) {
                             Continue Without Mic
                         </button>
                     </div>
-                </div>
-            </div>
-        </Modal>
-    );
-}
-
-type HistoryFilter = 'all' | 'wins' | 'losses' | 'online';
-
-function formatHistoryDate(ts: number): string {
-    try {
-        return new Date(ts).toLocaleString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-    } catch {
-        return 'Recent';
-    }
-}
-
-export function MatchHistoryModal({ onClose }: { onClose: () => void }) {
-    const records = useMatchHistory();
-    const [filter, setFilter] = useState<HistoryFilter>('all');
-    const [expandedId, setExpandedId] = useState<string | null>(null);
-    const [confirmClear, setConfirmClear] = useState(false);
-
-    const summary = computeMatchHistorySummary(records);
-    const filtered = records.filter((r: MatchHistoryRecord) => {
-        if (filter === 'wins') return r.won;
-        if (filter === 'losses') return !r.won;
-        if (filter === 'online') return r.isOnline;
-        return true;
-    });
-
-    const hexColor = (idx: number) => `#${(COLORS[idx] ?? 0x38bdf8).toString(16).padStart(6, '0')}`;
-
-    return (
-        <Modal title="Match History" onClose={onClose} wide>
-            <div className="flex flex-col gap-3 text-xs sm:text-sm text-[#f8fafc]">
-                {/* Career Summary Grid (6 Core Metrics) */}
-                <section aria-label="Career summary statistics" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    <div className="frost-card rounded-xl px-3 py-2.5">
-                        <div className="text-[11px] font-semibold text-slate-300">Total Games</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#f8fafc] mt-0.5">
-                            {summary.totalGames}
-                        </div>
-                    </div>
-
-                    <div className="frost-card rounded-xl px-3 py-2.5">
-                        <div className="text-[11px] font-semibold text-slate-300">Wins / Losses</div>
-                        <div className="text-base sm:text-lg font-black font-mono tabular-nums mt-0.5 flex items-baseline gap-1.5">
-                            <span className="text-[#00ff66]">{summary.wins}W</span>
-                            <span className="text-slate-400">/</span>
-                            <span className="text-[#ff8866]">{summary.losses}L</span>
-                            <span className="text-[11px] font-semibold text-[#38bdf8]">
-                                ({summary.winRatePct}%)
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="frost-card rounded-xl px-3 py-2.5">
-                        <div className="text-[11px] font-semibold text-slate-300">Captures Made</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#00ff66] mt-0.5">
-                            {summary.totalCapturesMade}
-                        </div>
-                    </div>
-
-                    <div className="frost-card rounded-xl px-3 py-2.5">
-                        <div className="text-[11px] font-semibold text-slate-300">Times Captured</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#ff8866] mt-0.5">
-                            {summary.totalTimesCaptured}
-                        </div>
-                    </div>
-
-                    <div className="frost-card rounded-xl px-3 py-2.5">
-                        <div className="text-[11px] font-semibold text-slate-300">Fastest Match (Min)</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#ffb703] mt-0.5">
-                            {summary.minDurationSec !== null ? formatMatchDuration(summary.minDurationSec) : '—'}
-                        </div>
-                    </div>
-
-                    <div className="frost-card rounded-xl px-3 py-2.5">
-                        <div className="text-[11px] font-semibold text-slate-300">Longest Match (Max)</div>
-                        <div className="text-lg sm:text-xl font-black font-mono tabular-nums text-[#38bdf8] mt-0.5">
-                            {summary.maxDurationSec !== null ? formatMatchDuration(summary.maxDurationSec) : '—'}
-                        </div>
-                    </div>
-                </section>
-
-                {/* Filter Bar + Clear History Action */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#0297DE]/25">
-                    <div className="flex items-center gap-1 p-1 rounded-lg bg-[#02070A] border border-[#0297DE]/30">
-                        {(
-                            [
-                                { id: 'all', label: `All (${records.length})` },
-                                { id: 'wins', label: `Wins (${summary.wins})` },
-                                { id: 'losses', label: `Losses (${summary.losses})` },
-                                { id: 'online', label: 'Online' },
-                            ] as const
-                        ).map((tab) => (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setFilter(tab.id)}
-                                className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                                    filter === tab.id
-                                        ? 'bg-[#0297DE] text-[#02070A] font-black'
-                                        : 'text-slate-300 hover:text-white hover:bg-[#081f30]'
-                                }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    {records.length > 0 && (
-                        <div className="flex items-center gap-1.5">
-                            {confirmClear ? (
-                                <>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            clearMatchHistory();
-                                            setConfirmClear(false);
-                                            setExpandedId(null);
-                                        }}
-                                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#ff1e42] text-white font-bold text-xs hover:brightness-110 transition-colors whitespace-nowrap cursor-pointer"
-                                    >
-                                        Confirm Clear
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setConfirmClear(false)}
-                                        className="btn-sec-blue min-h-[36px] px-3 py-1.5 rounded-lg text-xs whitespace-nowrap cursor-pointer"
-                                    >
-                                        Cancel
-                                    </button>
-                                </>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => setConfirmClear(true)}
-                                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#ff1e42]/45 bg-[#ff1e42]/15 text-[#ff8866] font-bold text-xs hover:bg-[#ff1e42]/25 transition-colors whitespace-nowrap cursor-pointer"
-                                >
-                                    Clear History
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </div>
-
-                {/* Match Records List */}
-                {records.length === 0 ? (
-                    <div className="frost-card rounded-xl px-4 py-8 text-center">
-                        <div className="text-base font-bold text-[#f8fafc]">No completed matches yet</div>
-                        <p className="text-xs text-slate-300 mt-1 max-w-sm mx-auto">
-                            Finish a local or online match and your wins, losses, captures, and match durations will appear here.
-                        </p>
-                    </div>
-                ) : filtered.length === 0 ? (
-                    <div className="frost-card rounded-xl px-4 py-6 text-center text-xs text-slate-300">
-                        No matches found for this filter.
-                    </div>
-                ) : (
-                    <div className="divide-y divide-[#0297DE]/20 rounded-xl border border-[#0297DE]/30 bg-[#05121d] overflow-hidden">
-                        {filtered.map((rec) => {
-                            const isExpanded = expandedId === rec.id;
-                            return (
-                                <div key={rec.id} className="px-3 py-2.5">
-                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-2 flex-wrap text-xs">
-                                                <span className={`font-black ${rec.won ? 'text-[#00ff66]' : 'text-[#ff8866]'}`}>
-                                                    {rec.won ? 'Win' : 'Loss'}
-                                                </span>
-                                                <span className="text-slate-400" aria-hidden="true">·</span>
-                                                <span className="text-slate-300 font-medium">{rec.mode}-Way</span>
-                                                <span className="text-slate-400" aria-hidden="true">·</span>
-                                                <span className="text-slate-300 font-medium">{rec.isOnline ? 'Online' : 'Local'}</span>
-                                                <span className="text-slate-400" aria-hidden="true">·</span>
-                                                <span className="text-slate-300/80 tabular-nums">{formatHistoryDate(rec.playedAt)}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2 mt-1 min-w-0">
-                                                <span
-                                                    className="w-2.5 h-2.5 rounded-sm shrink-0 border border-white/40"
-                                                    style={{ backgroundColor: hexColor(rec.winnerIdx) }}
-                                                    aria-hidden="true"
-                                                />
-                                                <span className="text-base shrink-0">{rec.winnerAvatar || '👑'}</span>
-                                                <span className="font-bold text-[#f8fafc] truncate">
-                                                    Winner: {rec.winnerName}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                                            <div className="flex items-center gap-3 font-mono tabular-nums text-xs">
-                                                <div className="text-right">
-                                                    <div className="text-[10px] text-slate-300 font-sans">Time</div>
-                                                    <div className="font-bold text-[#ffb703]">
-                                                        {rec.durationSec !== null ? formatMatchDuration(rec.durationSec) : '—'}
-                                                    </div>
-                                                </div>
-                                                <div className="text-right">
-                                                    <div className="text-[10px] text-slate-300 font-sans">Captures</div>
-                                                    <div className="font-bold text-[#00ff66]">{rec.personalCaptures}</div>
-                                                </div>
-                                                <div className="text-right">
-                                                    <div className="text-[10px] text-slate-300 font-sans">Captured</div>
-                                                    <div className="font-bold text-[#ff8866]">{rec.personalTimesCaptured}</div>
-                                                </div>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setExpandedId(isExpanded ? null : rec.id)}
-                                                aria-expanded={isExpanded}
-                                                className="btn-sec-blue min-h-[36px] px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 cursor-pointer"
-                                            >
-                                                {isExpanded ? 'Hide' : 'Details'}
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    {isExpanded && (
-                                        <div className="mt-2.5 pt-2 border-t border-[#0297DE]/20 overflow-x-auto">
-                                            <table className="w-full text-left border-collapse text-xs">
-                                                <thead>
-                                                    <tr className="text-[11px] text-slate-300 border-b border-[#0297DE]/20">
-                                                        <th scope="col" className="py-1.5 pr-2 font-semibold">Rank</th>
-                                                        <th scope="col" className="py-1.5 pr-2 font-semibold">Player</th>
-                                                        <th scope="col" className="py-1.5 px-2 text-right font-semibold">Progress</th>
-                                                        <th scope="col" className="py-1.5 px-2 text-right font-semibold">Captures</th>
-                                                        <th scope="col" className="py-1.5 pl-2 text-right font-semibold">Captured</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-[#0297DE]/15">
-                                                    {rec.players.map((pl) => (
-                                                        <tr key={pl.idx} className={!pl.isActive ? 'opacity-50' : ''}>
-                                                            <td className="py-1.5 pr-2 font-mono font-bold tabular-nums text-slate-200">
-                                                                #{pl.rank}
-                                                            </td>
-                                                            <td className="py-1.5 pr-2">
-                                                                <div className="flex items-center gap-1.5 min-w-0">
-                                                                    <span
-                                                                        className="w-2 h-2 rounded-sm shrink-0"
-                                                                        style={{ backgroundColor: hexColor(pl.idx) }}
-                                                                        aria-hidden="true"
-                                                                    />
-                                                                    <span className="shrink-0">{pl.avatar}</span>
-                                                                    <span className="font-semibold text-[#f8fafc] truncate max-w-[130px]">
-                                                                        {pl.name}
-                                                                    </span>
-                                                                    {pl.idx === rec.personalSeat && (
-                                                                        <span className="text-[10px] font-semibold text-[#38bdf8]">(You)</span>
-                                                                    )}
-                                                                </div>
-                                                            </td>
-                                                            <td className="py-1.5 px-2 text-right font-mono tabular-nums text-slate-200">
-                                                                {pl.isActive ? `${pl.pct}%` : '—'}
-                                                            </td>
-                                                            <td className="py-1.5 px-2 text-right font-mono font-bold tabular-nums text-[#00ff66]">
-                                                                {pl.isActive ? pl.captures : '—'}
-                                                            </td>
-                                                            <td className="py-1.5 pl-2 text-right font-mono font-bold tabular-nums text-[#ff8866]">
-                                                                {pl.isActive ? pl.timesCaptured : '—'}
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </div>
-        </Modal>
-    );
-}
-
-function formatMidnightTimer(ms: number): string {
-    const totalSec = Math.max(0, Math.floor(ms / 1000));
-    const h = Math.floor(totalSec / 3600);
-    const m = Math.floor((totalSec % 3600) / 60);
-    const s = totalSec % 60;
-    return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
-}
-
-function DailyMissionsModal({ onClose }: { onClose: () => void }) {
-    const prog = useProgression();
-    const [nowMs, setNowMs] = useState(() => Date.now());
-    const [claimBanner, setClaimBanner] = useState<DailyChestClaimResult | null>(null);
-
-    useEffect(() => {
-        ensureDailyMissionsCurrent(Date.now());
-        const id = window.setInterval(() => {
-            const now = Date.now();
-            setNowMs(now);
-            ensureDailyMissionsCurrent(now);
-        }, 1000);
-        return () => window.clearInterval(id);
-    }, []);
-
-    const missions = prog.dailyMissions;
-    const allComplete = areAllDailyMissionsComplete(missions);
-    const claimedToday = missions.claimedAll;
-    const streakCount = getEffectiveStreakCount(nowMs);
-    const resetCountdown = formatMidnightTimer(getMsUntilLocalMidnight(nowMs));
-
-    const handleClaimChest = () => {
-        const res = claimDailyMissionChest(Date.now());
-        if (res.ok) {
-            sfx.fanfare();
-            setClaimBanner(res);
-        }
-    };
-
-    return (
-        <Modal title="🎯 Daily Missions & Streak" onClose={onClose} wide>
-            <div className="flex flex-col gap-3 text-xs">
-                {/* Summary Bar: Streak, Balance, Reset Countdown */}
-                <div className="grid grid-cols-3 gap-2">
-                    <div className="frost-card rounded-xl !border-[#FC734D]/55 px-2.5 py-2 text-center">
-                        <div className="text-[10px] font-bold text-[#ff8866] uppercase">Daily Streak</div>
-                        <div className="text-sm sm:text-base font-black text-[#FC734D] mt-0.5">
-                            🔥 {streakCount}-Day Streak
-                        </div>
-                    </div>
-                    <div className="frost-card rounded-xl px-2.5 py-2 text-center">
-                        <div className="text-[10px] font-bold text-slate-300 uppercase">Streak Gems</div>
-                        <div className="mt-1 inline-block dice-silver-badge px-2.5 py-0.5 rounded-md text-xs sm:text-sm">
-                            💎 {prog.dailyStreak.streakCurrency}
-                        </div>
-                    </div>
-                    <div className="frost-card rounded-xl px-2.5 py-2 text-center">
-                        <div className="text-[10px] font-bold text-[#38bdf8] uppercase">Resets In</div>
-                        <div className="text-sm sm:text-base font-black font-mono text-[#38bdf8] mt-0.5">
-                            ⏳ {resetCountdown}
-                        </div>
-                    </div>
-                </div>
-
-                {/* 3 Daily Tasks */}
-                <div className="flex flex-col gap-2">
-                    {missions.tasks.map((task) => {
-                        const done = task.progress >= task.target;
-                        const pct = Math.min(100, Math.round((task.progress / Math.max(1, task.target)) * 100));
-                        return (
-                            <div
-                                key={task.id}
-                                className={`rounded-xl border px-3 py-2 transition-all bg-[#05121d] ${
-                                    done
-                                        ? 'border-[#00ff66]/65'
-                                        : 'border-[#0297DE]/30'
-                                }`}
-                            >
-                                <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                        <span className="text-base" aria-hidden="true">{task.icon}</span>
-                                        <span className="font-extrabold text-[#f8fafc] truncate">{task.title}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        <span className="dice-silver-badge rounded-md px-1.5 py-0.5 text-[10px]">
-                                            +{task.rewardGems} 💎
-                                        </span>
-                                        <span
-                                            className={`font-black text-xs ${
-                                                done ? 'text-[#00ff66]' : 'text-[#38bdf8]'
-                                            }`}
-                                        >
-                                            {done ? '✅ Done' : `${task.progress}/${task.target}`}
-                                        </span>
-                                    </div>
-                                </div>
-                                <div className="mt-1.5 h-2 w-full rounded-full bg-[#02070A] overflow-hidden border border-[#0297DE]/25">
-                                    <div
-                                        className={`h-full rounded-full transition-all duration-300 ${
-                                            done
-                                                ? 'bg-gradient-to-r from-[#00ff66] to-[#00f5d4]'
-                                                : 'bg-gradient-to-r from-[#0297DE] to-[#FC734D]'
-                                        }`}
-                                        style={{ width: `${pct}%` }}
-                                    />
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-
-                {/* Claim Feedback */}
-                {claimBanner && (
-                    <div className="frost-card rounded-xl !border-[#FC734D]/70 px-3 py-2 text-center font-black text-[#f8fafc]">
-                        🎉 Claimed +{claimBanner.gemsAwarded} 💎 Streak Gems! (<span className="text-[#FC734D]">🔥 {claimBanner.streakCount}-Day Streak</span>)
-                        {claimBanner.bonusUnlockedReward && (
-                            <div className="text-[#00ff66] text-[11px] mt-0.5">
-                                🎁 Bonus Meter Unlocked: {claimBanner.bonusUnlockedReward.itemIcon}{' '}
-                                {claimBanner.bonusUnlockedReward.itemName}!
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {/* Claim Daily Chest + Bonus Progress + Spend Gems Link */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-1">
-                    <button
-                        type="button"
-                        disabled={!allComplete || claimedToday}
-                        onClick={handleClaimChest}
-                        className={`flex-1 min-h-[42px] rounded-xl font-black text-xs sm:text-sm px-4 py-2 transition-all ${
-                            claimedToday
-                                ? 'bg-[#00ff66]/15 border border-[#00ff66]/50 text-[#00ff66] cursor-default'
-                                : allComplete
-                                ? 'btn-cta-orange cursor-pointer'
-                                : 'bg-[#05121d] border border-[#0297DE]/25 text-slate-300/60 cursor-not-allowed'
-                        }`}
-                    >
-                        {claimedToday
-                            ? '✅ Daily Chest Claimed Today'
-                            : allComplete
-                            ? `🎁 Claim Daily Chest (+💎 & +1/${BONUS_PROGRESS_GOAL} Bonus Spin)`
-                            : 'Complete all 3 tasks to Claim Daily Chest'}
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => store.patch({ modal: 'settings' })}
-                        className="btn-sec-blue min-h-[42px] rounded-xl px-3 py-2 text-xs cursor-pointer transition-colors"
-                    >
-                        🛍️ Spend 💎 Gems
-                    </button>
-                </div>
-
-                <div className="text-[10px] text-center text-slate-300/75 font-semibold">
-                    Daily Chest also advances your Bonus Unlock meter ({prog.bonusProgress}/{BONUS_PROGRESS_GOAL}) alongside Daily Spin.
                 </div>
             </div>
         </Modal>
@@ -1561,11 +592,14 @@ export function Modals() {
     }
 
     if (!modal) return null;
-    if (modal === 'settings') return <Settings />;
-    if (modal === 'music') return <Modal title="🎵 Music" onClose={close}><MusicPicker /></Modal>;
-    if (modal === 'howto') return <TutorialModal onClose={close} />;
-    if (modal === 'history') return <MatchHistoryModal onClose={close} />;
-    if (modal === 'missions') return <DailyMissionsModal onClose={close} />;
+    if (modal === 'demo') return <DemoMenuModal onClose={close} />;
+    if (modal === 'settings') return phase === 'playing' ? null : <PixiInfoModalHost kind="settings" onClose={close} />;
+    if (modal === 'settings_tour') return phase === 'playing' ? null : <PixiInfoModalHost kind="settings_tour" sampleMode onClose={close} />;
+    if (modal === 'music') return phase === 'playing' ? null : <PixiInfoModalHost kind="music" onClose={close} />;
+    if (modal === 'howto') return phase === 'playing' ? null : <PixiHowToModal onClose={close} />;
+    if (modal === 'history') return phase === 'playing' ? null : <PixiInfoModalHost kind="history" onClose={close} />;
+    if (modal === 'missions') return phase === 'playing' ? null : <PixiInfoModalHost kind="missions" onClose={close} />;
+    if (modal === 'privacy') return phase === 'playing' ? null : <PixiInfoModalHost kind="privacy" onClose={close} />;
     const urlRoom = (() => {
         if (typeof window === 'undefined') return null;
         const params = new URLSearchParams(window.location.search);

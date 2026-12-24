@@ -10,10 +10,13 @@ import {
     pickMove,
     pickBestAIMove,
     hasWon,
-    coloredPathStartIndex,
+    percent,
+    fineProgress,
     isLuckySum,
     luckySevenAllowed,
+    applyMidTurnCaptureObligation,
     evaluateCaptureObligation,
+    evaluateRemainingSecondCaptureCandidates,
     offendingTokensForPenalty,
     pickObligationAwarePool,
     LAST_TRACK,
@@ -27,6 +30,8 @@ import {
     createEmptyGrudges,
     recordCaptureGrudge,
     decrementSeatGrudge,
+    findAbandonedContestedTokens,
+    type AbandonedPairCapture,
     type GrudgeEntry,
     type CaptureObligation,
     type Move,
@@ -129,6 +134,19 @@ export interface ClientRoomState {
     messageCount?: number;
 }
 
+export interface ModerationReport {
+    id: string;
+    roomCode: string;
+    reporterSeat: number;
+    reporterId: string;
+    targetSeat: number;
+    targetId: string;
+    targetName: string;
+    reason: string;
+    details: string;
+    createdAt: number;
+}
+
 export interface Room {
     code: string;
     hostId: string;
@@ -157,6 +175,7 @@ export interface Room {
     capturePromise: number;
     capturesTakenThisTurn: number;
     tokensCapturedThisTurn?: number[];
+    pendingSecondCaptureTokens?: number[];
     turnMovedToSquare?: Record<number, string>;
     turnObligation?: CaptureObligation;
     hadCaptureOrHomeThisTurn?: boolean;
@@ -164,6 +183,8 @@ export interface Room {
     initialTurnTokens?: Tokens;
     grudges: (GrudgeEntry | null)[];
     dethroneAlertedLeaders: Set<number>;
+    blockedBySeat: Record<number, number[]>;
+    moderationReports: ModerationReport[];
     turnTimeout?: NodeJS.Timeout | null;
     disconnectTimeouts: Map<number, NodeJS.Timeout>;
 }
@@ -175,16 +196,8 @@ const DISCONNECT_GRACE_SEC = 60;
 const BOT_NAMES = ['Nova Bot', 'Atlas Bot', 'Echo Bot', 'Titan Bot'];
 const BOT_AVATARS = ['🤖', '🦁', '⚡', '👑'];
 
-function calculateProgress(tokens: Tokens, p: number): number {
-    const list = tokens[p] || [];
-    const winTarget = coloredPathStartIndex(p);
-    let sum = 0;
-    for (const t of list) {
-        if (t === -1) sum += 0;
-        else if (t >= winTarget) sum += 25;
-        else sum += (t / winTarget) * 25;
-    }
-    return Math.min(100, Math.max(0, Math.round(sum * 100) / 100));
+export function calculateProgress(tokens: Tokens, p: number): number {
+    return percent(tokens, p);
 }
 
 const MAX_ROOMS_IN_MEMORY = 500;
@@ -313,6 +326,8 @@ class RoomManager {
             initialTurnTokens: room.initialTurnTokens,
             grudges: room.grudges,
             dethroneAlertedLeaders: Array.from(room.dethroneAlertedLeaders || []),
+            blockedBySeat: room.blockedBySeat || {},
+            moderationReports: (room.moderationReports || []).slice(-50),
             savedAt: Date.now(),
         };
     }
@@ -403,6 +418,8 @@ class RoomManager {
                     initialTurnTokens: item.initialTurnTokens,
                     grudges: Array.isArray(item.grudges) && item.grudges.length === 4 ? item.grudges : createEmptyGrudges(),
                     dethroneAlertedLeaders: new Set(Array.isArray(item.dethroneAlertedLeaders) ? item.dethroneAlertedLeaders : []),
+                    blockedBySeat: item.blockedBySeat && typeof item.blockedBySeat === 'object' ? item.blockedBySeat : {},
+                    moderationReports: Array.isArray(item.moderationReports) ? item.moderationReports.slice(-50) : [],
                     disconnectTimeouts: new Map(),
                 };
                 this.rooms.set(room.code, room);
@@ -642,6 +659,8 @@ class RoomManager {
             turnAutoPlay: false,
             grudges: createEmptyGrudges(),
             dethroneAlertedLeaders: new Set(),
+            blockedBySeat: {},
+            moderationReports: [],
         };
 
         this.rooms.set(code, room);
@@ -975,7 +994,8 @@ class RoomManager {
             return;
         }
 
-        // Fallback: no remaining legal moves -> check penalty and advance cleanly
+        // Fallback: no remaining legal moves -> check abandoned pairs, missed-capture penalty, and advance cleanly
+        const abandoned = this.checkAndApplyAbandonedPairCaptures(room);
         const penaltyApplied = this.checkAndApplyMissedCapturePenalty(room);
         const doubleSix = room.dice[0] === 6 && room.dice[1] === 6;
         const extraTurn = !penaltyApplied && (doubleSix || !!room.hadCaptureOrHomeThisTurn);
@@ -987,7 +1007,7 @@ class RoomManager {
             if (r && r.phase === 'playing' && r.currentTurn === timeoutTurn) {
                 this.advanceTurn(r, extraTurn);
             }
-        }, penaltyApplied ? 1100 : 350);
+        }, penaltyApplied || abandoned.length > 0 ? 1100 : 350);
     }
 
     public scheduleBotTurn(room: Room) {
@@ -1007,10 +1027,20 @@ class RoomManager {
                 if (hasRem) {
                     this.executeBotMoves(r);
                 } else {
+                    const abandoned = this.checkAndApplyAbandonedPairCaptures(r);
                     const penaltyApplied = this.checkAndApplyMissedCapturePenalty(r);
                     const doubleSix = r.dice[0] === 6 && r.dice[1] === 6;
                     const extraTurn = !penaltyApplied && (doubleSix || !!r.hadCaptureOrHomeThisTurn);
-                    this.advanceTurn(r, extraTurn);
+                    if (penaltyApplied || abandoned.length > 0) {
+                        setTimeout(() => {
+                            const r2 = this.rooms.get(room.code);
+                            if (r2 && r2.phase === 'playing' && r2.currentTurn === botTurnAtSchedule) {
+                                this.advanceTurn(r2, extraTurn);
+                            }
+                        }, 1100);
+                    } else {
+                        this.advanceTurn(r, extraTurn);
+                    }
                 }
                 return;
             }
@@ -1060,7 +1090,11 @@ class RoomManager {
                 room.diceUsed,
                 room.turnObligation,
                 room.capturesTakenThisTurn || 0,
-                { personality: botPersonality, grudgeTargetIdx },
+                {
+                    personality: botPersonality,
+                    grudgeTargetIdx,
+                    initialTurnTokens: room.initialTurnTokens,
+                },
             );
             if (chosen) {
                 const isAutoPassSeat =
@@ -1081,6 +1115,7 @@ class RoomManager {
         }
 
         // No legal moves left on remaining die(s)
+        const abandoned = this.checkAndApplyAbandonedPairCaptures(room);
         const penaltyApplied = this.checkAndApplyMissedCapturePenalty(room);
         const doubleSix = room.dice[0] === 6 && room.dice[1] === 6;
         const extraTurn = !penaltyApplied && (doubleSix || !!room.hadCaptureOrHomeThisTurn);
@@ -1089,7 +1124,7 @@ class RoomManager {
             if (r && r.phase === 'playing' && r.currentTurn === botIdx) {
                 this.advanceTurn(r, extraTurn);
             }
-        }, penaltyApplied ? 1100 : 800);
+        }, penaltyApplied || abandoned.length > 0 ? 1100 : 800);
     }
 
     public rollDice(
@@ -1142,6 +1177,7 @@ class RoomManager {
         room.initialTurnTokens = room.tokens.map((r) => r.slice());
         room.capturesTakenThisTurn = 0;
         room.tokensCapturedThisTurn = [];
+        room.pendingSecondCaptureTokens = [];
         room.turnMovedToSquare = {};
         room.hadCaptureOrHomeThisTurn = false;
 
@@ -1190,8 +1226,34 @@ class RoomManager {
         return { ok: true, dice: room.dice, lucky, streakForfeited };
     }
 
+    public checkAndApplyAbandonedPairCaptures(room: Room): AbandonedPairCapture[] {
+        const p = room.currentTurn;
+        if (hasWon(room.tokens, p) || !room.initialTurnTokens) return [];
+        const activeBools = room.players.map((pl) => pl !== null);
+        const abandoned = findAbandonedContestedTokens(room.initialTurnTokens, room.tokens, p, activeBools);
+        if (abandoned.length === 0) return [];
+        for (const cap of abandoned) {
+            if (cap.tok >= 0 && cap.tok < 4) {
+                room.tokens[p][cap.tok] = -1;
+            }
+        }
+        // Abandoned contested-pair auto-capture awards ZERO enemy bonus turn, capturesMade, timesCaptured, or penalties.
+        this.broadcast(room.code, 'abandoned_pair_captured', {
+            p,
+            captures: abandoned,
+        });
+        return abandoned;
+    }
+
     public checkAndApplyMissedCapturePenalty(room: Room): boolean {
         const p = room.currentTurn;
+        if (hasWon(room.tokens, p)) {
+            room.capturePromise = 0;
+            room.turnObligation = undefined;
+            room.pendingSecondCaptureTokens = [];
+            room.turnMovedToSquare = {};
+            return false;
+        }
         const activeBools = room.players.map((pl) => pl !== null);
         const obligation = room.turnObligation
             || evaluateCaptureObligation(room.initialTurnTokens || room.tokens, p, room.dice || [], activeBools);
@@ -1204,6 +1266,7 @@ class RoomManager {
                 taken,
                 new Set(room.tokensCapturedThisTurn || []),
                 room.tokens[p] || [],
+                room.pendingSecondCaptureTokens,
             );
             if (offending.length > 0) {
                 for (const tok of offending) {
@@ -1223,12 +1286,14 @@ class RoomManager {
                 this.emitAiBanter(room, p, 'penalty');
                 room.capturePromise = 0;
                 room.turnObligation = undefined;
+                room.pendingSecondCaptureTokens = [];
                 room.turnMovedToSquare = {};
                 return true;
             }
         }
         room.capturePromise = 0;
         room.turnObligation = undefined;
+        room.pendingSecondCaptureTokens = [];
         room.turnMovedToSquare = {};
         return false;
     }
@@ -1284,7 +1349,7 @@ class RoomManager {
             ) {
                 return {
                     ok: false,
-                    error: 'Gul or Pass choice is only allowed for a lone combined Gul or two coloured-path tokens reaching Gul together',
+                    error: 'Gul or Pass choice is only allowed when a non-winning lone active token reaches Centre Home',
                 };
             }
             // Pass = pass the turn (consume all remaining dice immediately)
@@ -1302,6 +1367,7 @@ class RoomManager {
             });
 
             const passTurnAtSchedule = room.currentTurn;
+            const abandoned = this.checkAndApplyAbandonedPairCaptures(room);
             const penaltyApplied = this.checkAndApplyMissedCapturePenalty(room);
             const extraTurn = false;
             setTimeout(() => {
@@ -1309,7 +1375,7 @@ class RoomManager {
                 if (r && r.phase === 'playing' && r.currentTurn === passTurnAtSchedule) {
                     this.advanceTurn(r, extraTurn);
                 }
-            }, penaltyApplied ? 1100 : 450);
+            }, penaltyApplied || abandoned.length > 0 ? 1100 : 450);
             return { ok: true };
         }
 
@@ -1361,32 +1427,34 @@ class RoomManager {
             }
         }
 
-        // Mid-turn newly unlocked capture check when 1 die remains and initial obligation was 0
+        // Mid-turn newly unlocked capture check when 1 die remains
         if (
             room.dice &&
             (!room.diceUsed[0] || !room.diceUsed[1]) &&
             !(room.diceUsed[0] && room.diceUsed[1]) &&
-            room.turnObligation &&
-            room.turnObligation.required === 0
+            room.turnObligation
         ) {
-            const remOb = evaluateCaptureObligation(
+            const updated = applyMidTurnCaptureObligation(
+                room.turnObligation,
                 room.tokens,
                 room.currentTurn,
                 room.dice,
                 activeBools,
                 room.diceUsed,
+                room.capturesTakenThisTurn || 0,
             );
-            if (remOb.required > 0) {
-                room.turnObligation.required = remOb.required;
-                room.turnObligation.singleDieCaptures.push(...remOb.singleDieCaptures);
-                const merged = Array.from(
-                    new Set([...room.turnObligation.candidateTokenIndices, ...remOb.candidateTokenIndices]),
-                ).sort((a, b) => a - b);
-                room.turnObligation.candidateTokenIndices = merged;
-                room.turnObligation.optionTokens = merged;
-                room.turnObligation.hasSingle = room.turnObligation.hasSingle || remOb.hasSingle;
-                room.capturePromise = remOb.required;
+            if (updated) {
+                room.capturePromise = updated.required;
             }
+            room.pendingSecondCaptureTokens = evaluateRemainingSecondCaptureCandidates(
+                room.turnObligation,
+                room.tokens,
+                room.currentTurn,
+                room.dice,
+                activeBools,
+                room.diceUsed,
+                room.capturesTakenThisTurn || 0,
+            );
         }
 
         const reachedHome = move.to === CENTER_HOME_POS;
@@ -1465,6 +1533,7 @@ class RoomManager {
 
         const moveTurnAtSchedule = room.currentTurn;
         if (!canPlayOther) {
+            const abandoned = this.checkAndApplyAbandonedPairCaptures(room);
             const penaltyApplied = this.checkAndApplyMissedCapturePenalty(room);
             const doubleSix = room.dice[0] === 6 && room.dice[1] === 6;
             const extraTurn = !penaltyApplied && (doubleSix || !!room.hadCaptureOrHomeThisTurn);
@@ -1473,7 +1542,7 @@ class RoomManager {
                 if (r && r.phase === 'playing' && r.currentTurn === moveTurnAtSchedule) {
                     this.advanceTurn(r, extraTurn);
                 }
-            }, penaltyApplied ? 1100 : 450);
+            }, penaltyApplied || abandoned.length > 0 ? 1100 : 450);
         } else if (curPlayer.isAI || room.turnAutoPlay) {
             // Bot or timed-out auto-play has a second die to move: wait for the first hop animation, then execute
             setTimeout(() => {
@@ -1593,6 +1662,87 @@ class RoomManager {
         return { ok: true, secretWhispers: room.secretWhispers, room };
     }
 
+    public isSeatBlockedBy(room: Room, receiverSeat: number, senderSeat: number): boolean {
+        const list = room.blockedBySeat?.[receiverSeat];
+        return Array.isArray(list) && list.includes(senderSeat);
+    }
+
+    public isSeatBlockedBetween(room: Room, seatA: number, seatB: number): boolean {
+        return this.isSeatBlockedBy(room, seatA, seatB) || this.isSeatBlockedBy(room, seatB, seatA);
+    }
+
+    public setSeatBlocked(
+        code: string,
+        sessionToken: string,
+        socketId: string,
+        targetSeat: number,
+        blocked: boolean,
+    ): { ok: boolean; blocked?: boolean; blockedSeats?: number[]; error?: string } {
+        const auth = this.verifySender(code, sessionToken, socketId);
+        if (!auth.ok) return { ok: false, error: auth.error };
+        const t = Number(targetSeat);
+        if (!Number.isInteger(t) || t < 0 || t > 3 || t === auth.seatIndex) {
+            return { ok: false, error: 'Invalid player seat to block' };
+        }
+        const room = auth.room;
+        if (!room.blockedBySeat || typeof room.blockedBySeat !== 'object') {
+            room.blockedBySeat = {};
+        }
+        const cur = new Set<number>(Array.isArray(room.blockedBySeat[auth.seatIndex]) ? room.blockedBySeat[auth.seatIndex] : []);
+        if (blocked) cur.add(t);
+        else cur.delete(t);
+        room.blockedBySeat[auth.seatIndex] = Array.from(cur);
+        this.scheduleSnapshotSave();
+        return { ok: true, blocked, blockedSeats: room.blockedBySeat[auth.seatIndex] };
+    }
+
+    public submitPlayerReport(
+        code: string,
+        sessionToken: string,
+        socketId: string,
+        targetSeat: number,
+        reason: string,
+        details?: string,
+    ): { ok: boolean; reportId?: string; error?: string } {
+        const auth = this.verifySender(code, sessionToken, socketId);
+        if (!auth.ok) return { ok: false, error: auth.error };
+        const t = Number(targetSeat);
+        if (!Number.isInteger(t) || t < 0 || t > 3 || t === auth.seatIndex) {
+            return { ok: false, error: 'Invalid player seat to report' };
+        }
+        const waitMs = this.checkSocialCooldown(auth.room.code, auth.seatIndex, 'chat', 1500);
+        if (waitMs > 0) {
+            return { ok: false, error: 'Please wait a moment before sending another report' };
+        }
+        const target = auth.room.players[t];
+        if (!target) {
+            return { ok: false, error: 'Seat has no active player' };
+        }
+        const cleanReason = maskProfanity(String(reason || 'Inappropriate behavior').replace(/[<>]/g, '').trim().slice(0, 60)) || 'Inappropriate behavior';
+        const cleanDetails = maskProfanity(String(details || '').replace(/[<>]/g, '').trim().slice(0, 200));
+        const reportId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const entry: ModerationReport = {
+            id: reportId,
+            roomCode: auth.room.code,
+            reporterSeat: auth.seatIndex,
+            reporterId: auth.player.publicPlayerId,
+            targetSeat: t,
+            targetId: target.publicPlayerId,
+            targetName: target.name,
+            reason: cleanReason,
+            details: cleanDetails,
+            createdAt: Date.now(),
+        };
+        if (!Array.isArray(auth.room.moderationReports)) auth.room.moderationReports = [];
+        auth.room.moderationReports.push(entry);
+        if (auth.room.moderationReports.length > 100) {
+            auth.room.moderationReports.splice(0, auth.room.moderationReports.length - 100);
+        }
+        console.warn(`[ModerationReport] room=${entry.roomCode} reporter=${entry.reporterId} target=${entry.targetId} reason="${entry.reason}"`);
+        this.scheduleSnapshotSave();
+        return { ok: true, reportId };
+    }
+
     public sendChat(code: string, sessionToken: string, text: string, emoji?: string): boolean {
         const room = this.rooms.get(code);
         if (!room) return false;
@@ -1710,7 +1860,7 @@ class RoomManager {
             .sort((a, b) => {
                 const progA = calculateProgress(room.tokens, a.seat);
                 const progB = calculateProgress(room.tokens, b.seat);
-                return progB - progA;
+                return progB - progA || fineProgress(room.tokens, b.seat) - fineProgress(room.tokens, a.seat);
             });
 
         const rankedSeats = [activeSeats.find((item) => item.seat === winnerSeat)!, ...nonWinners];
@@ -1720,7 +1870,7 @@ class RoomManager {
             name: item.player.name,
             avatar: item.player.avatar,
             rank: rIdx + 1,
-            progress: rIdx === 0 ? 100 : Math.round(calculateProgress(room.tokens, item.seat)),
+            progress: rIdx === 0 ? 100 : calculateProgress(room.tokens, item.seat),
             capturesMade: room.capturesMade[item.seat] || 0,
             timesCaptured: room.timesCaptured[item.seat] || 0,
             penalties: room.penalties[item.seat] || 0,

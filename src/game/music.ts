@@ -1,5 +1,5 @@
-// Background music using bundled MP3 soundtracks, synthesized Superhero Orchestra score, plus optional device song.
-import { audio } from './sfx';
+// Background music using bundled MP3 soundtracks, original synthesized WebAudio Arena Orchestra score, plus optional device song.
+import { audio, connectMediaElementToMaster } from './sfx';
 import { store } from '../state/store';
 import { isMarvelHeroKind } from './marvelTokens';
 import { isAnimalTokenKind, isHumanTokenKind, normalizeTokenStyleId } from './tokens';
@@ -14,7 +14,7 @@ export const HEROIC_BGM_TRACK_ID = 'heroic-cinema';
 
 export const BGM_TRACKS: BgmTrack[] = [
     { id: 'afro-reggaeton', label: 'Afro Reggaeton', url: '/audio/bgm-afro-reggaeton.mp3' },
-    { id: HEROIC_BGM_TRACK_ID, label: '🦸 Superhero Orchestra', url: 'synth:heroic-cinema' },
+    { id: HEROIC_BGM_TRACK_ID, label: '🎼 Epic Arena Orchestra', url: 'synth:heroic-cinema' },
     { id: 'downtempo', label: 'Downtempo Chill', url: '/audio/bgm-downtempo.mp3' },
     { id: 'guitar-v5', label: 'Acoustic Guitar 1', url: '/audio/bgm-guitar-v5.mp3' },
     { id: 'guitar-v9', label: 'Acoustic Guitar 2', url: '/audio/bgm-guitar-v9.mp3' },
@@ -33,7 +33,7 @@ let fileUrl: string | null = null;
 let bgmAudio: HTMLAudioElement | null = null;
 let currentBgmTrackId: string | null = null;
 
-// ---------------- Synthesized Superhero Cinema Orchestral Engine ----------------
+// ---------------- Synthesized Original Epic Arena Orchestral Engine ----------------
 let synthTimer: ReturnType<typeof setInterval> | null = null;
 let synthStep = 0;
 
@@ -196,6 +196,7 @@ export function startMusic() {
     if (!s.music) return;
     audio();
     if (file) {
+        connectMediaElementToMaster(file);
         file.volume = 0.6;
         void file.play().catch(() => {});
         return;
@@ -226,6 +227,7 @@ export function startMusic() {
         bgmAudio.loop = true;
         currentBgmTrackId = track.id;
     }
+    connectMediaElementToMaster(bgmAudio);
     bgmAudio.volume = 0.45;
     void bgmAudio.play().catch(() => {});
 }
@@ -244,8 +246,8 @@ export function setBgmTrack(trackId: string) {
 }
 
 /**
- * Automatically selects an authentic, mature genre soundtrack for Marvel Heroes,
- * Animals, and Human characters whenever no custom user song is loaded and the
+ * Automatically selects a fitting soundtrack for Original Guardians,
+ * Animals, and Human Champion characters whenever no custom user song is loaded and the
  * track is still on an auto-theme default.
  */
 export function ensureThemeMusicForTokenStyle(styleId: string) {
@@ -283,6 +285,7 @@ export function setSong(f: File) {
     file = new Audio(fileUrl);
     file.loop = true;
     file.volume = 0.6;
+    connectMediaElementToMaster(file);
     store.patchSettings({ songName: f.name, music: true });
     startMusic();
 }

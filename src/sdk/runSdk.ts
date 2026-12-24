@@ -1,5 +1,6 @@
 // RUN.game SDK glue & host/local persistence bridge.
 // Every call is guarded: the game must boot and play in a plain browser without the host.
+import { isDemo } from '../game/demoMode';
 import { safeStorage } from '../state/storage';
 
 let api: any = null;
@@ -26,6 +27,7 @@ export function readLocal(): string | null {
 
 /** Write through to whichever storage layer this environment provides. */
 export function write(raw: string): void {
+    if (isDemo()) return;
     try {
         if (device) {
             void device.setItem(SETTINGS_KEY, raw);
@@ -57,6 +59,7 @@ export function getMatchCount(): number {
 
 export function recordMatchStarted(): number {
     const current = getMatchCount();
+    if (isDemo()) return current;
     const next = current + 1;
     safeStorage.setItem(LUDO_MATCHES_KEY, String(next));
     return next;

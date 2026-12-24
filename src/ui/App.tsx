@@ -1,6 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { store, useStore } from '../state/store';
 import { GameCanvas } from '../game/GameCanvas';
+import {
+    getActiveDemoLesson,
+    getDevRecordingMode,
+    subscribeActiveDemoLesson,
+    subscribeDevRecordingMode,
+} from '../game/bus';
 import { audio, preloadSounds } from '../game/sfx';
 import { preloadDialoguePack } from '../game/banter';
 import { probeMicrophoneStatus } from '../game/audioCapture';
@@ -14,6 +20,7 @@ import { Modals } from './Modals';
 import { FloatingControls } from './FloatingControls';
 import { AdOverlay } from './AdOverlay';
 import { TokenSpotlightOverlay } from './TokenSpotlightOverlay';
+import { DemoLessonHost } from './DemoLessonHost';
 
 /** Phase router: loading -> menu -> setup -> playing. React owns screens; Pixi owns the board. */
 export function App() {
@@ -26,7 +33,22 @@ export function App() {
     const speakingSeat = useStore((s) => s.speakingSeat);
     const bgIdx = useStore((s) => s.settings.bg);
     const lang = useStore((s) => s.settings.lang);
+    const [devRecording, setDevRecording] = useState(() => getDevRecordingMode().active);
+    const [activeDemo, setActiveDemo] = useState(() => getActiveDemoLesson());
     const currentBgHex = `#${(BG_BASE[bgIdx] ?? 0x02070a).toString(16).padStart(6, '0')}`;
+
+    useEffect(() => {
+        const u1 = subscribeDevRecordingMode(() => {
+            setDevRecording(getDevRecordingMode().active);
+        });
+        const u2 = subscribeActiveDemoLesson(() => {
+            setActiveDemo(getActiveDemoLesson());
+        });
+        return () => {
+            u1();
+            u2();
+        };
+    }, []);
 
     // keep the frame's design-unit size (--u), landscape flag and fullscreen class up to date
     useEffect(() => {
@@ -173,14 +195,15 @@ export function App() {
                         onWinAnimationComplete={() => store.setWinAnimationCompleted(true)}
                         onTokenHomeCelebration={(seatIdx, kind) => store.triggerTokenCelebration(seatIdx, kind)}
                     />
-                    <Hud />
-                    <TokenSpotlightOverlay />
+                    {!devRecording && <Hud />}
+                    {!devRecording && <TokenSpotlightOverlay />}
                 </>
             )}
             {/* Floating controls (0.65x size) for menu & playing, excluded from setup screen */}
             {phase !== 'setup' && phase !== 'loading' && <FloatingControls />}
             <Modals />
-            <AdOverlay />
+            {!devRecording && <AdOverlay />}
+            {activeDemo && <DemoLessonHost launch={activeDemo} />}
         </div>
     );
 }

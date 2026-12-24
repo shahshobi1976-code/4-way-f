@@ -1,28 +1,74 @@
 // The Ludo Dethroned game scene: tilted/rotating pseudo-3D board, 3D-style pawns, two dice,
 // computer players that gang up on the leader, penalties, Lucky Seven, talk and sound.
-import { Application, Circle, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
+import { Application, Circle, Container, Graphics, Rectangle, Sprite, Text, Texture, type FederatedPointerEvent } from 'pixi.js';
 import type { Stage } from './stage';
 import { DEFAULT_PLAYERS, store, shouldShowCaptureWarning, type PlayerCfg } from '../state/store';
 import { recordCompletedMatch, resolvePersonalSeat } from '../state/matchHistory';
+import {
+    getAdaptiveAiTuning,
+    recordAdaptiveHumanMove,
+    recordAdaptiveMatchOutcome,
+    recordAdaptiveWishChoice,
+} from '../state/aiAdaptiveProfile';
 import { multiplayerClient } from '../network/multiplayerClient';
 import { recordMatchStarted } from '../sdk/runSdk';
 import { recordMissionEvent, recordMissionMatchCompleted } from '../sdk/progression';
-import { getActiveAdSession, preloadRewardedAd } from '../sdk/adService';
-import { bus, type NameplateBound } from './bus';
-import { tr, colorName } from '../i18n';
+import { getActiveAdSession, isRewardedAdsEnabled, preloadRewardedAd, subscribeAdService } from '../sdk/adService';
+import {
+    bus,
+    getDevHowToAutoPlay,
+    getDevHowToCardIndex,
+    getDevPixiPopupTest,
+    getDevRecordingMode,
+    getDevSettingsTourEndStep,
+    getDevSettingsTourStep,
+    getDevUiScaleSetting,
+    isModalDevPixiPopupTest,
+    setDevHowToAutoPlay,
+    setDevHowToAutoPlayMode,
+    setDevHowToCardIndex,
+    setDevLessonReady,
+    setDevPixiPopupTest,
+    setDevSettingsTourStep,
+    subscribeDevHowToAutoPlay,
+    subscribeDevHowToAutoPlayResume,
+    subscribeDevHowToCardIndex,
+    subscribeDevCoachLessonActive,
+    subscribeDevPixiPopupTest,
+    subscribeDevRecordingMode,
+    subscribeDevSettingsTourStep,
+    subscribeDevUiScaleSetting,
+    type DevPixiPopupTestKind,
+    type NameplateBound,
+} from './bus';
+import { finishDevWatchdog, runWithDevUiScaleFallback } from './devDiagnostics';
+import { tr, colorName, isRtlLang } from '../i18n';
+import { POPUP_FONT_FAMILY, createPixiHowToPopup, createPixiNotices, createPixiPopup, formatBidiText, type PixiNoticesState } from './pixiPopup';
+import {
+    createPixiDailyMissionsPopup,
+    createPixiMatchHistoryPopup,
+    createPixiPrivacySafetyPopup,
+} from './pixiInfoModals';
+import { createPixiMusicPopup, createPixiSettingsPopup } from './pixiSettingsModal';
+import { createPixiSettingsTourPopup } from './pixiSettingsTour';
 import {
     BASE_CENTER, BASE_SPOTS, CENTER_HOME_POS, COLORED_PATH_START_POS, COLORS, HOME, HOME_COL, IN_BASE, LAST_TRACK, PATH_START, SAFE, STAR_IDX, START_IDX, TRACK,
-    boardPos, createEmptyGrudges, decrementSeatGrudge, evaluateCaptureObligation, evaluateRivalryState, findCombinedSprintMove, fineProgress, getFinalOutsideRunnerIdx, getTokenPathWorldDir,
-    globalIdx, hasWon, isLoneTokenOnTrack, isLuckySum, legalMovesForTurn, luckySevenAllowed, newTokens, offendingTokensForPenalty, percent,
-    pickBestAIMove, randDie, recordCaptureGrudge, resolveAutoPlayGulAction, resolvePawnTapMove, shouldPromptGulChoice, type CaptureObligation, type Move, type Tokens,
+    boardPos, createEmptyGrudges, decrementSeatGrudge, evaluateCaptureObligation, evaluateRivalryState, findAbandonedContestedTokens, findCombinedSprintMove, fineProgress, getFinalOutsideRunnerIdx, getTokenPathWorldDir,
+    globalIdx, hasWon, isLoneTokenOnTrack, isLuckySum, legalCombinedSprintMoves, legalMovesForTurn, luckySevenAllowed, newTokens, offendingTokensForPenalty, percent,
+    pickBestAIMove, randDie, recordCaptureGrudge, resolveAutoPlayGulAction, resolvePawnTapMove, shouldPromptGulChoice, applyMidTurnCaptureObligation, evaluateRemainingSecondCaptureCandidates, type AbandonedPairCapture, type CaptureObligation, type Move, type Tokens,
 } from './rules';
 import { BG_BASE, drawBackground, drawBoardDie3D, drawDie, drawPawn, mix, shade } from './draw';
 import { resolveBoardTheme } from './themes';
 import { drawThemedBoardFX, drawThemedBoardSurface } from './boardThemesRender';
 import {
+    computeCrowdedSquareSlots,
     drawAnimalGroundAura,
+    drawMovableArrow3D,
     drawToken3D,
+    getTokenHeadClearance,
     getTokenLocomotion,
+    getTokenVisualCenterNorm,
+    isHumanTokenKind,
     resolveMatchSeatTokenKind,
     type LocomotionMode,
     type ResolvedTokenKind,
@@ -49,6 +95,27 @@ import {
     preloadDialoguePack,
 } from './banter';
 
+import {
+    ACTIVE_DEMO_LESSONS,
+    cloneTokens,
+    type ActiveDemoLessonId,
+    type DemoScriptMove,
+    type DemoStepEffect,
+    type DemoStepSpec,
+} from './demoLessonData';
+import { getDemoSeatColorName, getDemoStepNoticeText, getDemoUiText } from './demoLessonText';
+import {
+    DEMO_RTL_CHECK_LANGS,
+    resolveBoardBidiText,
+    resolveBoardWrappedText,
+    resolveDemoBoardBidiText,
+    resolveDemoBoardWrappedText,
+    verifyRenderedRtlNameplateText,
+} from './demoBidi';
+import { getDemoPreviewLang, setDemoAudioFlags } from './demoMode';
+import { computeDemoHudMetrics, computeTargetUiScale, resolvePixiCanvasResolution } from './devUiScale';
+import type { PixiCoachRect } from './pixiCoach';
+
 export interface SceneStateSync {
     matchOver?: boolean;
     winner?: number | null;
@@ -64,11 +131,26 @@ export interface SceneOpts {
     lang: string;
     onWinAnimationComplete?: () => void;
     onTokenHomeCelebration?: (seatIdx: number, kind: 'center_home') => void;
+    demoSession?: { lessonId: ActiveDemoLessonId };
+    onDemoOverlayChange?: () => void;
 }
 export interface Scene {
     destroy(): void;
     syncState(next: SceneStateSync): void;
     retriggerVictoryFireworks?: () => void;
+    applyDemoStep?(stepIndex: number, opts?: { instant?: boolean }, onReady?: () => void): void;
+    settleDemoStepAction?(): void;
+    startDemoStepAction?(stepIndex: number, onActionDone: () => void): void;
+    resolveBoardTargetRect?(targetId: string): PixiCoachRect | null;
+    resolveDemoAvoidRects?(targetId: string, extraAvoidIds?: string[]): PixiCoachRect[];
+    resolveDemoHardAvoidRects?(targetId: string, extraAvoidIds?: string[]): PixiCoachRect[];
+    isDemoBoardRotating?(): boolean;
+    setDemoLang?(nextLang: string): void;
+    verifyDemoRtlNameplates?(): {
+        ok: boolean;
+        langs: Record<'ur' | 'ar' | 'fa', boolean>;
+        details: string[];
+    };
 }
 
 const F = 34; // perspective focal distance in board units
@@ -115,6 +197,13 @@ interface TokView {
     charSprite: Sprite;
     shadow: Graphics;
     ring: Graphics;
+    arrowG: Graphics;
+    badgeC: Container;
+    badgeBg: Graphics;
+    badgeTxt: Text;
+    collapsed: boolean;
+    badgeCount: number;
+    crowdScale: number;
     vx: number;
     vy: number;
     vz: number;
@@ -138,7 +227,7 @@ interface TokView {
     tween: Tween | null;
     movable: boolean;
     flash: number; // ms of red penalty ring left
-    ringMode?: 'classic' | 'custom' | 'flash';
+    ringMode?: 'classic' | 'custom' | 'flash' | 'pedestal';
     phase: number;
 }
 
@@ -146,7 +235,8 @@ const rad = (d: number) => (d * Math.PI) / 180;
 const wrap180 = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 
 export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts): Scene {
-    let lang = opts.lang; // follows the Settings language live
+    const isDemoSandbox = Boolean(opts.demoSession);
+    let lang = (isDemoSandbox ? getDemoPreviewLang() : null) || opts.lang; // follows the Settings language live (or demo preview lang)
     void preloadDialoguePack(lang);
     const active = opts.active.slice();
     const cfgs = opts.players;
@@ -155,6 +245,14 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
 
     // ---------------------------------------------------------------- layers
     const bgFill = new Graphics();
+    let lastBgFillKey = '';
+    const syncBgFill = (bgIdx: number, w: number, h: number) => {
+        if (dead || bgFill.destroyed) return;
+        const key = `${bgIdx}|${w.toFixed(0)}|${h.toFixed(0)}`;
+        if (key === lastBgFillKey) return;
+        lastBgFillKey = key;
+        bgFill.clear().rect(-80, -80, w + 160, h + 160).fill(BG_BASE[bgIdx]);
+    };
     const bgG = new Graphics();
     const boardG = new Graphics();
     const boardFxG = new Graphics();
@@ -183,9 +281,1126 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     speechLayer.interactiveChildren = false;
     const handLayer = new Container();
     root.addChild(bgFill, bgG, boardG, boardFxG, boardHomeLayer, shadowLayer, burnoutLayer, tokenLayer, plateLayer, flyLayer, uiLayer, fxLayer, speechLayer, handLayer);
+
+    // Topmost screen-pixel layers (not scaled by Stage, above speechLayer & handLayer)
+    // noticeLayer sits below popupLayer and never blocks touches on board/dice/buttons.
+    const demoHudLayer = new Container();
+    demoHudLayer.eventMode = 'none';
+    demoHudLayer.interactiveChildren = false;
+    demoHudLayer.visible = isDemoSandbox;
+    app.stage.addChild(demoHudLayer);
+
+    const noticeLayer = new Container();
+    noticeLayer.eventMode = 'none';
+    noticeLayer.interactiveChildren = false;
+    app.stage.addChild(noticeLayer);
+    const pixiNotices = createPixiNotices(app, noticeLayer);
+
+    const popupLayer = new Container();
+    app.stage.addChild(popupLayer);
+    const pixiPopup = createPixiPopup(app, popupLayer);
+    const pixiHowTo = createPixiHowToPopup(app, popupLayer);
+    const pixiHistory = createPixiMatchHistoryPopup(app, popupLayer);
+    const pixiMissions = createPixiDailyMissionsPopup(app, popupLayer);
+    const pixiPrivacy = createPixiPrivacySafetyPopup(app, popupLayer);
+    const pixiSettings = createPixiSettingsPopup(app, popupLayer);
+    const pixiSettingsTour = createPixiSettingsTourPopup(app, popupLayer);
+    const pixiMusic = createPixiMusicPopup(app, popupLayer);
+
+    const popupSeatName = (activeLang: string, playersList: PlayerCfg[], seatIdx: number): string => {
+        const raw = (playersList[seatIdx]?.name || '').replace(/\s*#[a-zA-Z0-9_-]+$/, '').trim();
+        return !raw || ['red', 'green', 'yellow', 'cyan', 'blue'].includes(raw.toLowerCase())
+            ? colorName(activeLang, seatIdx)
+            : raw;
+    };
+
+    let lastPopupKey = '';
+    let lastHowToKey = '';
+    let lastHowToLang = '';
+    let lastInfoModalKey = '';
+    let lastInfoModalLang = '';
+    let lastSettingsModalKey = '';
+    let lastSettingsModalLang = '';
+    let lastSettingsTourKey = '';
+    let lastSettingsTourLang = '';
+    let lastMusicModalKey = '';
+    let lastMusicModalLang = '';
+    let activeSaveTokenKey = '';
+    let saveTokenLeftMs = 12000;
+    let saveTokenLastTs = 0;
+    let saveTokenLastSec = 12;
+    let saveTokenInterval: number | null = null;
+    let lastPreloadedSkipKey = '';
+    let devSaveTokenInterval: number | null = null;
+    let devSaveTokenSec = 12;
+    let lastSceneAutoPlayRunId = import.meta.env.DEV ? getDevHowToAutoPlay().runId : 0;
+
+    const clearSaveTokenTimer = () => {
+        if (saveTokenInterval !== null) {
+            window.clearInterval(saveTokenInterval);
+            saveTokenInterval = null;
+        }
+        activeSaveTokenKey = '';
+    };
+
+    const clearDevSaveTokenTimer = () => {
+        if (devSaveTokenInterval !== null) {
+            window.clearInterval(devSaveTokenInterval);
+            devSaveTokenInterval = null;
+        }
+    };
+
+    const buildDevSampleConfig = (kind: DevPixiPopupTestKind, activeLang: string) => {
+        const rtl = isRtlLang(activeLang);
+        const closeDev = () => setDevPixiPopupTest(null);
+        if (kind === 'pause') {
+            return {
+                icon: '⏸️',
+                title: tr(activeLang, 'pausedTitle'),
+                body: tr(activeLang, 'pausedSub'),
+                rtl,
+                borderColor: 0x0297de,
+                titleColor: 0xf8fafc,
+                backdropAlpha: 0.86,
+                buttons: [
+                    { id: 'resume', icon: '▶', label: tr(activeLang, 'resumeMatch'), variant: 'primary' as const, onClick: closeDev },
+                    { id: 'settings', icon: '⚙️', label: tr(activeLang, 'pausedSettings'), variant: 'secondary' as const, onClick: closeDev },
+                ],
+            };
+        }
+        if (kind === 'gul') {
+            return {
+                icon: '🏰',
+                title: tr(activeLang, 'gulTitle'),
+                subtitle: tr(activeLang, 'gulSub'),
+                body: tr(activeLang, 'gulDesc'),
+                rtl,
+                borderColor: 0xffb703,
+                titleColor: 0xffb703,
+                backdropAlpha: 0.84,
+                maxWidth: 540,
+                buttonLayout: 'responsive' as const,
+                buttons: [
+                    { id: 'gul', icon: '🏆', label: tr(activeLang, 'gulEnter'), sublabel: tr(activeLang, 'gulEnterSub'), variant: 'primary' as const, onClick: closeDev },
+                    { id: 'pass', icon: '🛑', label: tr(activeLang, 'gulPass'), sublabel: tr(activeLang, 'gulPassSub'), variant: 'secondary' as const, onClick: closeDev },
+                ],
+            };
+        }
+        if (kind === 'skip_save_ad' || kind === 'skip_save_free') {
+            const adMode = kind === 'skip_save_ad';
+            return {
+                icon: '🛡️',
+                title: tr(activeLang, 'skipSaveTitle'),
+                badgeText: tr(activeLang, 'skipSavesLeft', { n: '2' }),
+                badgeColor: 0x00ff66,
+                body: tr(activeLang, adMode ? 'skipSaveBodyAd' : 'skipSaveBodyFree'),
+                rtl,
+                borderColor: 0x00ff66,
+                titleColor: 0xfc734d,
+                backdropAlpha: 0.84,
+                maxWidth: 500,
+                buttonLayout: 'responsive' as const,
+                buttons: [
+                    { id: 'save_ad', icon: adMode ? '🎬' : '🛡️', label: tr(activeLang, adMode ? 'skipSaveBtnAd' : 'skipSaveBtnFree'), variant: 'primary' as const, onClick: closeDev },
+                    { id: 'continue', icon: '⚠️', label: tr(activeLang, 'skipAcceptPenalty'), variant: 'danger' as const, onClick: closeDev },
+                ],
+            };
+        }
+        if (kind === 'skip_warn') {
+            return {
+                icon: '⚠️',
+                title: tr(activeLang, 'skipWarnTitle'),
+                body: tr(activeLang, 'skipWarnBody'),
+                rtl,
+                borderColor: 0xfc734d,
+                titleColor: 0xfc734d,
+                backdropAlpha: 0.84,
+                maxWidth: 500,
+                buttonLayout: 'responsive' as const,
+                buttons: [
+                    { id: 'back', icon: '↩️', label: tr(activeLang, 'skipGoBack'), variant: 'secondary' as const, onClick: closeDev },
+                    { id: 'continue', icon: '⚠️', label: tr(activeLang, 'skipContinue'), variant: 'danger' as const, onClick: closeDev },
+                ],
+            };
+        }
+        const adTokenMode = kind === 'save_token_ad';
+        return {
+            icon: '🛡️',
+            title: tr(activeLang, 'saveTokenTitle'),
+            badgeText: tr(activeLang, 'saveTokenUsesLeft', { n: '2' }),
+            badgeColor: 0x00ff66,
+            body: tr(activeLang, adTokenMode ? 'saveTokenBodyAd' : 'saveTokenBodyFree', {
+                attacker: colorName(activeLang, 1),
+                victim: colorName(activeLang, 0),
+            }),
+            countdownText: tr(activeLang, 'saveAutoCaptureIn', { s: String(devSaveTokenSec) }),
+            rtl,
+            borderColor: 0x00ff66,
+            titleColor: 0x00ff66,
+            backdropAlpha: 0.84,
+            maxWidth: 480,
+            buttonLayout: 'responsive' as const,
+            buttons: [
+                { id: 'save', icon: adTokenMode ? '🎬' : '🛡️', label: tr(activeLang, adTokenMode ? 'saveTokenBtnAd' : 'saveTokenBtnFree'), variant: 'primary' as const, onClick: closeDev },
+                { id: 'capture', label: tr(activeLang, 'saveAcceptCapture'), variant: 'secondary' as const, onClick: closeDev },
+            ],
+        };
+    };
+
+    const syncActivePixiPopupInner = () => {
+        if (dead || popupLayer.destroyed) return;
+        const snap = store.get();
+        const activeLang = snap.settings.lang || 'en';
+        const rtl = isRtlLang(activeLang);
+        const adSession = getActiveAdSession();
+
+        // Sync Save Your Token 12s countdown timer & preload across modal interruptions (matches prior React effect)
+        const activeSavePrompt = !isOnline() && snap.phase === 'playing' ? snap.saveTokenPrompt : null;
+        if (activeSavePrompt) {
+            const stKey = `${activeSavePrompt.seat}:${activeSavePrompt.tokenIndex}:${activeSavePrompt.attackerSeat}:${activeSavePrompt.expiresAt}`;
+            if (activeSaveTokenKey !== stKey) {
+                clearSaveTokenTimer();
+                activeSaveTokenKey = stKey;
+                void preloadRewardedAd('save_token');
+                saveTokenLeftMs = Math.max(1000, activeSavePrompt.expiresAt - Date.now());
+                saveTokenLastTs = Date.now();
+                saveTokenLastSec = Math.ceil(saveTokenLeftMs / 1000);
+                saveTokenInterval = window.setInterval(() => {
+                    if (dead) return;
+                    const nowTs = Date.now();
+                    if (getActiveAdSession()) {
+                        saveTokenLastTs = nowTs;
+                        return;
+                    }
+                    saveTokenLeftMs = Math.max(0, saveTokenLeftMs - Math.max(0, nowTs - saveTokenLastTs));
+                    saveTokenLastTs = nowTs;
+                    const sec = Math.ceil(saveTokenLeftMs / 1000);
+                    if (sec !== saveTokenLastSec) {
+                        saveTokenLastSec = sec;
+                        if (pixiPopup.isVisible() && lastPopupKey.startsWith('saveToken:')) {
+                            const curLang = store.get().settings.lang || 'en';
+                            pixiPopup.updateCountdown(tr(curLang, 'saveAutoCaptureIn', { s: String(sec) }));
+                        }
+                    }
+                    if (saveTokenLeftMs <= 0) {
+                        clearSaveTokenTimer();
+                        store.resolveSaveToken('capture');
+                    }
+                }, 250);
+            }
+        } else {
+            clearSaveTokenTimer();
+        }
+
+        // Preload penalty_save rewarded ad when Save Yourself prompt opens
+        if (snap.skipCapturePrompt?.requireAd) {
+            const skipPreKey = `${snap.skipCapturePrompt.seat}:${snap.skipCapturePrompt.usesRemaining}`;
+            if (lastPreloadedSkipKey !== skipPreKey) {
+                lastPreloadedSkipKey = skipPreKey;
+                void preloadRewardedAd('penalty_save');
+            }
+        } else {
+            lastPreloadedSkipKey = '';
+        }
+
+        const hideAllInfoModals = (except?: 'history' | 'missions' | 'privacy' | 'settings' | 'settings_tour' | 'music') => {
+            if (except !== 'history' && pixiHistory.isVisible()) pixiHistory.hide();
+            if (except !== 'missions' && pixiMissions.isVisible()) pixiMissions.hide();
+            if (except !== 'privacy' && pixiPrivacy.isVisible()) pixiPrivacy.hide();
+            if (except !== 'settings' && pixiSettings.isVisible()) pixiSettings.hide();
+            if (except !== 'settings_tour' && pixiSettingsTour.isVisible()) pixiSettingsTour.hide();
+            if (except !== 'music' && pixiMusic.isVisible()) pixiMusic.hide();
+            if (!except) {
+                lastInfoModalKey = '';
+                lastInfoModalLang = '';
+                lastSettingsModalKey = '';
+                lastSettingsModalLang = '';
+                lastSettingsTourKey = '';
+                lastSettingsTourLang = '';
+                lastMusicModalKey = '';
+                lastMusicModalLang = '';
+            }
+        };
+
+        // 1. Developer-only How to Play / Rules Guide preview OR active modal === 'howto'
+        const devKind = import.meta.env.DEV ? getDevPixiPopupTest() : null;
+        const isDevHowTo = devKind === 'howto_modal' && !snap.modal && !adSession;
+        const isLiveHowTo = snap.modal === 'howto' && !adSession && snap.phase === 'playing';
+        if (isDevHowTo || isLiveHowTo) {
+            clearDevSaveTokenTimer();
+            hideAllInfoModals();
+            if (lastPopupKey !== '') {
+                lastPopupKey = '';
+                pixiPopup.hide();
+            }
+            const ap = import.meta.env.DEV ? getDevHowToAutoPlay() : { enabled: false, speed: 'normal' as const, runId: 0 };
+            const nextHowToKey = isDevHowTo
+                ? `dev_howto:${ap.enabled ? ap.runId : 'manual'}`
+                : `howto`;
+            if (nextHowToKey !== lastHowToKey || !pixiHowTo.isVisible()) {
+                lastHowToKey = nextHowToKey;
+                lastHowToLang = activeLang;
+                lastSceneAutoPlayRunId = ap.runId;
+                pixiHowTo.show({
+                    lang: activeLang,
+                    initialCard: isDevHowTo ? getDevHowToCardIndex() : undefined,
+                    autoPlay: isDevHowTo ? ap.enabled : false,
+                    autoPlaySpeed: ap.speed,
+                    onReady: () => {
+                        if (import.meta.env.DEV && isDevHowTo) {
+                            setDevLessonReady('howto_modal');
+                        }
+                    },
+                    onClose: () => {
+                        if (import.meta.env.DEV) {
+                            setDevHowToAutoPlay({ enabled: false });
+                            setDevLessonReady(null);
+                        }
+                        if (isDevHowTo) setDevPixiPopupTest(null);
+                        else store.closeModal();
+                    },
+                    onCardChange: (idx) => {
+                        if (import.meta.env.DEV) setDevHowToCardIndex(idx);
+                    },
+                    onAutoPlayChange: (mode) => {
+                        if (import.meta.env.DEV) {
+                            setDevHowToAutoPlayMode(mode);
+                            if (mode === 'off') {
+                                setDevHowToAutoPlay({ enabled: false });
+                            }
+                        }
+                    },
+                });
+            } else {
+                if (lastHowToLang !== activeLang) {
+                    lastHowToLang = activeLang;
+                    pixiHowTo.setLang(activeLang);
+                }
+                if (import.meta.env.DEV) {
+                    pixiHowTo.setAutoPlaySpeed(ap.speed);
+                    if (!ap.enabled && pixiHowTo.getAutoPlayMode() !== 'off') {
+                        pixiHowTo.setAutoPlay(false);
+                    }
+                }
+            }
+            return;
+        }
+        if (lastHowToKey !== '' || pixiHowTo.isVisible()) {
+            lastHowToKey = '';
+            lastHowToLang = '';
+            pixiHowTo.hide();
+        }
+
+        // 1a. Developer-only sample or live Match History / Daily Missions / Privacy Safety Pixi modals
+        const devInfoKind =
+            devKind === 'history_modal'
+                ? 'history'
+                : devKind === 'missions_modal'
+                ? 'missions'
+                : devKind === 'privacy_modal'
+                ? 'privacy'
+                : null;
+        const liveInfoKind =
+            snap.phase === 'playing' &&
+            (snap.modal === 'history' || snap.modal === 'missions' || snap.modal === 'privacy')
+                ? snap.modal
+                : null;
+        const activeInfoKind = !adSession ? (liveInfoKind ?? (!snap.modal ? devInfoKind : null)) : null;
+        const isDevInfoModal = Boolean(!snap.modal && !liveInfoKind && devInfoKind && !adSession);
+        if (activeInfoKind) {
+            clearDevSaveTokenTimer();
+            if (lastPopupKey !== '') {
+                lastPopupKey = '';
+                pixiPopup.hide();
+            }
+            hideAllInfoModals(activeInfoKind);
+            const targetCtrl =
+                activeInfoKind === 'history'
+                    ? pixiHistory
+                    : activeInfoKind === 'missions'
+                    ? pixiMissions
+                    : pixiPrivacy;
+            const ap = import.meta.env.DEV ? getDevHowToAutoPlay() : { enabled: false, speed: 'normal' as const, runId: 0 };
+            const nextInfoKey = isDevInfoModal
+                ? `dev_${activeInfoKind}:${ap.enabled ? ap.runId : 'manual'}`
+                : `live_${activeInfoKind}`;
+            if (nextInfoKey !== lastInfoModalKey || !targetCtrl.isVisible()) {
+                lastInfoModalKey = nextInfoKey;
+                lastInfoModalLang = activeLang;
+                targetCtrl.show({
+                    lang: activeLang,
+                    sampleMode: isDevInfoModal,
+                    autoPlay: isDevInfoModal ? ap.enabled : false,
+                    autoPlaySpeed: ap.speed,
+                    onClose: () => {
+                        if (import.meta.env.DEV) setDevHowToAutoPlay({ enabled: false });
+                        if (isDevInfoModal) setDevPixiPopupTest(null);
+                        else store.closeModal();
+                    },
+                    onAutoPlayChange: (mode) => {
+                        if (import.meta.env.DEV) {
+                            setDevHowToAutoPlayMode(mode);
+                            if (mode === 'off') {
+                                setDevHowToAutoPlay({ enabled: false });
+                            }
+                        }
+                    },
+                });
+            } else {
+                if (lastInfoModalLang !== activeLang) {
+                    lastInfoModalLang = activeLang;
+                    targetCtrl.setLang(activeLang);
+                }
+                if (import.meta.env.DEV) {
+                    targetCtrl.setAutoPlaySpeed(ap.speed);
+                    if (!ap.enabled && targetCtrl.getAutoPlayMode() !== 'off') {
+                        targetCtrl.setAutoPlay(false);
+                    }
+                }
+            }
+            return;
+        }
+
+        // 1b. Live in-match Settings OR Developer-only sample Settings (Pixi)
+        const liveSettingsActive = snap.phase === 'playing' && snap.modal === 'settings' && !adSession;
+        const devSettingsActive = Boolean(devKind === 'settings_modal' && !snap.modal && !adSession);
+        if (liveSettingsActive || devSettingsActive) {
+            const isDevSettings = !liveSettingsActive && devSettingsActive;
+            clearDevSaveTokenTimer();
+            if (lastPopupKey !== '') {
+                lastPopupKey = '';
+                pixiPopup.hide();
+            }
+            hideAllInfoModals('settings');
+            const ap = import.meta.env.DEV ? getDevHowToAutoPlay() : { enabled: false, speed: 'normal' as const, runId: 0 };
+            const nextSettingsKey = isDevSettings
+                ? `dev_settings:${ap.enabled ? ap.runId : 'manual'}`
+                : 'live_settings';
+            if (nextSettingsKey !== lastSettingsModalKey || !pixiSettings.isVisible()) {
+                lastSettingsModalKey = nextSettingsKey;
+                lastSettingsModalLang = activeLang;
+                pixiSettings.show({
+                    lang: activeLang,
+                    sampleMode: isDevSettings,
+                    autoPlay: isDevSettings ? ap.enabled : false,
+                    autoPlaySpeed: ap.speed,
+                    onClose: () => {
+                        if (import.meta.env.DEV) setDevHowToAutoPlay({ enabled: false });
+                        if (isDevSettings) setDevPixiPopupTest(null);
+                        else store.closeModal();
+                    },
+                    onAutoPlayChange: (mode) => {
+                        if (import.meta.env.DEV) {
+                            setDevHowToAutoPlayMode(mode);
+                            if (mode === 'off') {
+                                setDevHowToAutoPlay({ enabled: false });
+                            }
+                        }
+                    },
+                });
+            } else {
+                if (lastSettingsModalLang !== activeLang) {
+                    lastSettingsModalLang = activeLang;
+                    pixiSettings.setLang(activeLang);
+                }
+                if (import.meta.env.DEV) {
+                    pixiSettings.setAutoPlaySpeed(ap.speed);
+                    if (!ap.enabled && pixiSettings.getAutoPlayMode() !== 'off') {
+                        pixiSettings.setAutoPlay(false);
+                    }
+                }
+            }
+            return;
+        }
+
+        // 1c. Live in-match Music Picker OR Developer-only sample Music Picker (Pixi)
+        const liveMusicActive = snap.phase === 'playing' && snap.modal === 'music' && !adSession;
+        const devMusicActive = Boolean(devKind === 'music_modal' && !snap.modal && !adSession);
+        if (liveMusicActive || devMusicActive) {
+            const isDevMusic = !liveMusicActive && devMusicActive;
+            clearDevSaveTokenTimer();
+            if (lastPopupKey !== '') {
+                lastPopupKey = '';
+                pixiPopup.hide();
+            }
+            hideAllInfoModals('music');
+            const nextMusicKey = isDevMusic ? 'dev_music' : 'live_music';
+            if (nextMusicKey !== lastMusicModalKey || !pixiMusic.isVisible()) {
+                lastMusicModalKey = nextMusicKey;
+                lastMusicModalLang = activeLang;
+                pixiMusic.show({
+                    lang: activeLang,
+                    sampleMode: isDevMusic,
+                    onClose: () => {
+                        if (isDevMusic) setDevPixiPopupTest(null);
+                        else store.closeModal();
+                    },
+                });
+            } else if (lastMusicModalLang !== activeLang) {
+                lastMusicModalLang = activeLang;
+                pixiMusic.setLang(activeLang);
+            }
+            return;
+        }
+
+        // 1d. Live in-match Settings Tour OR Developer-only Settings Tour (Coach + sample Settings)
+        const liveSettingsTourActive = snap.phase === 'playing' && snap.modal === 'settings_tour' && !adSession;
+        const devSettingsTourActive = Boolean(devKind === 'settings_tour' && !snap.modal && !adSession);
+        if (liveSettingsTourActive || devSettingsTourActive) {
+            const isDevTour = !liveSettingsTourActive && devSettingsTourActive;
+            clearDevSaveTokenTimer();
+            if (lastPopupKey !== '') {
+                lastPopupKey = '';
+                pixiPopup.hide();
+            }
+            hideAllInfoModals('settings_tour');
+            const ap = import.meta.env.DEV ? getDevHowToAutoPlay() : { enabled: true, speed: 'normal' as const, runId: 0 };
+            const nextTourKey = isDevTour
+                ? `dev_settings_tour:${ap.enabled ? ap.runId : 'manual'}`
+                : 'live_settings_tour';
+            if (nextTourKey !== lastSettingsTourKey || !pixiSettingsTour.isVisible()) {
+                lastSettingsTourKey = nextTourKey;
+                lastSettingsTourLang = activeLang;
+                lastSceneAutoPlayRunId = ap.runId;
+                pixiSettingsTour.show({
+                    lang: activeLang,
+                    sampleMode: true,
+                    startStep: isDevTour ? getDevSettingsTourStep() : 0,
+                    endStep: isDevTour ? (getDevSettingsTourEndStep() ?? undefined) : undefined,
+                    autoPlay: isDevTour ? ap.enabled : true,
+                    autoPlaySpeed: ap.speed,
+                    onReady: () => {
+                        if (import.meta.env.DEV && isDevTour) {
+                            setDevLessonReady('settings_tour');
+                        }
+                    },
+                    onClose: () => {
+                        if (import.meta.env.DEV) {
+                            setDevHowToAutoPlay({ enabled: false });
+                            setDevLessonReady(null);
+                        }
+                        if (isDevTour) setDevPixiPopupTest(null);
+                        else store.closeModal();
+                    },
+                    onStepChange: (stepIdx) => {
+                        if (import.meta.env.DEV) setDevSettingsTourStep(stepIdx);
+                    },
+                    onAutoPlayChange: (mode) => {
+                        if (import.meta.env.DEV) {
+                            setDevHowToAutoPlayMode(mode);
+                            if (mode === 'off') {
+                                setDevHowToAutoPlay({ enabled: false });
+                            }
+                        }
+                    },
+                });
+            } else {
+                if (lastSettingsTourLang !== activeLang) {
+                    lastSettingsTourLang = activeLang;
+                    pixiSettingsTour.setLang(activeLang);
+                }
+                if (import.meta.env.DEV) {
+                    pixiSettingsTour.setAutoPlaySpeed(ap.speed);
+                    if (!ap.enabled && pixiSettingsTour.getAutoPlayMode() !== 'off') {
+                        pixiSettingsTour.setAutoPlay(false);
+                    }
+                }
+            }
+            return;
+        }
+        hideAllInfoModals();
+
+        // 1b. Developer-only non-mutating sample Pixi popup preview
+        if (devKind && isModalDevPixiPopupTest(devKind) && !snap.modal && !adSession) {
+            if (devKind === 'save_token_ad' || devKind === 'save_token_free') {
+                if (devSaveTokenInterval === null) {
+                    devSaveTokenSec = 12;
+                    devSaveTokenInterval = window.setInterval(() => {
+                        if (dead) return;
+                        devSaveTokenSec = Math.max(0, devSaveTokenSec - 1);
+                        if (devSaveTokenSec <= 0) {
+                            clearDevSaveTokenTimer();
+                            setDevPixiPopupTest(null);
+                            return;
+                        }
+                        if (pixiPopup.isVisible() && lastPopupKey.startsWith(`dev:${devKind}:`)) {
+                            const curLang = store.get().settings.lang || 'en';
+                            pixiPopup.updateCountdown(tr(curLang, 'saveAutoCaptureIn', { s: String(devSaveTokenSec) }));
+                        }
+                    }, 1000);
+                }
+            } else {
+                clearDevSaveTokenTimer();
+            }
+            const devKey = `dev:${devKind}:${activeLang}`;
+            if (devKey === lastPopupKey && pixiPopup.isVisible()) return;
+            lastPopupKey = devKey;
+            pixiPopup.show(buildDevSampleConfig(devKind, activeLang));
+            return;
+        }
+        clearDevSaveTokenTimer();
+
+        if (snap.modal || adSession || snap.phase !== 'playing') {
+            if (lastPopupKey !== '') {
+                lastPopupKey = '';
+                pixiPopup.hide();
+            }
+            return;
+        }
+
+        // 2. Game Paused (manual pause, local modes only)
+        const showPause =
+            !isOnline() &&
+            snap.paused &&
+            snap.pauseReason === 'manual' &&
+            !snap.matchOver &&
+            winner < 0;
+        if (showPause) {
+            const nextKey = `pause:${activeLang}:${snap.paused}:${snap.pauseReason}`;
+            if (nextKey === lastPopupKey && pixiPopup.isVisible()) return;
+            lastPopupKey = nextKey;
+            pixiPopup.show({
+                icon: '⏸️',
+                title: tr(activeLang, 'pausedTitle'),
+                body: tr(activeLang, 'pausedSub'),
+                rtl,
+                borderColor: 0x0297de,
+                titleColor: 0xf8fafc,
+                backdropAlpha: 0.86,
+                buttons: [
+                    {
+                        id: 'resume',
+                        icon: '▶',
+                        label: tr(activeLang, 'resumeMatch'),
+                        variant: 'primary',
+                        onClick: () => {
+                            sfx.tap();
+                            store.resumeLocalMatch();
+                        },
+                    },
+                    {
+                        id: 'settings',
+                        icon: '⚙️',
+                        label: tr(activeLang, 'pausedSettings'),
+                        variant: 'secondary',
+                        onClick: () => {
+                            sfx.tap();
+                            store.patch({ modal: 'settings' });
+                        },
+                    },
+                ],
+            });
+            return;
+        }
+
+        // 3. Save Your Token (2x/match capture shield with 12s countdown, Local / VS Bot only)
+        if (activeSavePrompt) {
+            const rewardedAdsOn = isRewardedAdsEnabled();
+            const usesRem = typeof activeSavePrompt.usesRemaining === 'number' ? activeSavePrompt.usesRemaining : 2;
+            const nextKey = `saveToken:${activeLang}:${activeSavePrompt.seat}:${activeSavePrompt.tokenIndex}:${activeSavePrompt.attackerSeat}:${activeSavePrompt.expiresAt}:${usesRem}:${rewardedAdsOn}`;
+            if (nextKey === lastPopupKey && pixiPopup.isVisible()) return;
+            lastPopupKey = nextKey;
+            const attacker = popupSeatName(activeLang, snap.players, activeSavePrompt.attackerSeat);
+            const victim = popupSeatName(activeLang, snap.players, activeSavePrompt.seat);
+            pixiPopup.show({
+                icon: '🛡️',
+                title: tr(activeLang, 'saveTokenTitle'),
+                badgeText: tr(activeLang, 'saveTokenUsesLeft', { n: String(usesRem) }),
+                badgeColor: 0x00ff66,
+                body: tr(activeLang, rewardedAdsOn ? 'saveTokenBodyAd' : 'saveTokenBodyFree', { attacker, victim }),
+                countdownText: tr(activeLang, 'saveAutoCaptureIn', { s: String(Math.max(1, saveTokenLastSec)) }),
+                rtl,
+                borderColor: 0x00ff66,
+                titleColor: 0x00ff66,
+                backdropAlpha: 0.84,
+                maxWidth: 480,
+                buttonLayout: 'responsive',
+                buttons: [
+                    {
+                        id: 'save',
+                        icon: rewardedAdsOn ? '🎬' : '🛡️',
+                        label: tr(activeLang, rewardedAdsOn ? 'saveTokenBtnAd' : 'saveTokenBtnFree'),
+                        variant: 'primary',
+                        onClick: () => store.watchSaveTokenAd(),
+                    },
+                    {
+                        id: 'capture',
+                        label: tr(activeLang, 'saveAcceptCapture'),
+                        variant: 'secondary',
+                        onClick: () => store.resolveSaveToken('capture'),
+                    },
+                ],
+            });
+            return;
+        }
+
+        // 4. Gul or Pass?
+        if (snap.gulPrompt) {
+            const gp = snap.gulPrompt;
+            const nextKey = `gul:${activeLang}:${gp.p}:${gp.tokenIndex}:${gp.dieIndex}:${gp.value}`;
+            if (nextKey === lastPopupKey && pixiPopup.isVisible()) return;
+            lastPopupKey = nextKey;
+            pixiPopup.show({
+                icon: '🏰',
+                title: tr(activeLang, 'gulTitle'),
+                subtitle: tr(activeLang, 'gulSub'),
+                body: tr(activeLang, 'gulDesc'),
+                rtl,
+                borderColor: 0xffb703,
+                titleColor: 0xffb703,
+                backdropAlpha: 0.82,
+                maxWidth: 540,
+                buttonLayout: 'responsive',
+                buttons: [
+                    {
+                        id: 'gul',
+                        icon: '🏆',
+                        label: tr(activeLang, 'gulEnter'),
+                        sublabel: tr(activeLang, 'gulEnterSub'),
+                        variant: 'primary',
+                        onClick: () => store.confirmGulChoice('gul'),
+                    },
+                    {
+                        id: 'pass',
+                        icon: '🛑',
+                        label: tr(activeLang, 'gulPass'),
+                        sublabel: tr(activeLang, 'gulPassSub'),
+                        variant: 'secondary',
+                        onClick: () => store.confirmGulChoice('pass'),
+                    },
+                ],
+            });
+            return;
+        }
+
+        // 5. Missed Capture Warning / Save Yourself
+        if (snap.skipCapturePrompt) {
+            const sp = snap.skipCapturePrompt;
+            const isAdSave = Boolean(sp.requireAd);
+            const rewardedAdsOn = isRewardedAdsEnabled();
+            const nextKey = `skip:${activeLang}:${sp.seat}:${isAdSave}:${sp.usesRemaining}:${rewardedAdsOn}`;
+            if (nextKey === lastPopupKey && pixiPopup.isVisible()) return;
+            lastPopupKey = nextKey;
+            pixiPopup.show({
+                icon: isAdSave ? '🛡️' : '⚠️',
+                title: tr(activeLang, isAdSave ? 'skipSaveTitle' : 'skipWarnTitle'),
+                badgeText:
+                    isAdSave && typeof sp.usesRemaining === 'number'
+                        ? tr(activeLang, 'skipSavesLeft', { n: String(sp.usesRemaining) })
+                        : undefined,
+                badgeColor: 0x00ff66,
+                body: isAdSave
+                    ? tr(activeLang, rewardedAdsOn ? 'skipSaveBodyAd' : 'skipSaveBodyFree')
+                    : tr(activeLang, 'skipWarnBody'),
+                rtl,
+                borderColor: isAdSave ? 0x00ff66 : 0xfc734d,
+                titleColor: 0xfc734d,
+                backdropAlpha: 0.82,
+                maxWidth: 500,
+                buttonLayout: 'responsive',
+                buttons: [
+                    isAdSave
+                        ? {
+                              id: 'save_ad',
+                              icon: rewardedAdsOn ? '🎬' : '🛡️',
+                              label: tr(activeLang, rewardedAdsOn ? 'skipSaveBtnAd' : 'skipSaveBtnFree'),
+                              variant: 'primary',
+                              onClick: () => store.resolvePenaltySave('save_ad'),
+                          }
+                        : {
+                              id: 'back',
+                              icon: '↩️',
+                              label: tr(activeLang, 'skipGoBack'),
+                              variant: 'secondary',
+                              onClick: () => store.resolvePenaltySave('back'),
+                          },
+                    {
+                        id: 'continue',
+                        icon: '⚠️',
+                        label: tr(activeLang, isAdSave ? 'skipAcceptPenalty' : 'skipContinue'),
+                        variant: 'danger',
+                        onClick: () => store.resolvePenaltySave('continue'),
+                    },
+                ],
+            });
+            return;
+        }
+
+        if (lastPopupKey !== '') {
+            lastPopupKey = '';
+            pixiPopup.hide();
+        }
+    };
+
+    let activeDemoStepSpec: DemoStepSpec | null = null;
+    let sandboxCaptureNotice: string | null = null;
+    let sandboxToastNotice: { id: number; kind: 'info' | 'warn' | 'error'; message: string } | null = null;
+    let sandboxRivalryBanner: {
+        kind: 'dethrone_alert' | 'leader_hit' | 'grudge_hit';
+        icon: string;
+        title: string;
+        message: string;
+    } | null = null;
+    let sandboxNoticeSeq = 1;
+    const applyDemoStepNotices = (step: DemoStepSpec | null, activeLang: string) => {
+        const localized = step ? getDemoStepNoticeText(step.id, activeLang, step.noticeBanner) : undefined;
+        sandboxCaptureNotice = localized?.captureNotice ?? null;
+        sandboxRivalryBanner = localized?.rivalryBanner ?? null;
+        sandboxToastNotice = localized?.toastMessage
+            ? {
+                  id: ++sandboxNoticeSeq,
+                  kind: localized.toastKind || 'info',
+                  message: localized.toastMessage,
+              }
+            : null;
+    };
+    let sandboxHudState: {
+        showProgress: boolean;
+        timerSec: number | null;
+        timerTotalSec: number;
+        timerPhase: 'green' | 'amber' | 'red' | 'auto' | null;
+        wishNums: [number, number] | null;
+        wishState: 'cooldown' | 'ready' | 'used' | null;
+        wishCooldown: number;
+        rivalry: { leaderSeat: number; leaderPct: number; tier: 'normal' | 'heat' | 'dethrone' } | null;
+    } = {
+        showProgress: false,
+        timerSec: null,
+        timerTotalSec: 60,
+        timerPhase: null,
+        wishNums: null,
+        wishState: null,
+        wishCooldown: 0,
+        rivalry: null,
+    };
+    let sandboxTimerTickAccumMs = 0;
+    let sandboxTimerDisplaySec: number | null = null;
+    let sandboxTimerFlashOn = false;
+    const demoHudBounds: Partial<Record<'hud_progress' | 'hud_timer' | 'hud_wish' | 'hud_rivalry', PixiCoachRect>> = {};
+    const plateBoundsCss: Record<number, PixiCoachRect> = {};
+
+    const getDemoHudMetrics = (stageUnit = 1, baseCssPx = 13) => {
+        const sw = Math.max(1, app.screen.width);
+        const sh = Math.max(1, app.screen.height);
+        const recMode = getDevRecordingMode();
+        const uiRes = resolvePixiCanvasResolution(app, recMode.active, recMode.resolution);
+        return computeDemoHudMetrics({
+            sw,
+            sh,
+            resolution: uiRes,
+            setting: getDevUiScaleSetting(),
+            stageUnit,
+            baseCssPx,
+            maxAutoScale: 2.5,
+        });
+    };
+
+    const getDemoHudScaleInfo = () => getDemoHudMetrics(1, 13).resolved;
+
+    const syncDemoHud = () => {
+        if (!isDemoSandbox || dead || demoHudLayer.destroyed) return;
+        for (const child of demoHudLayer.removeChildren()) {
+            try { child.destroy({ children: true }); } catch {}
+        }
+        delete demoHudBounds.hud_progress;
+        delete demoHudBounds.hud_timer;
+        delete demoHudBounds.hud_wish;
+        delete demoHudBounds.hud_rivalry;
+        const {
+            showProgress,
+            timerSec,
+            timerTotalSec,
+            timerPhase,
+            wishNums,
+            wishState,
+            wishCooldown,
+            rivalry,
+        } = sandboxHudState;
+        if (!showProgress && timerSec == null && !wishNums && !rivalry) return;
+        const sw = Math.max(1, app.screen.width);
+        const sh = Math.max(1, app.screen.height);
+        const metrics = getDemoHudMetrics(1, 13);
+        const resolved = metrics.resolved;
+        const scale = resolved.scale;
+        const padX = Math.max(10, Math.round(12 * scale));
+        const padY = Math.max(5, Math.round(6 * scale));
+        const pillH = Math.max(Math.round(resolved.mins.minButtonH * 0.85), Math.round(30 * scale));
+        const fontPx = metrics.stageCssFontPx;
+        const activeHudLang = lang || 'en';
+        const hudRtl = isRtlLang(activeHudLang);
+        const makePill = (
+            key: 'hud_progress' | 'hud_timer' | 'hud_wish' | 'hud_rivalry',
+            textStr: string,
+            bgCol: number,
+            strokeCol: number,
+            px: number | 'center',
+            py: number,
+            textCol = 0xf8fafc,
+        ) => {
+            const label = new Text({
+                text: formatBidiText(textStr, hudRtl),
+                style: {
+                    fontFamily: POPUP_FONT_FAMILY,
+                    fontSize: fontPx,
+                    fontWeight: '800',
+                    fill: textCol,
+                },
+            });
+            label.anchor.set(0.5);
+            const w = Math.min(sw - 16, Math.round(Math.max(88 * scale, label.width + padX * 2)));
+            const h = Math.max(pillH, Math.round(label.height + padY * 2));
+            const rawX = px === 'center' ? sw / 2 - w / 2 : px;
+            const clampedX = Math.max(8, Math.min(sw - w - 8, Math.round(rawX)));
+            const clampedY = Math.max(8, Math.min(sh - h - 8, Math.round(py)));
+            const g = new Graphics();
+            g.roundRect(clampedX, clampedY, w, h, Math.round(h / 2))
+                .fill({ color: bgCol, alpha: 0.94 })
+                .stroke({ width: Math.max(1.5, 2 * scale), color: strokeCol, alpha: 0.95 });
+            if (label.width > w - 14) {
+                label.scale.set(Math.max(0.7, (w - 14) / label.width));
+            }
+            label.position.set(clampedX + w / 2, clampedY + h / 2);
+            demoHudLayer.addChild(g, label);
+            demoHudBounds[key] = { x: clampedX, y: clampedY, width: w, height: h };
+        };
+        if (showProgress) {
+            makePill('hud_progress', getDemoUiText('bonusTurnReady', activeHudLang), 0x1e293b, 0x38bdf8, 12, 12);
+        }
+        if (timerSec != null) {
+            const shownSec = sandboxTimerDisplaySec ?? timerSec;
+            const total = Math.max(1, timerTotalSec || 60);
+            const frac = Math.max(0, Math.min(1, shownSec / total));
+            const effectivePhase =
+                timerPhase === 'green'
+                    ? 'green'
+                    : timerPhase === 'amber'
+                    ? 'amber'
+                    : timerPhase === 'red'
+                    ? (shownSec <= 10 ? 'red' : 'amber')
+                    : (shownSec <= 10 ? 'red' : shownSec <= 25 ? 'amber' : 'green');
+            const ringColor =
+                effectivePhase === 'red'
+                    ? (sandboxTimerFlashOn ? 0xff4d6d : 0xff1e42)
+                    : effectivePhase === 'amber'
+                    ? 0xf59e0b
+                    : 0x22c55e;
+            const ringR = Math.max(24, Math.round(24 * Math.min(1.65, scale)));
+            const ringW = Math.max(4, Math.round(5 * Math.min(1.5, scale)));
+            const badgeText = effectivePhase === 'red' ? `${shownSec}s!` : `${shownSec}s`;
+            const label = new Text({
+                text: badgeText,
+                style: {
+                    fontFamily: POPUP_FONT_FAMILY,
+                    fontSize: fontPx,
+                    fontWeight: '900',
+                    fill: effectivePhase === 'red' && sandboxTimerFlashOn ? 0xffccd5 : 0xf8fafc,
+                },
+            });
+            label.anchor.set(0.5);
+            const cx = Math.round(sw / 2);
+            const cy = Math.max(ringR + 10, Math.round(16 + ringR));
+            const g = new Graphics();
+            if (effectivePhase === 'red') {
+                g.circle(cx, cy, ringR + (sandboxTimerFlashOn ? 7 : 3))
+                    .fill({ color: 0xff1e42, alpha: sandboxTimerFlashOn ? 0.34 : 0.14 });
+            }
+            g.circle(cx, cy, ringR + 2).fill({ color: 0x0f172a, alpha: 0.94 });
+            g.circle(cx, cy, ringR).stroke({ width: ringW, color: 0x334155, alpha: 0.95 });
+            if (frac > 0.01) {
+                const startA = -Math.PI / 2;
+                const endA = startA + Math.PI * 2 * frac;
+                g.arc(cx, cy, ringR, startA, endA).stroke({ width: ringW, color: ringColor, cap: 'round' });
+            }
+            label.position.set(cx, cy);
+            const phaseKey = effectivePhase === 'red' ? 'timerRed' : effectivePhase === 'amber' ? 'timerAmber' : 'timerGreen';
+            const phaseTxt = new Text({
+                text: formatBidiText(getDemoUiText(phaseKey, activeHudLang), hudRtl),
+                style: {
+                    fontFamily: POPUP_FONT_FAMILY,
+                    fontSize: Math.max(fontPx, 12),
+                    fontWeight: '800',
+                    fill: ringColor,
+                },
+            });
+            phaseTxt.anchor.set(0.5);
+            const tagW = Math.round(phaseTxt.width + padX * 1.4);
+            const tagH = Math.max(Math.round(fontPx + 8), Math.round(phaseTxt.height + 6));
+            const tagY = cy + ringR + 6;
+            g.roundRect(cx - tagW / 2, tagY, tagW, tagH, Math.round(tagH / 2))
+                .fill({ color: 0x0f172a, alpha: 0.92 })
+                .stroke({ width: 1.5, color: ringColor, alpha: 0.9 });
+            phaseTxt.position.set(cx, tagY + tagH / 2);
+            demoHudLayer.addChild(g, label, phaseTxt);
+            const left = Math.max(4, Math.min(cx - ringR - 6, cx - tagW / 2));
+            const top = Math.max(4, cy - ringR - 6);
+            const right = Math.min(sw - 4, Math.max(cx + ringR + 6, cx + tagW / 2));
+            const bot = Math.min(sh - 4, tagY + tagH + 4);
+            demoHudBounds.hud_timer = { x: left, y: top, width: Math.max(48, right - left), height: Math.max(48, bot - top) };
+        }
+        if (wishNums) {
+            const py = sh - pillH - 14;
+            if (wishState === 'used') {
+                makePill('hud_wish', getDemoUiText('noMoreWish', activeHudLang), 0x0f172a, 0x64748b, 'center', py, 0x94a3b8);
+            } else if (wishState === 'ready') {
+                makePill('hud_wish', getDemoUiText('wishReady', activeHudLang, { a: wishNums[0], b: wishNums[1] }), 0x2c1404, 0xfc734d, 'center', py, 0xffedd5);
+            } else if (wishState === 'cooldown') {
+                const cd = Math.max(1, wishCooldown || 4);
+                makePill('hud_wish', getDemoUiText('wishWait', activeHudLang, { a: wishNums[0], b: wishNums[1], cd }), 0x1e1b4b, 0xa855f7, 'center', py, 0xe9d5ff);
+            } else {
+                makePill('hud_wish', getDemoUiText('wishLabel', activeHudLang, { a: wishNums[0], b: wishNums[1] }), 0x1e293b, 0xa855f7, 'center', py);
+            }
+        }
+        if (rivalry) {
+            const leaderName = nameOf(rivalry.leaderSeat);
+            const pct = Math.max(0, Math.min(100, Math.round(rivalry.leaderPct)));
+            const isDethrone = rivalry.tier === 'dethrone';
+            const tierKey = isDethrone ? 'tierDethrone' : rivalry.tier === 'heat' ? 'tierHeat' : 'tierRace';
+            const tierLabel = getDemoUiText(tierKey, activeHudLang);
+            const barColor = isDethrone ? 0xff1e42 : rivalry.tier === 'heat' ? 0xf59e0b : 0x38bdf8;
+            const titleTxt = new Text({
+                text: formatBidiText(`${isDethrone ? '🚨' : '🔥'} ${leaderName} ${pct}% • ${tierLabel}`, hudRtl),
+                style: {
+                    fontFamily: POPUP_FONT_FAMILY,
+                    fontSize: fontPx,
+                    fontWeight: '900',
+                    fill: 0xf8fafc,
+                },
+            });
+            titleTxt.anchor.set(0.5, 0);
+            const barW = Math.min(sw - 24, Math.max(Math.round(210 * Math.min(1.6, scale)), Math.round(titleTxt.width + padX * 2)));
+            const trackH = Math.max(8, Math.round(10 * Math.min(1.4, scale)));
+            const boxH = Math.round(titleTxt.height + trackH + padY * 2 + 6);
+            const bx = Math.max(8, Math.min(sw - barW - 8, Math.round(12)));
+            const by = Math.max(8, 12);
+            const g = new Graphics();
+            g.roundRect(bx, by, barW, boxH, 12)
+                .fill({ color: 0x0f172a, alpha: 0.94 })
+                .stroke({ width: 2, color: barColor, alpha: 0.95 });
+            titleTxt.position.set(bx + barW / 2, by + padY);
+            const trackX = bx + padX;
+            const trackW = Math.max(40, barW - padX * 2);
+            const trackY = by + padY + titleTxt.height + 5;
+            g.roundRect(trackX, trackY, trackW, trackH, Math.round(trackH / 2)).fill({ color: 0x334155, alpha: 0.95 });
+            if (pct > 0) {
+                const fillW = Math.max(trackH, Math.round((trackW * pct) / 100));
+                g.roundRect(trackX, trackY, Math.min(trackW, fillW), trackH, Math.round(trackH / 2)).fill({ color: barColor, alpha: 0.98 });
+            }
+            demoHudLayer.addChild(g, titleTxt);
+            demoHudBounds.hud_rivalry = { x: bx, y: by, width: barW, height: boxH };
+        }
+    };
+
+    const syncActivePixiPopup = () => {
+        if (isDemoSandbox) return;
+        runWithDevUiScaleFallback(
+            'ludoScene.syncActivePixiPopup',
+            syncActivePixiPopupInner,
+            { language: store.get().settings.lang || 'en' },
+        );
+        if (
+            pixiPopup.isVisible() ||
+            pixiHowTo.isVisible() ||
+            pixiHistory.isVisible() ||
+            pixiMissions.isVisible() ||
+            pixiPrivacy.isVisible() ||
+            pixiSettings.isVisible() ||
+            pixiSettingsTour.isVisible() ||
+            pixiMusic.isVisible()
+        ) {
+            finishDevWatchdog('popup_open');
+        }
+    };
+
+    const syncActivePixiNotices = () => {
+        if (dead || noticeLayer.destroyed) return;
+        if (isDemoSandbox) {
+            const rtl = isRtlLang(lang || 'en');
+            pixiNotices.update({
+                rtl,
+                adBannerBottomPx: null,
+                captureNotice: sandboxCaptureNotice,
+                rivalryBanner: sandboxRivalryBanner,
+                toastNotice: sandboxToastNotice,
+                offlineNotice: null,
+            });
+            return;
+        }
+        const snap = store.get();
+        const activeLang = snap.settings.lang || 'en';
+        const rtl = isRtlLang(activeLang);
+        const adSession = getActiveAdSession();
+        const adBannerBottomPx =
+            !stage.landscape() && snap.adBannerBound?.visible
+                ? snap.adBannerBound.y + snap.adBannerBound.h
+                : null;
+
+        const devKind = import.meta.env.DEV ? getDevPixiPopupTest() : null;
+        if (devKind && !isModalDevPixiPopupTest(devKind) && !snap.modal && !adSession) {
+            const devState: PixiNoticesState = {
+                rtl,
+                adBannerBottomPx,
+                captureNotice: devKind === 'capture_notice' ? tr(activeLang, 'captureNoticeSingle') : null,
+                rivalryBanner:
+                    devKind === 'rivalry_banner'
+                        ? {
+                              kind: 'dethrone_alert',
+                              icon: '🚨',
+                              title: tr(activeLang, 'rivalryTitleDethrone', {
+                                  target: colorName(activeLang, 0).toUpperCase(),
+                                  pct: '78',
+                              }),
+                              message: `${colorName(activeLang, 0)} is at 78%! Stop the leader before they win!`,
+                          }
+                        : null,
+                toastNotice:
+                    devKind === 'toast_notice'
+                        ? {
+                              id: 1,
+                              kind: 'warn',
+                              message: 'Sample Toast: Capture warning & ad reward status',
+                          }
+                        : null,
+                offlineNotice: devKind === 'offline_notice' ? tr(activeLang, 'offlineNoticeText') : null,
+            };
+            pixiNotices.update(devState);
+            return;
+        }
+
+        const rb =
+            snap.rivalryBanner && !snap.modal && !snap.captureNotice && !snap.skipCapturePrompt
+                ? {
+                      kind: snap.rivalryBanner.kind,
+                      icon: snap.rivalryBanner.icon,
+                      title: snap.rivalryBanner.title,
+                      message: snap.rivalryBanner.message,
+                  }
+                : null;
+        const mpToast = multiplayerClient.toastNotice
+            ? {
+                  id: multiplayerClient.toastNotice.id,
+                  kind: multiplayerClient.toastNotice.kind,
+                  message: multiplayerClient.toastNotice.message,
+              }
+            : null;
+        const mpOffline =
+            multiplayerClient.roomCode && multiplayerClient.offlineNotice
+                ? multiplayerClient.offlineNotice
+                : null;
+
+        pixiNotices.update({
+            rtl,
+            adBannerBottomPx,
+            captureNotice: !snap.modal && !snap.skipCapturePrompt ? snap.captureNotice : null,
+            rivalryBanner: rb,
+            toastNotice: mpToast,
+            offlineNotice: mpOffline,
+        });
+    };
+
     preloadCharacterPortraits();
 
     const isOnline = () => {
+        if (isDemoSandbox) return false;
         return Boolean(
             multiplayerClient.roomCode &&
             multiplayerClient.roomState &&
@@ -194,11 +1409,16 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     };
 
     // ---------------------------------------------------------------- game state
-    const tokens: Tokens = (isOnline() && multiplayerClient.roomState?.tokens)
+    const initialDemoLesson = opts.demoSession ? ACTIVE_DEMO_LESSONS[opts.demoSession.lessonId] : null;
+    const tokens: Tokens = initialDemoLesson
+        ? cloneTokens(initialDemoLesson.initialState.tokens)
+        : (isOnline() && multiplayerClient.roomState?.tokens)
         ? multiplayerClient.roomState.tokens.map((r) => r.slice())
         : newTokens();
     const prevTokenPos: number[][] = tokens.map((r) => r.slice());
-    let current = (isOnline() && multiplayerClient.roomState?.currentTurn !== undefined)
+    let current = initialDemoLesson
+        ? initialDemoLesson.initialState.current
+        : (isOnline() && multiplayerClient.roomState?.currentTurn !== undefined)
         ? multiplayerClient.roomState.currentTurn
         : active.findIndex((a) => a);
     let winner = -1;
@@ -208,17 +1428,20 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     const penalties = [0, 0, 0, 0];
     const wishUsed = [false, false, false, false];
     const wishRollsRemaining: number[] = cfgs.map((c) => (c?.wish ? 4 : 0));
-    const saveTokenUsed = [false, false, false, false];
+    const MAX_SAVE_TOKEN_USES = 2;
+    const saveTokenUsedCount: [number, number, number, number] = [0, 0, 0, 0];
     const penaltySaveUsed = [0, 0, 0, 0];
-    store.patch({ penaltySaveUsedThisMatch: [0, 0, 0, 0] });
-    store.registerSceneTurnHandlers({
-        onToast: (msg, level) => multiplayerClient.showToast(msg, level),
-    });
+    if (!isDemoSandbox) {
+        store.patch({ penaltySaveUsedThisMatch: [0, 0, 0, 0] });
+        store.registerSceneTurnHandlers({
+            onToast: (msg, level) => multiplayerClient.showToast(msg, level),
+        });
+    }
 
     // Track matches played locally for Newcomers (first 3 matches) vs Always/Off setting
-    const matchCount = recordMatchStarted();
-    const captureWarningActive = () => shouldShowCaptureWarning(store.get().settings.captureWarningMode, matchCount);
-    if (matchCount > 3) void preloadRewardedAd('penalty_save');
+    const matchCount = isDemoSandbox ? 1 : recordMatchStarted();
+    const captureWarningActive = () => !isDemoSandbox && shouldShowCaptureWarning(store.get().settings.captureWarningMode, matchCount);
+    if (!isDemoSandbox && matchCount > 3) void preloadRewardedAd('penalty_save');
     let turnCapturePromise = 0;
     let turnCapturesTaken = 0;
     let turnObligation: CaptureObligation | null = null;
@@ -252,6 +1475,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     };
 
     const nameOf = (p: number): string => {
+        if (isDemoSandbox) return getDemoSeatColorName(lang, p);
         const raw = (cfgs[p]?.name || '').trim();
         const n = cleanPlayerName(raw);
         if (!n || DEFAULT_NAMES.includes(n.toLowerCase()) || n === colorName(lang, p)) return colorName(lang, p);
@@ -269,6 +1493,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     };
 
     const isAI = (p: number) => {
+        if (isDemoSandbox) return !!cfgs[p]?.ai;
         if (isOnline()) {
             return !!multiplayerClient.roomState?.players[p]?.isAI;
         }
@@ -327,10 +1552,10 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     let lastWinnerTriggered = -1;
     let winAnimationPending = false;
     let winAnimationStartMs = 0;
-    let scenePaused = store.get().paused;
+    let scenePaused = isDemoSandbox ? false : store.get().paused;
     let pausedAtMs = scenePaused ? Date.now() : 0;
     const sceneStartedAt = store.get().matchStartedAt ?? Date.now();
-    if (!store.get().matchStartedAt) {
+    if (!isDemoSandbox && !store.get().matchStartedAt) {
         store.patch({ matchStartedAt: sceneStartedAt });
     }
 
@@ -712,6 +1937,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     }
 
     function publish() {
+        if (isDemoSandbox) return;
         const rivalry = evaluateRivalryState(tokens, -1, active);
         store.patch({
             progress: [0, 1, 2, 3].map((p) => (active[p] ? percent(tokens, p) : 0)),
@@ -845,7 +2071,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const sw = Math.max(1, app.screen.width);
         const sh = Math.max(1, app.screen.height);
         const u = Math.max(0.01, stage.unit());
-        bgFill.clear().rect(-80, -80, W + 160, H + 160).fill(BG_BASE[store.get().settings.bg]);
+        syncBgFill(store.get().settings.bg, W, H);
         let adVisible = false;
 
         const minGap150 = Math.ceil(150 / u);
@@ -981,25 +2207,28 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             adRect = { x: 0, y: 0, w: adW, h: adH };
             adVisible = (bottomClickableTop - (baseBoardTop + 48)) >= 180;
         }
-        const frameEl = document.getElementById('app-frame');
-        frameEl?.style.setProperty('--colx', String(colX));
-        frameEl?.style.setProperty('--colw', String(colW));
-        frameEl?.style.setProperty('--board-cx', `${Math.round((boardRect.x + boardRect.w / 2) * u)}px`);
-        frameEl?.style.setProperty('--land-board-left', `${landBoardLeftPx}px`);
-        frameEl?.style.setProperty('--land-board-top', `${landBoardTopPx}px`);
-        frameEl?.style.setProperty('--land-board-h', `${landBoardHPx}px`);
-        frameEl?.style.setProperty('--portrait-timer-top', `${portraitTimerTopPx}px`);
-        frameEl?.style.setProperty('--wish-top', `${wishTopPx}px`);
-        store.patch({
-            adBannerBound: {
-                x: Math.round(adRect.x * u),
-                y: Math.round(adRect.y * u),
-                w: Math.round(adRect.w * u),
-                h: Math.round(adRect.h * u),
-                visible: adVisible,
-            },
-        });
+        if (!isDemoSandbox) {
+            const frameEl = document.getElementById('app-frame');
+            frameEl?.style.setProperty('--colx', String(colX));
+            frameEl?.style.setProperty('--colw', String(colW));
+            frameEl?.style.setProperty('--board-cx', `${Math.round((boardRect.x + boardRect.w / 2) * u)}px`);
+            frameEl?.style.setProperty('--land-board-left', `${landBoardLeftPx}px`);
+            frameEl?.style.setProperty('--land-board-top', `${landBoardTopPx}px`);
+            frameEl?.style.setProperty('--land-board-h', `${landBoardHPx}px`);
+            frameEl?.style.setProperty('--portrait-timer-top', `${portraitTimerTopPx}px`);
+            frameEl?.style.setProperty('--wish-top', `${wishTopPx}px`);
+            store.patch({
+                adBannerBound: {
+                    x: Math.round(adRect.x * u),
+                    y: Math.round(adRect.y * u),
+                    w: Math.round(adRect.w * u),
+                    h: Math.round(adRect.h * u),
+                    visible: adVisible,
+                },
+            });
+        }
         buildUi();
+        if (isDemoSandbox) syncDemoHud();
         lastSig = '';
     }
 
@@ -1038,8 +2267,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         return resolveMatchSeatTokenKind(
             st.settings.tokenStyle,
             p,
-            st.players.map((pl) => !!pl.ai),
-            st.gameId,
+            isDemoSandbox ? cfgs.map((pl) => !!pl.ai) : st.players.map((pl) => !!pl.ai),
+            isDemoSandbox ? 0 : st.gameId,
         );
     };
 
@@ -1057,10 +2286,20 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         shG.ellipse(0, 0, rx, ry).fill({ color: 0x000000, alpha: 0.38 });
     };
 
-    const paintTurnRing = (ringG: Graphics, seatIdx: number, mode: 'classic' | 'custom' | 'flash', movable = false) => {
+    const paintTurnRing = (ringG: Graphics, seatIdx: number, mode: 'classic' | 'custom' | 'flash' | 'pedestal', movable = false) => {
         ringG.clear();
         if (mode === 'flash') {
             ringG.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.08, color: 0xff2a2a, alpha: 0.96 });
+        } else if (mode === 'pedestal') {
+            const seatColor = COLORS[seatIdx];
+            const brightSeat = mix(seatColor, 0xffffff, 0.44);
+            const rx = movable ? 0.60 : 0.54;
+            const ry = rx * 0.43;
+            ringG.ellipse(0, 0, rx, ry)
+                .fill({ color: seatColor, alpha: movable ? 0.38 : 0.30 })
+                .stroke({ width: movable ? 0.075 : 0.058, color: brightSeat, alpha: 0.96 });
+            ringG.ellipse(0, 0, rx * 0.72, ry * 0.72)
+                .stroke({ width: 0.03, color: shade(seatColor, 0.42), alpha: 0.78 });
         } else if (mode === 'custom') {
             const seatColor = COLORS[seatIdx];
             const brightSeat = mix(seatColor, 0xffffff, 0.38);
@@ -1072,7 +2311,10 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 .fill({ color: seatColor, alpha: movable ? 0.42 : 0.30 })
                 .stroke({ width: movable ? 0.08 : 0.055, color: brightSeat, alpha: movable ? 0.98 : 0.86 });
         } else {
-            ringG.ellipse(0, 0, 0.62, 0.26).stroke({ width: 0.08, color: 0xffffff, alpha: 0.95 });
+            const seatColor = COLORS[seatIdx];
+            ringG.ellipse(0, 0, 0.62, 0.26)
+                .fill({ color: seatColor, alpha: 0.26 })
+                .stroke({ width: 0.08, color: 0xffffff, alpha: 0.95 });
         }
         ringG.tint = 0xffffff;
     };
@@ -1171,12 +2413,32 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             c.eventMode = 'static';
             c.cursor = 'pointer';
             c.interactiveChildren = false; // hitArea receives taps directly without child interception
-            c.hitArea = new Circle(0, -0.65, 1.4);
+            c.hitArea = new Circle(0, getTokenVisualCenterNorm(initKind), 0.62);
             const shadow = new Graphics();
             paintTokenShadow(shadow, p, initKind);
             const ring = new Graphics();
             paintTurnRing(ring, p, initRingMode, false);
             ring.visible = false;
+            const arrowG = new Graphics();
+            arrowG.eventMode = 'none';
+            arrowG.visible = false;
+            const badgeC = new Container();
+            badgeC.eventMode = 'none';
+            badgeC.interactiveChildren = false;
+            badgeC.visible = false;
+            const badgeBg = new Graphics();
+            const badgeTxt = new Text({
+                text: '×2',
+                style: {
+                    fontFamily: 'Arial Black, Impact, system-ui, sans-serif',
+                    fontSize: 12,
+                    fontWeight: '900',
+                    fill: 0xffffff,
+                    stroke: { color: 0x0f172a, width: 2.5 },
+                },
+            });
+            badgeTxt.anchor.set(0.5);
+            badgeC.addChild(badgeBg, badgeTxt);
             const [bx, by] = boardPos(p, IN_BASE, t);
             const [initWx, initWy] = computeTokenWorldDir(p, tokens[p][t], t, null);
             const initProj = projectTokenScreenFacing(bx, by, initWx, initWy);
@@ -1189,6 +2451,13 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 charSprite,
                 shadow,
                 ring,
+                arrowG,
+                badgeC,
+                badgeBg,
+                badgeTxt,
+                collapsed: false,
+                badgeCount: 1,
+                crowdScale: 1,
                 vx: bx,
                 vy: by,
                 vz: 0,
@@ -1254,9 +2523,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             }
 
             c.visible = shadow.visible = active[p];
-            c.on('pointertap', () => onTokenTap(v));
+            c.on('pointertap', (ev) => onTokenTap(resolveTappedPlayerToken(v, ev)));
             shadowLayer.addChild(shadow, ring);
-            tokenLayer.addChild(c);
+            tokenLayer.addChild(c, badgeC, arrowG);
             views[p].push(v);
         }
     }
@@ -1640,11 +2909,14 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const styleSwitched = tokenSig !== lastRenderedTokenSig;
         if (styleSwitched) lastRenderedTokenSig = tokenSig;
 
-        // stacking offsets for tokens sharing a square
+        // Screen-aligned staggered stacking offsets & overcrowded multi-seat collapsing
         const groups = new Map<string, TokView[]>();
         for (let p = 0; p < 4; p++) {
             if (!active[p]) continue;
             for (const v of views[p]) {
+                v.collapsed = false;
+                v.badgeCount = 1;
+                v.crowdScale = 1;
                 if (v.tween) continue;
                 const [x, y] = boardPos(p, tokens[p][v.t], v.t);
                 v.vx = x;
@@ -1658,9 +2930,35 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 }
             }
         }
-        const off = new Map<TokView, number>();
+        interface SlotAssignment {
+            worldOffX: number;
+            worldOffY: number;
+            scale: number;
+            collapsed: boolean;
+            badgeCount: number;
+            groupVisibleCount: number;
+        }
+        const slotMap = new Map<TokView, SlotAssignment>();
         groups.forEach((arr) => {
-            if (arr.length > 1) arr.forEach((v, i) => off.set(v, (i - (arr.length - 1) / 2) * 0.3));
+            if (arr.length <= 1) return;
+            const slots = computeCrowdedSquareSlots(
+                arr.map((v) => ({ seat: v.p, tok: v.t, movable: v.movable })),
+                current,
+                yaw,
+            );
+            let groupVisibleCount = 0;
+            for (const s of slots) if (!s.collapsed) groupVisibleCount++;
+            arr.forEach((v, i) => {
+                const s = slots[i];
+                slotMap.set(v, {
+                    worldOffX: s.worldOffX,
+                    worldOffY: s.worldOffY,
+                    scale: s.scale,
+                    collapsed: s.collapsed,
+                    badgeCount: s.badgeCount,
+                    groupVisibleCount,
+                });
+            });
         });
 
         const dtSec = Math.max(0.001, dt / 1000);
@@ -1668,20 +2966,35 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const settleRate = 1 - Math.exp(-12 * dtSec);
 
         for (let p = 0; p < 4; p++) {
-            if (!active[p]) continue;
+            if (!active[p]) {
+                for (const v of views[p]) {
+                    v.c.visible = false;
+                    v.shadow.visible = false;
+                    v.ring.visible = false;
+                    v.arrowG.visible = false;
+                    v.badgeC.visible = false;
+                }
+                continue;
+            }
             const seatKind = seatTokenKind(p);
             const seatGender = resolveHumanGender(p);
+            const seatIsHuman = isHumanTokenKind(seatKind);
+            const hitCenterY = getTokenVisualCenterNorm(seatKind);
 
             for (const v of views[p]) {
-                const o = off.get(v) || 0;
-                const targetX = v.vx + o;
-                const targetY = v.vy;
+                const slot = !v.tween ? slotMap.get(v) : undefined;
+                v.collapsed = !!slot?.collapsed;
+                v.badgeCount = slot ? slot.badgeCount : 1;
+                const crowd = slot ? slot.scale : 1;
+                v.crowdScale = crowd;
+                const targetX = v.vx + (slot ? slot.worldOffX : 0);
+                const targetY = v.vy + (slot ? slot.worldOffY : 0);
 
                 if (v.tween) {
                     v.renderX = targetX;
                     v.renderY = targetY;
                 } else {
-                    // Smoothly walk/settle into stacked offset positions so animals/humans step rather than snap!
+                    // Smoothly walk/settle into staggered offset positions so animals/humans step rather than snap!
                     v.renderX += (targetX - v.renderX) * settleRate;
                     v.renderY += (targetY - v.renderY) * settleRate;
                 }
@@ -1718,7 +3031,23 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     );
                 }
 
-                const crowd = o !== 0 ? 0.82 : 1;
+                if (v.collapsed) {
+                    v.c.visible = false;
+                    v.shadow.visible = false;
+                    v.ring.visible = false;
+                    v.arrowG.visible = false;
+                    v.badgeC.visible = false;
+                    continue;
+                }
+                v.c.visible = true;
+                v.shadow.visible = true;
+
+                // Tighten hitArea on crowded squares so front pawns don't capture back-token clicks
+                if (v.c.hitArea instanceof Circle) {
+                    v.c.hitArea.y = hitCenterY;
+                    v.c.hitArea.radius = crowd < 1 ? 0.44 : 0.60;
+                }
+
                 const pr = P(v.renderX, v.renderY, v.vz);
                 const gr = P(v.renderX, v.renderY, 0);
                 const isCustom = seatKind !== 'default';
@@ -1850,7 +3179,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     if (v.c.skew) {
                         v.c.skew.set(seatKind === 'default' ? v.skidLean * 0.35 : 0, 0);
                     }
-                    v.c.zIndex = -gr.d * 100 + (v.tween ? 500 : 0);
+                    const groupBias = slot && slot.groupVisibleCount > 1 && p === current && v.movable ? 6 : 0;
+                    v.c.zIndex = -gr.d * 100 + (v.tween ? 500 : 0) + groupBias;
                 }
                 if (v.shadow?.position) v.shadow.position.set(gr.x + offX * 0.5, gr.y + offY * 0.5);
                 const shAirScale = isCustom
@@ -1858,25 +3188,27 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     : (1 - Math.min(0.5, v.vz * 0.25));
                 if (v.shadow?.scale) v.shadow.scale.set(S * gr.k * crowd * TOKEN_SIZE_SCALE * shAirScale * sxMult, S * gr.k * crowd * TOKEN_SIZE_SCALE * shAirScale);
 
-                // Seat color indicator + 360° directional path chevron stays strictly anchored ON THE BOARD SQUARE (NEVER carried by moving tokens!)
+                // Seat color indicator + pedestal ring + 360° directional path chevron anchored ON THE BOARD SQUARE
                 const isMarvel = isCustom && isMarvelHeroKind(seatKind);
+                const onTile = tokens[p][v.t] >= 0 && tokens[p][v.t] < HOME;
                 const onSquarePad = isCustom && tokens[p][v.t] < HOME;
+                const classicCrowdedPedestal = !isCustom && onTile && crowd < 1;
                 const sqAnchorX = v.tween && v.tween.pts.length > 0 ? v.tween.pts[0][0] : targetX;
                 const sqAnchorY = v.tween && v.tween.pts.length > 0 ? v.tween.pts[0][1] : targetY;
                 const sqGr = P(sqAnchorX, sqAnchorY, 0);
                 const marvelAuraActive = isMarvel && v.flash <= 0 && (v.movable || onSquarePad);
                 const customPadActive = isCustom && !isMarvel && v.flash <= 0 && (v.movable || onSquarePad);
-                const targetRingMode: 'classic' | 'custom' | 'flash' =
-                    v.flash > 0 ? 'flash' : (isCustom ? 'custom' : 'classic');
+                const targetRingMode: 'classic' | 'custom' | 'flash' | 'pedestal' =
+                    v.flash > 0 ? 'flash' : (isCustom ? 'custom' : (classicCrowdedPedestal && !v.movable ? 'pedestal' : 'classic'));
                 if (marvelAuraActive) {
                     drawMarvelHeroGroundAura(v.ring, COLORS[p], timeSec, v.movable, false, v.facingRad);
                     v.ring.tint = 0xffffff;
                     v.ringMode = undefined;
                 } else if (customPadActive) {
-                    drawAnimalGroundAura(v.ring, COLORS[p], v.facingRad, v.movable);
+                    drawAnimalGroundAura(v.ring, COLORS[p], v.facingRad, v.movable, seatIsHuman);
                     v.ring.tint = 0xffffff;
                     v.ringMode = undefined;
-                } else if (v.ringMode !== targetRingMode || styleSwitched) {
+                } else if (v.ringMode !== targetRingMode || styleSwitched || targetRingMode === 'pedestal') {
                     paintTurnRing(v.ring, p, targetRingMode, v.movable);
                     v.ringMode = targetRingMode;
                 }
@@ -1889,15 +3221,59 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                         : baseRingScale;
                 if (v.ring?.position) v.ring.position.set(sqGr.x, sqGr.y);
                 if (v.ring?.scale) v.ring.scale.set(ringScale);
-                v.ring.visible = v.movable || v.flash > 0 || onSquarePad;
+                v.ring.visible = v.movable || v.flash > 0 || onSquarePad || classicCrowdedPedestal;
                 if (v.flash > 0) {
                     v.ring.alpha = 0.5 + 0.5 * Math.sin(now / 90);
                 } else if (marvelAuraActive || customPadActive) {
                     v.ring.alpha = v.movable ? 0.88 + 0.12 * ringPulse : 0.72;
                 } else if (targetRingMode === 'custom') {
                     v.ring.alpha = v.movable ? 0.74 + 0.26 * ringPulse : 0.72;
+                } else if (targetRingMode === 'pedestal') {
+                    v.ring.alpha = 0.86;
                 } else {
                     v.ring.alpha = 0.6 + 0.4 * Math.sin(now / 160);
+                }
+
+                // Crisp seat-colored "×N" badge on overcrowded multi-seat representative token
+                const showBadge = v.badgeCount >= 2 && !v.tween;
+                if (showBadge) {
+                    const label = `×${v.badgeCount}`;
+                    if (v.badgeTxt.text !== label) v.badgeTxt.text = label;
+                    const sc = Math.max(0.75, Math.min(1.25, (S * pr.k) / 36));
+                    const chipW = Math.round(22 * sc);
+                    const chipH = Math.round(15 * sc);
+                    const fontPx = Math.max(10, Math.round(11 * sc));
+                    if (v.badgeTxt.style.fontSize !== fontPx) {
+                        v.badgeTxt.style.fontSize = fontPx;
+                    }
+                    v.badgeBg.clear()
+                        .roundRect(-chipW / 2, -chipH / 2, chipW, chipH, Math.round(chipH / 2))
+                        .fill({ color: shade(COLORS[p], 0.32), alpha: 0.96 })
+                        .stroke({ width: Math.max(1.5, 1.8 * sc), color: mix(COLORS[p], 0xffffff, 0.52), alpha: 0.98 });
+                    v.badgeC.position.set(
+                        pr.x + baseScale * 0.34,
+                        pr.y - baseScale * 0.86 - bounce * S * pr.k,
+                    );
+                    v.badgeC.zIndex = v.c.zIndex + 7;
+                    v.badgeC.visible = true;
+                } else {
+                    v.badgeC.visible = false;
+                }
+
+                // Watertight extruded studio-lit 3D beveled downward-pointing arrow above EVERY movable token
+                const showArrow = v.movable && !v.tween && p === current && !isAI(p);
+                if (showArrow) {
+                    const hoverBob = 0.08 * Math.sin(timeSec * 4.4 + v.phase);
+                    const arrowZ = v.vz + getTokenHeadClearance(seatKind) + bounce + hoverBob;
+                    const ap = P(v.renderX, v.renderY, arrowZ);
+                    const arrowScale = S * ap.k * TOKEN_SIZE_SCALE * (0.86 + 0.14 * crowd);
+                    drawMovableArrow3D(v.arrowG, COLORS[p], timeSec, v.phase);
+                    v.arrowG.position.set(ap.x, ap.y);
+                    v.arrowG.scale.set(arrowScale);
+                    v.arrowG.zIndex = v.c.zIndex + 9;
+                    v.arrowG.visible = true;
+                } else {
+                    v.arrowG.visible = false;
                 }
             }
         }
@@ -1910,28 +3286,37 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const c = new Container();
         const g = new Graphics();
         // 0.75x name font size (19 instead of 25) with stroke
-        const txt = new Text({ text: '', style: { fontFamily: 'Arial Black, Impact, sans-serif', fontSize: 19, fontWeight: '900', fill: 0xffffff, stroke: { color: 0x1a1a1a, width: 4 }, letterSpacing: 0.75 } });
+        const txt = new Text({
+            text: '',
+            style: {
+                fontFamily: isDemoSandbox ? POPUP_FONT_FAMILY : 'Arial Black, Impact, sans-serif',
+                fontSize: 19,
+                fontWeight: '900',
+                fill: 0xffffff,
+                stroke: { color: 0x1a1a1a, width: 4 },
+                letterSpacing: 0.75,
+            },
+        });
         txt.anchor.set(0.5);
         c.addChild(g, txt);
-        c.eventMode = 'static';
-        c.cursor = 'pointer';
+        c.eventMode = isDemoSandbox ? 'none' : 'static';
+        c.cursor = isDemoSandbox ? 'default' : 'pointer';
         c.on('pointertap', () => {
-            if (platesAlpha > 0.7) store.patch({ modal: `profile:${p}` as const });
+            if (!isDemoSandbox && platesAlpha > 0.7) store.patch({ modal: `profile:${p}` as const });
         });
         c.visible = active[p];
         plateLayer.addChild(c);
         plates.push({ c, g, txt });
     }
-    function drawPlate(p: number, w: number) {
+    function drawPlate(p: number, w: number, h = 34.5) {
         const { g } = plates[p];
         g.clear();
-        // 0.75x height: 34.5 (was 46)
-        const h = 34.5;
-        const cornerR = 9;
-        const shadowOffset = 5.25;
+        const scaleRatio = h / 34.5;
+        const cornerR = Math.round(9 * Math.min(1.5, scaleRatio));
+        const shadowOffset = Math.round(5.25 * Math.min(1.5, scaleRatio) * 100) / 100;
         g.roundRect(-w / 2, -h / 2 + shadowOffset, w, h, cornerR).fill(shade(COLORS[p], 0.45));
-        g.roundRect(-w / 2, -h / 2, w, h, cornerR).fill(COLORS[p]).stroke({ width: 2.25, color: shade(COLORS[p], 0.6) });
-        g.roundRect(-w / 2 + 5, -h / 2 + 3, w - 10, 9, 4.5).fill({ color: 0xffffff, alpha: 0.25 });
+        g.roundRect(-w / 2, -h / 2, w, h, cornerR).fill(COLORS[p]).stroke({ width: 2.25 * Math.min(1.4, scaleRatio), color: shade(COLORS[p], 0.6) });
+        g.roundRect(-w / 2 + 5, -h / 2 + 3, Math.max(8, w - 10), Math.round(9 * Math.min(1.5, scaleRatio)), 4.5).fill({ color: 0xffffff, alpha: 0.25 });
     }
     interface PlateMeta {
         seatIdx: number;
@@ -1984,17 +3369,59 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const top = Math.min(c0.y, c1.y, c2.y, c3.y);
         const bottom = Math.max(P(0, 15, -0.7).y, P(15, 15, -0.7).y, c0.y, c1.y, c2.y, c3.y);
         const midY = (top + bottom) / 2;
-        const u = stage.unit();
+        const u = Math.max(0.01, stage.unit());
+        const demoHudScale = isDemoSandbox ? getDemoHudScaleInfo() : null;
         const nextBounds: NameplateBound[] = [];
         plateMetas.length = 0;
         for (let p = 0; p < 4; p++) {
             const pl = plates[p];
             if (!active[p] || !pl.txt || pl.txt.destroyed) continue;
+            const name = plateName(p);
+            const plateFmt = isDemoSandbox
+                ? resolveDemoBoardBidiText(name, lang, 0.75)
+                : resolveBoardBidiText(name, lang, 0.75, 'Arial Black, Impact, sans-serif');
+            if (pl.txt.text !== plateFmt.text) {
+                pl.txt.text = plateFmt.text;
+            }
+            if (pl.txt.style.letterSpacing !== plateFmt.letterSpacing) {
+                pl.txt.style.letterSpacing = plateFmt.letterSpacing;
+            }
+            if (pl.txt.style.fontFamily !== plateFmt.fontFamily) {
+                pl.txt.style.fontFamily = plateFmt.fontFamily;
+            }
+            // 0.75x name size: 14 / 16 / 19 instead of 18 / 21 / 25
+            const baseSize = Math.round((name.length > 10 ? 18 : name.length > 7 ? 21 : 25) * 0.75);
+            let size = baseSize;
+            let w = 132;
+            let h = 34.5;
+            if (demoHudScale) {
+                const pm = getDemoHudMetrics(u, baseSize);
+                size = pm.designFontPx;
+                const strokeW = Math.max(4, Math.round(size * 0.22));
+                pl.txt.style.stroke = { color: 0x1a1a1a, width: strokeW };
+            }
+            if (pl.txt.style.fontSize !== size) pl.txt.style.fontSize = size;
+            if (demoHudScale) {
+                h = Math.max(34.5, Math.round(size * 1.85));
+                w = Math.max(132, Math.round(pl.txt.width + Math.max(24, size * 1.15)));
+            } else if (plateFmt.hasRtl) {
+                const maxInnerW = w - 12;
+                const rawW = pl.txt.scale.x > 0 ? pl.txt.width / pl.txt.scale.x : pl.txt.width;
+                const fitScale = rawW > maxInnerW ? Math.max(0.55, maxInnerW / rawW) : 1;
+                if (Math.abs(pl.txt.scale.x - fitScale) > 0.01) {
+                    pl.txt.scale.set(fitScale);
+                }
+            } else if (pl.txt.scale.x !== 1 || pl.txt.scale.y !== 1) {
+                pl.txt.scale.set(1);
+            }
             const b = P(BASE_CENTER[p][0], BASE_CENTER[p][1]);
             const above = b.y < midY;
-            const padX = stage.landscape() ? 80 : 92;
+            const padX = Math.max(stage.landscape() ? 80 : 92, Math.round(w / 2 + 8));
             const px = Math.max(padX, Math.min(stage.designWidth() - padX, b.x));
-            const py = above ? top - (stage.landscape() ? 26 : 22) : bottom + 28;
+            const rawPy = above ? top - Math.max(stage.landscape() ? 26 : 22, Math.round(h * 0.76)) : bottom + Math.max(28, Math.round(h * 0.8));
+            const py = isDemoSandbox
+                ? Math.max(h / 2 + 6, Math.min(stage.designHeight() - h / 2 - 6, rawPy))
+                : rawPy;
             if (pl.c?.position) {
                 pl.c.position.set(px, py);
             }
@@ -2005,34 +3432,30 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 wy: invPlate.ok ? invPlate.y : BASE_CENTER[p][1],
                 x: px,
                 y: py,
-                w: 132,
-                h: 34.5,
+                w,
+                h,
                 above,
             });
-            const name = plateName(p);
-            if (pl.txt.text !== name) {
-                pl.txt.text = name;
-            }
-            // 0.75x name size: 14 / 16 / 19 instead of 18 / 21 / 25
-            const size = Math.round((name.length > 10 ? 18 : name.length > 7 ? 21 : 25) * 0.75);
-            if (pl.txt.style.fontSize !== size) pl.txt.style.fontSize = size;
-            const w = 132;
-            const h = 34.5;
-            drawPlate(p, w);
+            drawPlate(p, w, h);
             pl.c.alpha = platesAlpha;
             if (platesAlpha > 0.7) {
+                const bx = Math.round((px - w / 2) * u);
+                const by = Math.round((py - h / 2) * u);
+                const bw = Math.round(w * u);
+                const bh = Math.round(h * u);
+                plateBoundsCss[p] = { x: bx, y: by, width: bw, height: bh };
                 nextBounds.push({
                     seatIdx: p,
-                    x: Math.round((px - w / 2) * u),
-                    y: Math.round((py - h / 2) * u),
-                    w: Math.round(w * u),
-                    h: Math.round(h * u),
+                    x: bx,
+                    y: by,
+                    w: bw,
+                    h: bh,
                     angleDeg: 0,
                 });
             }
         }
         const sig = nextBounds.map((nb) => `${nb.seatIdx}:${Math.round(nb.x / 2)},${Math.round(nb.y / 2)},${Math.round(nb.w / 2)},${Math.round(nb.h / 2)}`).join('|');
-        if (sig !== lastPublishedPlatesSig) {
+        if (!isDemoSandbox && sig !== lastPublishedPlatesSig) {
             lastPublishedPlatesSig = sig;
             store.patch({ nameplateBounds: nextBounds });
         }
@@ -2049,9 +3472,6 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     let adG: Graphics;
     let diceTrayC: Container;
     let diceTrayG: Graphics;
-    let sumC: Container;
-    let sumG: Graphics;
-    let sumTxt: Text;
 
     function buildUi() {
         if (!uiBuilt) {
@@ -2061,12 +3481,13 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             dieG.length = 0;
             let lastDieTap = 0;
             const triggerDieTap = (dieIdx: number) => {
+                if (isDemoSandbox) return;
                 const t = performance.now();
                 if (t - lastDieTap < 200) return;
                 lastDieTap = t;
                 onDieTap(dieIdx);
             };
-            bus.roll = () => triggerDieTap(0);
+            if (!isDemoSandbox) bus.roll = () => triggerDieTap(0);
 
             // Generous clickable tray beneath both dice
             diceTrayC = new Container();
@@ -2092,23 +3513,6 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 dieC.push(c);
                 dieG.push(g);
             }
-
-            // Combined sum selector button shown between the two dice when the Lone Token combined move is legal
-            sumC = new Container();
-            sumG = new Graphics();
-            sumG.eventMode = 'none';
-            sumTxt = new Text({
-                text: '',
-                style: { fontFamily: 'Arial, sans-serif', fontSize: 13, fontWeight: '900', fill: 0xffffff },
-            });
-            sumTxt.anchor.set(0.5);
-            sumTxt.eventMode = 'none';
-            sumC.addChild(sumG, sumTxt);
-            sumC.eventMode = 'static';
-            sumC.cursor = 'pointer';
-            sumC.visible = false;
-            sumC.on('pointertap', () => triggerDieTap(2));
-            uiLayer.addChild(sumC);
             // Central HOME text on board surface layer (strictly UNDER board dice & tokens!)
             boardHomeLayer.removeChildren();
             homeCenterTxt = new Text({
@@ -2159,16 +3563,24 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 dieC[i].hitArea = new Circle(0, 0, diceSize * (isLand ? 1.35 : 0.88));
             }
         }
-        if (sumC) {
-            sumC.scale.set(0.75);
-            sumC.position.set(
-                (diceCX[0] + diceCX[1]) / 2,
-                isLand ? diceCY + diceSize * 0.72 : diceCY,
-            );
-            sumC.hitArea = new Rectangle(-44, -16, 88, 32);
-        }
         if (turnTxt && !turnTxt.destroyed) {
-            turnTxt.position.set(diceCX[0] / 2 + diceCX[1] / 2, turnY);
+            let ty = turnY;
+            if (isDemoSandbox) {
+                const u = Math.max(0.01, stage.unit());
+                const tm = getDemoHudMetrics(u, 13);
+                const designFont = tm.designFontPx;
+                if (turnTxt.style.fontSize !== designFont) {
+                    turnTxt.style.fontSize = designFont;
+                    turnTxt.style.stroke = { color: 0x000000, width: Math.max(2.5, Math.round(designFont * 0.22)) };
+                }
+                turnTxt.style.wordWrap = true;
+                turnTxt.style.wordWrapWidth = Math.max(140, stage.designWidth() - 28);
+                turnTxt.style.align = 'center';
+                const extraGap = Math.max(0, Math.round((designFont - 13) * 0.72));
+                ty = Math.max(designFont, turnY - extraGap);
+            }
+            const tx = Math.max(80, Math.min(stage.designWidth() - 80, diceCX[0] / 2 + diceCX[1] / 2));
+            turnTxt.position.set(tx, ty);
         }
         for (let i = 0; i < 2; i++) {
             const t = chatTxt[i];
@@ -2183,6 +3595,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         if (adG) {
             adG.clear();
         }
+        pixiPopup.resize();
     }
 
     function drawDice(now: number) {
@@ -2195,12 +3608,18 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             diceTrayG.clear();
         }
 
+        const combinedAvail =
+            !!waitChoice &&
+            !diceUsed[0] &&
+            !diceUsed[1] &&
+            legalCombinedSprintMoves(tokens, current, dice, diceUsed, active).length > 0;
+
         for (let i = 0; i < 2; i++) {
             const used = diceUsed[i];
-            const hasLegalForDie = !waitChoice || optionsNow.some((m) => m.die === i);
+            const hasLegalForDie = !waitChoice || optionsNow.some((m) => m.die === i) || (!used && combinedAvail);
             const choosingDie = !!waitChoice && !used && hasLegalForDie && !dieConfirmed && isMyTurn;
             const pulse = (rollingIdle || dieFlash > 0 ? 1 + 0.08 * Math.sin(now / 160) : 1) * (choosingDie ? 1 + 0.04 * Math.sin(now / 220) : 1);
-            const sel = !used && hasLegalForDie && (selDie === i || selDie === 2) && !!waitChoice;
+            const sel = !used && hasLegalForDie && (selDie === i || selDie === 2 || (combinedAvail && !dieConfirmed)) && !!waitChoice;
             const dimDice = !isMyTurn || (used && !waitRoll) || (!!waitChoice && !used && !hasLegalForDie);
             if (dieG[i]) {
                 drawDie(dieG[i], diceSize, dice[i], diceColor, current === 2 ? 0x2a2a2a : 0xffffff, {
@@ -2211,20 +3630,6 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             }
             if (dieC[i]?.scale) {
                 dieC[i].scale.set(pulse);
-            }
-        }
-        if (sumC && sumG && sumTxt) {
-            const hasCombined = !!waitChoice && isMyTurn && !diceUsed[0] && !diceUsed[1] && optionsNow.some((m) => m.die === 2);
-            sumC.visible = hasCombined;
-            if (hasCombined) {
-                const activeSum = selDie === 2;
-                const total = dice[0] + dice[1];
-                sumTxt.text = `USE ${total}`;
-                sumTxt.style.fill = 0xffffff;
-                sumG.clear()
-                    .roundRect(-42, -13, 84, 26, 13)
-                    .fill({ color: activeSum ? 0x16a34a : 0x14532d, alpha: 0.96 })
-                    .stroke({ width: activeSum ? 2.5 : 1.5, color: 0x4ade80, alpha: 0.96 });
             }
         }
         if (dieFlash > 0) dieFlash = Math.max(0, dieFlash - 16);
@@ -2256,7 +3661,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         return { x: cx, y: cy };
     }
     function syncHand() {
-        if (dead || (isOnline() && multiplayerClient.myPlayerIndex !== current) || isAI(current) || winner >= 0) {
+        if (isDemoSandbox || dead || (isOnline() && multiplayerClient.myPlayerIndex !== current) || isAI(current) || winner >= 0) {
             handTarget = null;
         } else if (waitRoll) {
             handTarget = dieCenter(0); // any die starts the roll
@@ -2264,10 +3669,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         } else if (waitChoice) {
             const usable = optionsNow.filter((m) => m.die === selDie);
             const targetDieIdx = selDie === 2 ? 0 : selDie;
-            if (!dieConfirmed) {
-                handTarget = selDie === 2 && sumC?.visible
-                    ? { x: sumC.position.x, y: sumC.position.y }
-                    : dieCenter(targetDieIdx); // step 1: which number
+            const onlyCombined = selDie === 2 && !optionsNow.some((m) => m.die === 0 || m.die === 1);
+            if (!dieConfirmed && !onlyCombined) {
+                handTarget = dieCenter(targetDieIdx); // step 1: which number
                 handGap = 24;
             } else if (usable.length && views[current]?.[usable[0].tok]?.c?.position) {
                 // step 2: point down at the piece to move (follows the board)
@@ -2303,26 +3707,75 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     }
     function refreshTurnText() {
         if (!turnTxt || turnTxt.destroyed) return;
+        if (isDemoSandbox) {
+            const u = Math.max(0.01, stage.unit());
+            const tm = getDemoHudMetrics(u, 13);
+            const designFont = tm.designFontPx;
+            if (turnTxt.style.fontSize !== designFont) {
+                turnTxt.style.fontSize = designFont;
+                turnTxt.style.stroke = { color: 0x000000, width: Math.max(2.5, Math.round(designFont * 0.22)) };
+            }
+            const rawTurn = statusText || `${avatarOf(current)} ${tr(lang, 'turn', { n: nameOf(current) })}`;
+            const wrapW = Math.max(140, stage.designWidth() - 28);
+            const wrappedTurn = resolveDemoBoardWrappedText(rawTurn, lang, {
+                fontSize: designFont,
+                fontWeight: '800',
+                wordWrap: true,
+                wordWrapWidth: wrapW,
+                align: 'center',
+            });
+            turnTxt.style.fontFamily = wrappedTurn.fontFamily;
+            turnTxt.style.letterSpacing = wrappedTurn.letterSpacing;
+            turnTxt.style.wordWrap = wrappedTurn.wordWrap;
+            turnTxt.style.wordWrapWidth = wrapW;
+            turnTxt.style.align = 'center';
+            turnTxt.text = wrappedTurn.text;
+            turnTxt.style.fill = statusText ? 0xffffff : mix(COLORS[current], 0xffffff, 0.25);
+            turnTxt.scale.set(1);
+            return;
+        }
+        const applyTurnText = (rawTurn: string, fillCol: number) => {
+            const fmt = resolveBoardWrappedText(
+                rawTurn,
+                lang,
+                {
+                    fontSize: Number(turnTxt.style.fontSize) || 13,
+                    fontWeight: '800',
+                    wordWrap: Boolean(turnTxt.style.wordWrap),
+                    wordWrapWidth: Number(turnTxt.style.wordWrapWidth) || Math.max(140, stage.designWidth() - 28),
+                    align: 'center',
+                },
+                'Arial, sans-serif',
+            );
+            if (turnTxt.style.fontFamily !== fmt.fontFamily) turnTxt.style.fontFamily = fmt.fontFamily;
+            if (turnTxt.style.letterSpacing !== fmt.letterSpacing) turnTxt.style.letterSpacing = fmt.letterSpacing;
+            if (turnTxt.style.wordWrap !== fmt.wordWrap) turnTxt.style.wordWrap = fmt.wordWrap;
+            if (turnTxt.text !== fmt.text) turnTxt.text = fmt.text;
+            turnTxt.style.fill = fillCol;
+        };
         if (isOnline()) {
             const isMe = multiplayerClient.myPlayerIndex === current;
             if (isMe) {
-                turnTxt.text = waitRoll
-                    ? '🎯 Your Turn'
-                    : '🎲 Pick a die & move your pawn';
-                turnTxt.style.fill = 0x22c55e;
+                applyTurnText(
+                    waitRoll ? '🎯 Your Turn' : '🎲 Pick a die & move your token',
+                    0x22c55e,
+                );
             } else {
-                turnTxt.text = `⏳ Waiting for ${avatarOf(current)} ${nameOf(current)}...`;
-                turnTxt.style.fill = 0xfacc15;
+                applyTurnText(
+                    `⏳ Waiting for ${avatarOf(current)} ${nameOf(current)}...`,
+                    0xfacc15,
+                );
             }
             return;
         }
         if (isAI(current)) {
-            turnTxt.text = `🤖 ${avatarOf(current)} ${nameOf(current)} is rolling...`;
-            turnTxt.style.fill = 0x93c5fd;
+            applyTurnText(`🤖 ${avatarOf(current)} ${nameOf(current)} is rolling...`, 0x93c5fd);
             return;
         }
-        turnTxt.text = statusText || (waitRoll ? `🎯 ${avatarOf(current)} ${nameOf(current)}` : `${avatarOf(current)} ${tr(lang, 'turn', { n: nameOf(current) })}`);
-        turnTxt.style.fill = statusText ? 0xffffff : (waitRoll ? 0x22c55e : mix(COLORS[current], 0xffffff, 0.25));
+        applyTurnText(
+            statusText || (waitRoll ? `🎯 ${avatarOf(current)} ${nameOf(current)}` : `${avatarOf(current)} ${tr(lang, 'turn', { n: nameOf(current) })}`),
+            statusText ? 0xffffff : (waitRoll ? 0x22c55e : mix(COLORS[current], 0xffffff, 0.25)),
+        );
     }
 
     // ---------------------------------------------------------------- real 3D dice on the board
@@ -2472,11 +3925,17 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const isMyTurn = isOnline() ? multiplayerClient.myPlayerIndex === current : !isAI(current);
         const pipColor = (flyHoldingResult ? flySeat : current) === 2 ? 0x2a2a2a : 0xffffff;
         const activeColor = flyHoldingResult ? flyColor : diceColor;
+        const combinedAvail =
+            !flyHoldingResult &&
+            !!waitChoice &&
+            !diceUsed[0] &&
+            !diceUsed[1] &&
+            legalCombinedSprintMoves(tokens, current, dice, diceUsed, active).length > 0;
         for (let i = 0; i < 2; i++) {
             const used = !flyHoldingResult && diceUsed[i];
             const waitingIdle = !flyHoldingResult && !!waitRoll && isMyTurn;
-            const hasLegalForDie = !waitChoice || optionsNow.some((m) => m.die === i);
-            const selectedGlow = (!flyHoldingResult && !used && hasLegalForDie && (selDie === i || selDie === 2) && !!waitChoice && isMyTurn) || waitingIdle;
+            const hasLegalForDie = !waitChoice || optionsNow.some((m) => m.die === i) || (!used && combinedAvail);
+            const selectedGlow = (!flyHoldingResult && !used && hasLegalForDie && (selDie === i || selDie === 2 || (combinedAvail && !dieConfirmed)) && !!waitChoice && isMyTurn) || waitingIdle;
             const dimDie = !flyHoldingResult && !!waitChoice && (used || !hasLegalForDie);
             const cz = waitingIdle ? 0.04 + Math.abs(Math.sin(nowMs / 360 + i * 1.1)) * 0.08 : 0;
             const rotZ = BOARD_REST_ROT_Z[i] + (waitingIdle ? Math.sin(nowMs / 420 + i) * 0.06 : 0);
@@ -2504,7 +3963,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
     }
 
     // ---------------------------------------------------------------- nameplate speech bubbles + floating emoji reactions + AI banter
-    interface ChatItem { idx: number; text: string; alt?: string; priority?: boolean; voice: boolean }
+    interface ChatItem { idx: number; text: string; alt?: string; priority?: boolean; voice: boolean; clipId?: string }
     const queue: ChatItem[] = [];
     const lines: { idx: number; text: string; born: number }[] = [];
     let pumping = false;
@@ -2611,30 +4070,45 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         const tailDown = new Graphics();
         const tailUp = new Graphics();
 
+        const rawHeader = `🗣️ ${nameOf(playerIdx)}`;
+        const headerFmt = isDemoSandbox
+            ? resolveDemoBoardBidiText(rawHeader, lang, 0.4)
+            : resolveBoardBidiText(rawHeader, lang, 0.4, 'Arial, sans-serif');
         const headerTxt = new Text({
-            text: `🗣️ ${nameOf(playerIdx)}`,
+            text: headerFmt.text,
             style: {
-                fontFamily: 'Arial, sans-serif',
+                fontFamily: headerFmt.fontFamily,
                 fontSize: 12,
                 fontWeight: '900',
                 fill: headerColor,
                 stroke: { color: 0x050811, width: 2.5 },
-                letterSpacing: 0.4,
+                letterSpacing: headerFmt.letterSpacing,
             },
         });
         headerTxt.anchor.set(0, 0);
 
+        const bodyStyleOpts = {
+            fontSize: 13.5,
+            fontWeight: '700' as const,
+            wordWrap: true,
+            wordWrapWidth: maxCardW - 26,
+            lineHeight: 17,
+        };
+        const bodyFmt = isDemoSandbox
+            ? resolveDemoBoardWrappedText(cleanText, lang, bodyStyleOpts)
+            : resolveBoardWrappedText(cleanText, lang, bodyStyleOpts, 'Arial, sans-serif');
         const bodyTxt = new Text({
-            text: cleanText,
+            text: bodyFmt.text,
             style: {
-                fontFamily: 'Arial, sans-serif',
+                fontFamily: bodyFmt.fontFamily,
                 fontSize: 13.5,
                 fontWeight: '700',
                 fill: 0xf8fafc,
                 stroke: { color: 0x050811, width: 2.2 },
-                wordWrap: true,
+                wordWrap: bodyFmt.wordWrap,
                 wordWrapWidth: maxCardW - 26,
                 lineHeight: 17,
+                letterSpacing: bodyFmt.letterSpacing,
             },
         });
         bodyTxt.anchor.set(0, 0);
@@ -2873,7 +4347,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             lines.push({ idx: it.idx, text: it.text, born: clock });
             if (lines.length > 6) lines.shift();
             if (it.voice) {
-                await sfx.speak({ text: it.text, altText: it.alt, altLang: 'hi', lang, player: it.idx, gender: genderOf(it.idx) });
+                await sfx.speak({ text: it.text, altText: it.alt, altLang: 'hi', lang, player: it.idx, gender: genderOf(it.idx), clipId: it.clipId });
             } else {
                 const durMs = Math.max(2400, Math.min(4400, 1400 + it.text.length * 45));
                 showSpeechBubble(it.idx, it.text, durMs);
@@ -2951,6 +4425,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             alt: line.alt,
             priority: HIGH_PRIORITY_BANTER_EVENTS.has(event),
             voice: true,
+            clipId: line.clipId,
         }, HIGH_PRIORITY_BANTER_EVENTS.has(event));
     }
 
@@ -2988,7 +4463,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         if (l) {
             lastBanterMs[idx] = Date.now();
             lastSpoke[idx] = clock;
-            enqueue({ idx, text: l.text, alt: l.alt, priority: HIGH_PRIORITY_BANTER_EVENTS.has(mappedEvent), voice: true });
+            enqueue({ idx, text: l.text, alt: l.alt, priority: HIGH_PRIORITY_BANTER_EVENTS.has(mappedEvent), voice: true, clipId: l.clipId });
         }
     }
 
@@ -3066,12 +4541,15 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         }
 
         const icon = kind === 'dethrone_alert' ? '🚨' : kind === 'leader_hit' ? '🎯' : '🔥';
+        const activeLang = store.get().settings.lang || lang;
+        const targetLabel = targetName.toUpperCase();
+        const actorLabel = (actorName || tr(activeLang, 'rivalryDefaultActor')).toUpperCase();
         const title =
             kind === 'dethrone_alert'
-                ? `TARGET LOCKED • ${targetName.toUpperCase()} (${Math.round(leaderPct)}%)`
+                ? tr(activeLang, 'rivalryTitleDethrone', { target: targetLabel, pct: String(Math.round(leaderPct)) })
                 : kind === 'leader_hit'
-                ? `LEADER DETHRONED • ${actorName || 'RIVAL'} HIT ${targetName.toUpperCase()}`
-                : `PAYBACK! • ${actorName || 'RIVAL'} VS ${targetName.toUpperCase()}`;
+                ? tr(activeLang, 'rivalryTitleLeaderHit', { actor: actorLabel, target: targetLabel })
+                : tr(activeLang, 'rivalryTitleGrudge', { actor: actorLabel, target: targetLabel });
 
         const bannerId = Date.now();
         store.patch({
@@ -3107,54 +4585,56 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         }
     }
 
-    bus.onRemoteAiBanter = (data) => {
-        if (dead || !isOnline()) return;
-        const ev = (data.event || 'banter') as BanterEvent;
-        emitLocalBanter(
-            ev,
-            data.seatIndex,
-            data.vars,
-            1,
-            data.lineIdx,
-            data.personality as AIPersonality | undefined,
-        );
-    };
+    if (!isDemoSandbox) {
+        bus.onRemoteAiBanter = (data) => {
+            if (dead || !isOnline()) return;
+            const ev = (data.event || 'banter') as BanterEvent;
+            emitLocalBanter(
+                ev,
+                data.seatIndex,
+                data.vars,
+                1,
+                data.lineIdx,
+                data.personality as AIPersonality | undefined,
+            );
+        };
 
-    bus.onRemoteRivalryEvent = (data) => {
-        if (dead || !isOnline()) return;
-        emitRivalryEvent(data.kind, data.actorSeat, data.targetSeat, data.leaderPct, data.lineIdx);
-    };
+        bus.onRemoteRivalryEvent = (data) => {
+            if (dead || !isOnline()) return;
+            emitRivalryEvent(data.kind, data.actorSeat, data.targetSeat, data.leaderPct, data.lineIdx);
+        };
 
-    bus.react = (idx, emoji) => {
-        if (dead || !active[idx]) return;
-        spawnReaction(idx, emoji);
-    };
+        bus.react = (idx, emoji) => {
+            if (dead || !active[idx]) return;
+            spawnReaction(idx, emoji);
+        };
 
-    bus.onRemoteReaction = (idx, emoji) => {
-        if (dead || !active[idx]) return;
-        spawnReaction(idx, emoji);
-    };
+        bus.onRemoteReaction = (idx, emoji) => {
+            if (dead || !active[idx]) return;
+            spawnReaction(idx, emoji);
+        };
 
-    bus.onSpeechStart = (idx, text, durationMs) => {
-        if (dead || !active[idx]) return;
-        showSpeechBubble(idx, text, durationMs ?? 3800);
-    };
+        bus.onSpeechStart = (idx, text, durationMs) => {
+            if (dead || !active[idx]) return;
+            showSpeechBubble(idx, text, durationMs ?? 3800);
+        };
 
-    bus.onSpeechEnd = (idx) => {
-        if (dead) return;
-        hideSpeechBubble(idx >= 0 ? idx : undefined);
-    };
+        bus.onSpeechEnd = (idx) => {
+            if (dead) return;
+            hideSpeechBubble(idx >= 0 ? idx : undefined);
+        };
 
-    bus.chat = (idx, text, o) => {
-        if (!active[idx] || multiplayerClient.isSeatMuted(idx)) return;
-        const trimmed = (text || '').trim();
-        if (!trimmed) return;
-        if (o?.voice === false && trimmed.length <= 4 && !/[a-zA-Z0-9\u0600-\u06FF\u0900-\u097F]/.test(trimmed)) {
-            spawnReaction(idx, trimmed);
-            return;
-        }
-        enqueue({ idx, text: trimmed, voice: o?.voice !== false }, true);
-    };
+        bus.chat = (idx, text, o) => {
+            if (!active[idx] || multiplayerClient.isSeatMuted(idx)) return;
+            const trimmed = (text || '').trim();
+            if (!trimmed) return;
+            if (o?.voice === false && trimmed.length <= 4 && !/[a-zA-Z0-9\u0600-\u06FF\u0900-\u097F]/.test(trimmed)) {
+                spawnReaction(idx, trimmed);
+                return;
+            }
+            enqueue({ idx, text: trimmed, voice: o?.voice !== false }, true);
+        };
+    }
 
     let pendingRemoteRoll: { p: number; dice: [number, number] } | null = null;
     const pendingRemoteMoves: { p: number; dieIndex: number; tokenIndex: number; to: number; captures: { p: number; t: number }[]; reachedHome: boolean; passed?: boolean }[] = [];
@@ -3193,7 +4673,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             };
     }
 
-    bus.onRemoteDiceRolled = (rp, rolledDice, lucky, _streakForfeited) => {
+    if (!isDemoSandbox) {
+        bus.onRemoteDiceRolled = (rp, rolledDice, lucky, _streakForfeited) => {
         if (lucky) {
             popup('lucky', 'LUCKY 7!', `${nameOf(rp)} rolled Lucky 7 (counts as 6+6)!`, 2500);
             sfx.fanfare();
@@ -3280,6 +4761,10 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
 
     bus.onRemotePenaltyApplied = (rp: number, tokenIndices: number[]) => {
         void penalize(rp, tokenIndices);
+    };
+
+    bus.onRemoteAbandonedPairCaptured = (rp: number, captures: AbandonedPairCapture[]) => {
+        void applyAbandonedPairCaptures(rp, captures);
     };
 
     bus.onRemoteGameOver = (remoteWinner: number) => {
@@ -3405,12 +4890,14 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         publish();
         refreshTurnText();
         syncHand();
-    };
+        };
+    }
 
     // ---------------------------------------------------------------- input
     // Humans can tap either a die first OR tap a movable token directly.
     // If a token is tapped directly, the game smart-matches the appropriate die instantly!
     function onDieTap(i: number) {
+        if (isDemoSandbox) return;
         clearPendingTap();
         if (!isOnline() && localTurnAutoPlay) return;
         if (isOnline()) {
@@ -3491,23 +4978,17 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             return;
         }
         if (waitChoice && (!isOnline() ? !isAI(current) : multiplayerClient.myPlayerIndex === current)) {
-            if (i === 2) {
-                if (diceUsed[0] || diceUsed[1]) return;
-                const combinedOpts = optionsNow.filter((m) => m.die === 2 || m.combined);
-                if (combinedOpts.length === 0) return;
-                if (combinedOpts.length === 1) {
-                    selDie = 2;
-                    executePlayerMove(combinedOpts[0]);
-                    return;
+            if (i !== 0 && i !== 1) return;
+            if (diceUsed[i]) return;
+            if (!optionsNow.some((m) => m.die === i)) {
+                if (!diceUsed[0] && !diceUsed[1] && legalCombinedSprintMoves(tokens, current, dice, diceUsed, active).length > 0) {
+                    const hintTotal = (dice[0] ?? 0) + (dice[1] ?? 0);
+                    const hintMsg = tr(lang, 'doubleClickCombinedHint', { total: String(hintTotal) });
+                    multiplayerClient.showToast(hintMsg, 'info', 2800);
+                    setStatus(hintMsg);
+                    flashDies();
                 }
-            } else if (diceUsed[i]) {
                 return;
-            } else if (!optionsNow.some((m) => m.die === i)) {
-                if (!diceUsed[0] && !diceUsed[1] && optionsNow.some((m) => m.die === 2)) {
-                    i = 2;
-                } else {
-                    return;
-                }
             }
             sfx.tap();
             selDie = i;
@@ -3609,8 +5090,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             if (afterCaps >= turnObligation.required) return false;
             if (m.combined || m.die === 2) return true;
 
-            // Never warn when playing Step 1 of a valid combinedCaptures or pairCaptures plan
-            if (!diceUsed[0] && !diceUsed[1]) {
+            // Never warn when playing Step 1 of a valid combinedCaptures or pairCaptures plan (when required === 1)
+            if (turnObligation.required === 1 && !diceUsed[0] && !diceUsed[1]) {
                 const isStep1OfCombined = turnObligation.combinedCaptures.some(
                     (c) => c.tokenIdx === m.tok && c.diceOrder[0] === m.die,
                 );
@@ -3659,8 +5140,10 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                         requireAd: isAdPenaltySave,
                         usesRemaining: isAdPenaltySave ? 2 - penaltySaveUsed[current] : undefined,
                         message: isAdPenaltySave
-                            ? 'A missed-capture penalty is unavoidable if you move this token! Watch an Ad to save yourself from penalty and pick another token.'
-                            : 'This move leaves your capture requirement unmet. Every token with a capture option that did not capture will go back to base. Continue anyway?',
+                            ? isRewardedAdsEnabled()
+                                ? 'A missed-capture penalty is unavoidable if you move this token! Watch an Ad to save yourself from penalty and pick another token.'
+                                : 'A missed-capture penalty is unavoidable if you move this token! Use a Free Save (up to 2x per match) to pick another token.'
+                            : 'This move leaves your capture requirement unmet. Every candidate token(s) with a capture option that did not capture will go back to base. Continue anyway?',
                     },
                 });
                 const handleSkipCaptureDecision = (decision: 'continue' | 'back' | 'save_ad') => {
@@ -3699,7 +5182,42 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         return true;
     }
 
+    function resolveTappedPlayerToken(hitView: TokView, ev?: FederatedPointerEvent): TokView {
+        if (!ev?.global || dead || tokenLayer.destroyed) return hitView;
+        const pt = tokenLayer.toLocal(ev.global);
+        let bestMovable: TokView | null = null;
+        let bestMovableDist = Infinity;
+        let bestAny: TokView | null = null;
+        let bestAnyDist = Infinity;
+        const kind = seatTokenKind(current);
+        const visualCyNorm = getTokenVisualCenterNorm(kind);
+        const playerViews = views[current] || [];
+        for (const cand of playerViews) {
+            if (!cand?.c || !cand.c.visible || cand.collapsed || cand.c.destroyed) continue;
+            const scaleMag = Math.max(8, Math.abs(cand.c.scale.y));
+            const isCrowded = cand.crowdScale < 0.99;
+            const cx = cand.c.x;
+            const cy = cand.c.y + visualCyNorm * scaleMag;
+            const dx = (pt.x - cx) / (isCrowded ? 0.62 : 0.74);
+            const dy = (pt.y - cy) / (isCrowded ? 0.82 : 0.94);
+            const normDist = Math.hypot(dx, dy);
+            if (normDist <= scaleMag) {
+                const d = Math.hypot(pt.x - cx, pt.y - cy);
+                if (cand.movable && d < bestMovableDist) {
+                    bestMovable = cand;
+                    bestMovableDist = d;
+                }
+                if (d < bestAnyDist) {
+                    bestAny = cand;
+                    bestAnyDist = d;
+                }
+            }
+        }
+        return bestMovable || bestAny || hitView;
+    }
+
     function onTokenTap(v: TokView) {
+        if (isDemoSandbox) return;
         if (!isOnline() && localTurnAutoPlay) return;
         if (!waitChoice) return;
         const stSnap = store.get();
@@ -3731,17 +5249,25 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             diceUsed,
         );
 
-        const combinedCandidate = !dieConfirmed
-            ? findCombinedSprintMove(tokens, current, v.t, dice, diceUsed, active)
-            : undefined;
-        const singleAlreadyCombined = !!singleMove && (singleMove.die === 2 || !!singleMove.combined);
-        const eligibleForDoubleTap = !!combinedCandidate && !singleAlreadyCombined;
+        const combinedCandidate = findCombinedSprintMove(tokens, current, v.t, dice, diceUsed, active);
+        const eligibleForDoubleTap = !!combinedCandidate && (!dieConfirmed || !singleMove);
+
+        const showSingleClickCombinedHint = () => {
+            if (combinedCandidate) {
+                const hintTotal = (dice[0] ?? 0) + (dice[1] ?? 0);
+                const hintMsg = tr(lang, 'doubleClickCombinedHint', { total: String(hintTotal) });
+                multiplayerClient.showToast(hintMsg, 'info', 2800);
+                setStatus(hintMsg);
+            } else {
+                setStatus(tr(lang, 'pieceNeedsOtherDie'));
+            }
+            flashDies();
+        };
 
         if (!eligibleForDoubleTap) {
             clearPendingTap();
             if (!singleMove) {
-                setStatus(tr(lang, 'pieceNeedsOtherDie'));
-                flashDies();
+                showSingleClickCombinedHint();
                 return;
             }
             selDie = singleMove.die;
@@ -3760,7 +5286,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         }
 
         // First tap on an eligible double-tap pawn: wait 250ms only for this case so
-        // non-eligible single taps keep 0ms latency.
+        // non-eligible single taps keep 0ms latency. Single tap NEVER executes combined.
         clearPendingTap();
         const savedEpoch = turnEpoch;
         const savedTok = v.t;
@@ -3772,8 +5298,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             if (!isOnline() && (localTurnAutoPlay || isAI(current))) return;
             if (isOnline() && multiplayerClient.myPlayerIndex !== current) return;
             if (!singleMove) {
-                setStatus(tr(lang, 'pieceNeedsOtherDie'));
-                flashDies();
+                showSingleClickCombinedHint();
                 return;
             }
             selDie = singleMove.die;
@@ -3785,21 +5310,22 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         dieFlash = 900;
         sfx.tap();
     }
-    bus.setWishInGame = (seat: number, wish: [number, number] | null) => {
-        if (seat < 0 || seat > 3 || wishUsed[seat]) return;
-        const cleanWish: [number, number] | null =
-            wish && wish[0] >= 1 && wish[0] <= 6 && wish[1] >= 1 && wish[1] <= 6 && !(wish[0] === 6 && wish[1] === 6)
-                ? [wish[0], wish[1]]
-                : null;
-        cfgs[seat] = { ...cfgs[seat], wish: cleanWish };
-        wishRollsRemaining[seat] = cleanWish ? 4 : 0;
-        store.patchPlayer(seat, { wish: cleanWish });
-        if (isOnline()) {
-            multiplayerClient.setWish(cleanWish);
-        }
-        syncWish();
-    };
-    bus.wish = () => {
+    if (!isDemoSandbox) {
+        bus.setWishInGame = (seat: number, wish: [number, number] | null) => {
+            if (seat < 0 || seat > 3 || wishUsed[seat]) return;
+            const cleanWish: [number, number] | null =
+                wish && wish[0] >= 1 && wish[0] <= 6 && wish[1] >= 1 && wish[1] <= 6 && !(wish[0] === 6 && wish[1] === 6)
+                    ? [wish[0], wish[1]]
+                    : null;
+            cfgs[seat] = { ...cfgs[seat], wish: cleanWish };
+            wishRollsRemaining[seat] = cleanWish ? 4 : 0;
+            store.patchPlayer(seat, { wish: cleanWish });
+            if (isOnline()) {
+                multiplayerClient.setWish(cleanWish);
+            }
+            syncWish();
+        };
+        bus.wish = () => {
         if (!waitRoll || isAI(current)) return;
         const w = cfgs[current]?.wish;
         if (!w || wishUsed[current] || wishRollsRemaining[current] > 0) return;
@@ -3858,12 +5384,17 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         wishRollsRemaining[current] = 0;
         cfgs[current] = { ...cfgs[current], wish: null };
         store.patchPlayer(current, { wish: null });
+        if (!isAI(current) && isLocalMissionSeat(current)) {
+            recordAdaptiveWishChoice([w[0], w[1]]);
+        }
         const r = waitRoll;
         waitRoll = null;
         syncWish();
         r([w[0], w[1]]);
-    };
+        };
+    }
     function syncWish() {
+        if (isDemoSandbox) return;
         const viewSeat = isOnline()
             ? (multiplayerClient.myPlayerIndex ?? current)
             : !isAI(current)
@@ -3910,6 +5441,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
 
     // ---------------------------------------------------------------- announcements
     function popup(kind: 'lucky' | 'penalty' | 'info', title: string, sub: string, ms: number) {
+        if (isDemoSandbox) return;
         store.patch({ popup: { kind, title, sub } });
         void delay(ms).then(() => {
             const cur = store.get().popup;
@@ -4060,7 +5592,8 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         if (!isOnline() && m.captures.length > 0) {
             for (let ci = 0; ci < m.captures.length; ci++) {
                 const c = m.captures[ci];
-                if (!isAI(c.p) && !saveTokenUsed[c.p]) {
+                if (!isAI(c.p) && saveTokenUsedCount[c.p] < MAX_SAVE_TOKEN_USES) {
+                    const remainingBefore = MAX_SAVE_TOKEN_USES - saveTokenUsedCount[c.p];
                     const decision = await new Promise<'save' | 'capture'>((res) => {
                         let settled = false;
                         const finish = (ans: 'save' | 'capture') => {
@@ -4078,16 +5611,19 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                                 tokenIndex: c.t,
                                 attackerSeat: p,
                                 expiresAt: Date.now() + 12000,
+                                usesRemaining: remainingBefore,
+                                maxUses: MAX_SAVE_TOKEN_USES,
                             },
                         });
                     });
                     if (dead) return { captured: false, home: m.reachesHome };
                     if (decision === 'save') {
-                        saveTokenUsed[c.p] = true;
+                        saveTokenUsedCount[c.p] += 1;
+                        const leftAfter = MAX_SAVE_TOKEN_USES - saveTokenUsedCount[c.p];
                         savedCaptureIndices.add(ci);
                         views[c.p][c.t].flash = 1200;
                         sfx.fanfare();
-                        popup('lucky', '🛡️ TOKEN SAVED!', `${nameOf(c.p)} protected a token with Save Ad!`, 2400);
+                        popup('lucky', '🛡️ TOKEN SAVED!', `${nameOf(c.p)} protected a token (${leftAfter}/${MAX_SAVE_TOKEN_USES} shields left)!`, 2400);
                     }
                 }
             }
@@ -4168,6 +5704,37 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 emitRivalryEvent('dethrone_alert', commentator, postRivalry.leaderIdx, postRivalry.leaderPct);
             }
         }
+        if (!isOnline() && isLocalMissionSeat(p)) {
+            let landedOnSafeOrStack = m.to >= COLORED_PATH_START_POS;
+            let wasExposed = false;
+            if (m.to >= 0 && m.to <= LAST_TRACK) {
+                const g = globalIdx(p, m.to);
+                const friendlyStackCount = tokens[p].filter(
+                    (pos, idx) => idx !== m.tok && pos >= 0 && pos <= LAST_TRACK && globalIdx(p, pos) === g,
+                ).length;
+                landedOnSafeOrStack = SAFE.has(g) || friendlyStackCount >= 1;
+                if (!landedOnSafeOrStack) {
+                    for (let q = 0; q < 4; q++) {
+                        if (q === p || !active[q]) continue;
+                        for (let u = 0; u < 4; u++) {
+                            const oppPos = tokens[q][u];
+                            if (oppPos < 0 || oppPos > LAST_TRACK) continue;
+                            const dist = (g - globalIdx(q, oppPos) + 52) % 52;
+                            if (dist >= 1 && dist <= 6) {
+                                wasExposed = true;
+                                break;
+                            }
+                        }
+                        if (wasExposed) break;
+                    }
+                }
+            }
+            recordAdaptiveHumanMove({
+                capturesCount: effectiveCaptureCount,
+                landedOnSafeOrStack,
+                wasExposed,
+            });
+        }
         return { captured, home: m.reachesHome };
     }
 
@@ -4183,11 +5750,38 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 if (v) v.flash = 500;
             }
             sfx.buzzer();
-            popup('penalty', tr(lang, 'penT'), tr(lang, 'penS', { n: name }), 2500);
+            const penSub = tokenIndices.length > 1
+                ? `${tr(lang, 'penS', { n: name })} (${tokenIndices.length} token(s))`
+                : tr(lang, 'penS', { n: name });
+            popup('penalty', tr(lang, 'penT'), penSub, 2500);
             if (turnTxt && !turnTxt.destroyed) {
-                turnTxt.text = tokenIndices.length > 1
-                    ? `⚠️ PENALTY: ${name} missed required captures! ${tokenIndices.length} pawns sent back to base!`
-                    : `⚠️ PENALTY: ${name} missed a capture! Pawn sent back to base!`;
+                const rawPen = tokenIndices.length > 1
+                    ? `⚠️ PENALTY: ${name} missed required captures! ${tokenIndices.length} token(s) sent back to base!`
+                    : `⚠️ PENALTY: ${name} missed a capture! Token(s) sent back to base!`;
+                const fmt = isDemoSandbox
+                    ? resolveDemoBoardWrappedText(rawPen, lang, {
+                          fontSize: Number(turnTxt.style.fontSize) || 13,
+                          fontWeight: '800',
+                          wordWrap: true,
+                          wordWrapWidth: Math.max(140, stage.designWidth() - 28),
+                          align: 'center',
+                      })
+                    : resolveBoardWrappedText(
+                          rawPen,
+                          lang,
+                          {
+                              fontSize: Number(turnTxt.style.fontSize) || 13,
+                              fontWeight: '800',
+                              wordWrap: Boolean(turnTxt.style.wordWrap),
+                              wordWrapWidth: Math.max(140, stage.designWidth() - 28),
+                              align: 'center',
+                          },
+                          'Arial, sans-serif',
+                      );
+                if (turnTxt.style.fontFamily !== fmt.fontFamily) turnTxt.style.fontFamily = fmt.fontFamily;
+                if (turnTxt.style.letterSpacing !== fmt.letterSpacing) turnTxt.style.letterSpacing = fmt.letterSpacing;
+                if (turnTxt.style.wordWrap !== fmt.wordWrap) turnTxt.style.wordWrap = fmt.wordWrap;
+                turnTxt.text = fmt.text;
             }
             await Promise.all(
                 tokenIndices.map(async (t) => {
@@ -4207,6 +5801,62 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             await delay(250);
         } finally {
             isPenalizing = false;
+        }
+    }
+
+    let isApplyingAbandoned = false;
+    async function applyAbandonedPairCaptures(p: number, captures: AbandonedPairCapture[]) {
+        if (isApplyingAbandoned || !captures || captures.length === 0) return;
+        isApplyingAbandoned = true;
+        try {
+            const name = nameOf(p);
+            for (const c of captures) {
+                const v = views[p]?.[c.tok];
+                if (v) v.flash = 500;
+            }
+            sfx.buzzer();
+            popup('info', tr(lang, 'abandonedT'), tr(lang, 'abandonedS', { n: name }), 2500);
+            if (turnTxt && !turnTxt.destroyed) {
+                const rawAb = `⚠️ ${tr(lang, 'abandonedS', { n: name })}`;
+                const fmt = isDemoSandbox
+                    ? resolveDemoBoardWrappedText(rawAb, lang, {
+                          fontSize: Number(turnTxt.style.fontSize) || 13,
+                          fontWeight: '800',
+                          wordWrap: true,
+                          wordWrapWidth: Math.max(140, stage.designWidth() - 28),
+                          align: 'center',
+                      })
+                    : resolveBoardWrappedText(
+                          rawAb,
+                          lang,
+                          {
+                              fontSize: Number(turnTxt.style.fontSize) || 13,
+                              fontWeight: '800',
+                              wordWrap: Boolean(turnTxt.style.wordWrap),
+                              wordWrapWidth: Math.max(140, stage.designWidth() - 28),
+                              align: 'center',
+                          },
+                          'Arial, sans-serif',
+                      );
+                if (turnTxt.style.fontFamily !== fmt.fontFamily) turnTxt.style.fontFamily = fmt.fontFamily;
+                if (turnTxt.style.letterSpacing !== fmt.letterSpacing) turnTxt.style.letterSpacing = fmt.letterSpacing;
+                if (turnTxt.style.wordWrap !== fmt.wordWrap) turnTxt.style.wordWrap = fmt.wordWrap;
+                turnTxt.text = fmt.text;
+            }
+            await Promise.all(
+                captures.map(async (c) => {
+                    const v = views[p]?.[c.tok];
+                    if (v && tokens[p][c.tok] !== IN_BASE) {
+                        await sendHome(p, c.tok, 600);
+                    }
+                    if (v) v.flash = 0;
+                    tokens[p][c.tok] = IN_BASE;
+                }),
+            );
+            publish();
+            await delay(250);
+        } finally {
+            isApplyingAbandoned = false;
         }
     }
 
@@ -4260,7 +5910,9 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     store.get().paused ||
                     !!store.get().saveTokenPrompt ||
                     !!store.get().skipCapturePrompt ||
-                    !!getActiveAdSession()
+                    !!getActiveAdSession() ||
+                    pixiSettingsTour.isVisible() ||
+                    (import.meta.env.DEV && (!!getDevPixiPopupTest() || getDevRecordingMode().active))
                 ) {
                     lastCheckAt = nowMs;
                     return;
@@ -4313,7 +5965,11 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                             diceUsed,
                             turnObligation,
                             turnCapturesTaken,
-                            { personality: personalityOf(p), grudgeTargetIdx: grudges[p]?.targetIdx ?? null },
+                            {
+                                personality: personalityOf(p),
+                                grudgeTargetIdx: grudges[p]?.targetIdx ?? null,
+                                initialTurnTokens: turnInitialTokens,
+                            },
                         ).move;
                         sfx.tick();
                         if (resolveAutoPlayGulAction(tokens, p, autoMove, dice, true, turnInitialTokens) === 'pass') {
@@ -4410,6 +6066,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             turnCapturesTaken = 0;
             turnTokensCaptured.clear();
             turnMovedToSquare.clear();
+            let turnSecondCaptureCandidates: number[] = [];
             let capturesTaken = 0;
 
             const isLocalHumanTurn = !isAI(p) && (!isOnline() || multiplayerClient.myPlayerIndex === p);
@@ -4437,23 +6094,30 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 if (destKey) turnMovedToSquare.set(moveChosen.tok, destKey);
                 else turnMovedToSquare.delete(moveChosen.tok);
 
-                // Mid-turn newly unlocked capture check when 1 die remains and initial obligation was 0
-                if ((!diceUsed[0] || !diceUsed[1]) && !(diceUsed[0] && diceUsed[1])) {
-                    if (turnObligation && turnObligation.required === 0) {
-                        const remOb = evaluateCaptureObligation(tokens, p, dice, active, diceUsed);
-                        if (remOb.required > 0) {
-                            turnObligation.required = remOb.required;
-                            turnObligation.singleDieCaptures.push(...remOb.singleDieCaptures);
-                            const merged = Array.from(
-                                new Set([...turnObligation.candidateTokenIndices, ...remOb.candidateTokenIndices]),
-                            ).sort((a, b) => a - b);
-                            turnObligation.candidateTokenIndices = merged;
-                            turnObligation.optionTokens = merged;
-                            turnObligation.hasSingle = turnObligation.hasSingle || remOb.hasSingle;
-                            capturePromise = remOb.required;
-                            turnCapturePromise = capturePromise;
-                        }
+                // Mid-turn newly unlocked capture check when 1 die remains
+                if ((!diceUsed[0] || !diceUsed[1]) && !(diceUsed[0] && diceUsed[1]) && turnObligation) {
+                    const updated = applyMidTurnCaptureObligation(
+                        turnObligation,
+                        tokens,
+                        p,
+                        dice,
+                        active,
+                        diceUsed,
+                        capturesTaken,
+                    );
+                    if (updated) {
+                        capturePromise = updated.required;
+                        turnCapturePromise = capturePromise;
                     }
+                    turnSecondCaptureCandidates = evaluateRemainingSecondCaptureCandidates(
+                        turnObligation,
+                        tokens,
+                        p,
+                        dice,
+                        active,
+                        diceUsed,
+                        capturesTaken,
+                    );
                 }
             };
 
@@ -4463,7 +6127,11 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                 if (!optionsNow.length) {
                     sfx.stopHeartbeat();
                     store.patch({ captureNotice: null });
-                    setStatus(tr(lang, 'noMoves'));
+                    const noMoveMsg = tr(lang, 'noMoves');
+                    setStatus(noMoveMsg);
+                    if (guard === 0) {
+                        multiplayerClient.showToast(`${nameOf(p)}: ${noMoveMsg}`, 'info', 2200);
+                    }
                     await delay(1100, isOnline());
                     setStatus('');
                     break;
@@ -4471,11 +6139,12 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
 
                 if (isLocalHumanTurn && capturesTaken < capturePromise) {
                     if (guard > 0) sfx.heartbeat();
+                    const activeLang = store.get().settings.lang || lang;
                     store.patch({
                         captureNotice:
                             capturePromise >= 2
-                                ? `Multiple captures available! Complete at least ${capturePromise} captures or remaining option tokens go back to base.`
-                                : 'Capture available! Complete a capture or every token with a capture option goes back to base.',
+                                ? tr(activeLang, 'captureNoticeMulti', { n: String(capturePromise) })
+                                : tr(activeLang, 'captureNoticeSingle'),
                     });
                 } else {
                     store.patch({ captureNotice: null });
@@ -4542,7 +6211,12 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                         diceUsed,
                         turnObligation,
                         capturesTaken,
-                        { personality: personalityOf(p), grudgeTargetIdx: grudges[p]?.targetIdx ?? null },
+                        {
+                            personality: personalityOf(p),
+                            grudgeTargetIdx: grudges[p]?.targetIdx ?? null,
+                            adaptiveTuning: getAdaptiveAiTuning(),
+                            initialTurnTokens: turnInitialTokens,
+                        },
                     );
                     selDie = chosen.die;
                     refreshHighlights();
@@ -4573,7 +6247,11 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                         diceUsed,
                         turnObligation,
                         capturesTaken,
-                        { personality: personalityOf(p), grudgeTargetIdx: grudges[p]?.targetIdx ?? null },
+                        {
+                            personality: personalityOf(p),
+                            grudgeTargetIdx: grudges[p]?.targetIdx ?? null,
+                            initialTurnTokens: turnInitialTokens,
+                        },
                     ).move;
                     await delay(650);
                     if (turnAborted()) break;
@@ -4598,7 +6276,7 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     optionsNow = [];
                     continue;
                 }
-                // --- human: tap a die (or combined sum) to choose it, then tap a token to move it
+                // --- human: single-click executes single die only; double-click executes combined total
                 dieConfirmed = false;
                 setStatus(tr(lang, 'pickDie'));
                 const usableDies = [0, 1].filter((i) => !diceUsed[i] && optionsNow.some((m) => m.die === i));
@@ -4608,15 +6286,18 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     : -1;
                 const finalOutsideIdx = getFinalOutsideRunnerIdx(tokens, p);
                 const combinedRunnerIdx = loneTokIdx >= 0 ? loneTokIdx : finalOutsideIdx;
-                const preferCombinedByDefault =
-                    hasCombined &&
+                const hasSingleDieCaptureOnRunner =
                     combinedRunnerIdx >= 0 &&
-                    (tokens[p][combinedRunnerIdx] + dice[0] + dice[1] >= COLORED_PATH_START_POS ||
-                        !(tokens[p].some((r) => r === IN_BASE) && (dice[0] === 6 || dice[1] === 6)));
-                if (preferCombinedByDefault) {
-                    selDie = 2;
+                    optionsNow.some(
+                        (m) => m.tok === combinedRunnerIdx && (m.die === 0 || m.die === 1) && m.captures.length > 0,
+                    );
+                if (hasSingleDieCaptureOnRunner) {
+                    const capOpt = optionsNow.find(
+                        (m) => m.tok === combinedRunnerIdx && (m.die === 0 || m.die === 1) && m.captures.length > 0,
+                    );
+                    if (capOpt) selDie = capOpt.die;
                 } else if (usableDies.length > 0) {
-                    if (!usableDies.includes(selDie) && !(selDie === 2 && hasCombined)) selDie = usableDies[0];
+                    if (!usableDies.includes(selDie)) selDie = usableDies[0];
                 } else if (hasCombined) {
                     selDie = 2;
                 }
@@ -4649,10 +6330,16 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             }
             sfx.stopHeartbeat();
             store.patch({ captureNotice: null, skipCapturePrompt: null });
-            // Settle up: if captures made < required, every candidate token that did not capture returns to base.
-            // In online multiplayer, server is authoritative and broadcasts penalty_applied.
-            if (!isOnline() && turnObligation && turnObligation.required > 0 && capturesTaken < turnObligation.required) {
-                const offending = offendingTokensForPenalty(turnObligation, capturesTaken, turnTokensCaptured, tokens[p]);
+            // Settle up: first auto-capture any abandoned contested pair token under an enemy (zero enemy credit / no bonus turn),
+            // then check missed-capture penalty. In online multiplayer, server is authoritative and broadcasts both events.
+            if (!isOnline() && !hasWon(tokens, p) && turnInitialTokens) {
+                const abandoned = findAbandonedContestedTokens(turnInitialTokens, tokens, p, active);
+                if (abandoned.length > 0) {
+                    await applyAbandonedPairCaptures(p, abandoned);
+                }
+            }
+            if (!isOnline() && !hasWon(tokens, p) && turnObligation && turnObligation.required > 0 && capturesTaken < turnObligation.required) {
+                const offending = offendingTokensForPenalty(turnObligation, capturesTaken, turnTokensCaptured, tokens[p], turnSecondCaptureCandidates);
                 if (offending.length > 0) {
                     await penalize(p, offending);
                     extra = false;
@@ -4733,6 +6420,19 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
                     matchKey: historyRec.matchKey,
                     won: historyRec.won,
                 });
+                const againstAi = [0, 1, 2, 3].some((s) => active[s] && isAI(s));
+                if (againstAi) {
+                    const aiCaptures = [0, 1, 2, 3].reduce(
+                        (sum, s) => (active[s] && isAI(s) ? sum + (capturesMade[s] ?? 0) : sum),
+                        0,
+                    );
+                    recordAdaptiveMatchOutcome({
+                        humanWon: historyRec.won,
+                        humanCaptures: historyRec.personalCaptures,
+                        aiCaptures,
+                        againstAi: true,
+                    });
+                }
             }
         }
         store.patch({
@@ -4802,8 +6502,20 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
 
     // ---------------------------------------------------------------- ticker
     let now = 0;
+    let wasFullModalOpen = false;
+    let lastModalVisualKey = '';
+    const isFullScreenModalOpen = () =>
+        pixiHowTo.isVisible() ||
+        pixiHistory.isVisible() ||
+        pixiMissions.isVisible() ||
+        pixiPrivacy.isVisible() ||
+        pixiSettings.isVisible() ||
+        pixiSettingsTour.isVisible() ||
+        pixiMusic.isVisible() ||
+        pixiPopup.isVisible();
     const tick = () => {
-        if (dead) return;
+        if (dead || !app.renderer || !(app.renderer as any).renderPipes || stage.root.destroyed) return;
+        if (!isDemoSandbox && (scenePaused || store.get().paused || !!getActiveAdSession())) return;
         const dt = Math.min(60, app.ticker.deltaMS);
         clock += dt;
         now += dt;
@@ -4814,79 +6526,283 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             }
         }
         updateTweens(dt);
-        for (const row of views) for (const v of row) if (v.flash > 0) v.flash -= dt;
 
-        // camera
         const st = store.get().settings;
-        if (lang !== st.lang) {
-            lang = st.lang;
+        const desiredLang = isDemoSandbox ? (getDemoPreviewLang() || lang) : st.lang;
+        if (lang !== desiredLang) {
+            lang = desiredLang;
             void preloadDialoguePack(lang);
         }
-        if (!st.rotate) targetYaw = 0;
-        const targetPitch = Math.max(20, Math.min(90, st.tilt));
-        const rate = 1 - Math.exp(-(2.0 * BOARD_SPEED * dt) / 1000);
-        yaw += wrap180(targetYaw - yaw) * rate;
-        pitch += (targetPitch - pitch) * rate;
-        moving = Math.abs(wrap180(targetYaw - yaw)) > 0.6 || Math.abs(targetPitch - pitch) > 0.6;
-        const tc = COLORS[current];
-        outline = mix(outline, tc, Math.min(1, dt / 350));
+        if (isDemoSandbox && sandboxHudState.timerPhase === 'red' && sandboxHudState.timerSec != null && sandboxHudState.timerSec > 0) {
+            sandboxTimerTickAccumMs += dt;
+            const flashStep = Math.floor(sandboxTimerTickAccumMs / 450) % 2 === 1;
+            let dirty = false;
+            if (flashStep !== sandboxTimerFlashOn) {
+                sandboxTimerFlashOn = flashStep;
+                dirty = true;
+            }
+            const elapsedSec = Math.floor(sandboxTimerTickAccumMs / 900);
+            const cycleLen = 18;
+            const nextSec = cycleLen - (elapsedSec % cycleLen); // 18 -> 1 (amber then flashing red), loops safely without ending lesson
+            if (nextSec !== sandboxTimerDisplaySec) {
+                sandboxTimerDisplaySec = nextSec;
+                dirty = true;
+            }
+            if (dirty) syncDemoHud();
+        }
 
-        fitBoard();
-        const sig = [
-            yaw.toFixed(1),
-            pitch.toFixed(1),
-            S.toFixed(1),
-            OX.toFixed(0),
-            OY.toFixed(0),
+        const fullModalOpen = isFullScreenModalOpen();
+        const modalStaticVisualKey = [
             stage.designWidth().toFixed(0),
             stage.designHeight().toFixed(0),
-            outline,
             st.bg,
             st.boardTheme || 'classic',
             st.diceStyle || 'classic',
+            st.tokenStyle,
+            st.humanGenderMode || 'auto',
+            st.rotate ? 1 : 0,
+            Math.round(st.tilt),
         ].join('|');
-        if (sig !== lastSig) {
-            lastSig = sig;
-            drawBoard();
+        const visualSettingsChanged = modalStaticVisualKey !== lastModalVisualKey;
+
+        // While a full-screen Pixi modal covers the scene (0.86 dim backdrop), pause background
+        // camera/outline lerps, board FX, tokens, burnout/firework particles, dice, pointing hand,
+        // plates, flying rewards, camera shake, turn text, chat, and notices unless visual settings changed.
+        const shouldRenderScene =
+            !fullModalOpen || !wasFullModalOpen || visualSettingsChanged || moving;
+        wasFullModalOpen = fullModalOpen;
+
+        if (shouldRenderScene) {
+            for (const row of views) for (const v of row) if (v.flash > 0) v.flash -= dt;
+
+            if (!st.rotate) targetYaw = 0;
+            const targetPitch = Math.max(20, Math.min(90, st.tilt));
+            const rate = 1 - Math.exp(-(2.0 * BOARD_SPEED * dt) / 1000);
+            yaw += wrap180(targetYaw - yaw) * rate;
+            pitch += (targetPitch - pitch) * rate;
+            moving = Math.abs(wrap180(targetYaw - yaw)) > 0.6 || Math.abs(targetPitch - pitch) > 0.6;
+            const tc = COLORS[current];
+            outline = mix(outline, tc, Math.min(1, dt / 350));
+
+            fitBoard();
+            const sig = [
+                yaw.toFixed(1),
+                pitch.toFixed(1),
+                S.toFixed(1),
+                OX.toFixed(0),
+                OY.toFixed(0),
+                stage.designWidth().toFixed(0),
+                stage.designHeight().toFixed(0),
+                outline,
+                st.bg,
+                st.boardTheme || 'classic',
+                st.diceStyle || 'classic',
+            ].join('|');
+            if (sig !== lastSig) {
+                lastSig = sig;
+                drawBoard();
+            }
+            bgFill.tint = 0xffffff;
+
+            lastModalVisualKey = modalStaticVisualKey;
+            drawThemedBoardFX(boardFxG, (x, y, z = 0) => P(x, y, z), resolveBoardTheme(st.boardTheme), now, S);
+            updateTokens(now, dt);
+            updateBurnoutParticles(dt, now);
+            updatePlates(dt);
+            if (homeCenterTxt?.position && homeCenterTxt?.scale && !homeCenterTxt.destroyed) {
+                const midP = P(7.5, 7.5, 0.05);
+                homeCenterTxt.position.set(midP.x, midP.y);
+                homeCenterTxt.scale.set(Math.max(0.7, S * 0.024));
+            }
+            updateFly(dt, now);
+            checkHomeEntryBursts();
+            updateFireworks(dt);
+            if (shakeMag > 0.05) {
+                shakeMag = Math.max(0, shakeMag - dt * 0.032);
+                const sx = (Math.random() - 0.5) * 2 * shakeMag;
+                const sy = (Math.random() - 0.5) * 2 * shakeMag;
+                root.position.set(sx, sy);
+            } else if (root.position.x !== 0 || root.position.y !== 0) {
+                shakeMag = 0;
+                root.position.set(0, 0);
+            }
+            drawDice(now);
+            syncHand();
+            updateHand(dt);
+            refreshTurnText();
+            updateChat(dt);
         }
-        drawThemedBoardFX(boardFxG, (x, y, z = 0) => P(x, y, z), resolveBoardTheme(st.boardTheme), now, S);
-        bgFill.tint = 0xffffff;
-        updateTokens(now, dt);
-        updateBurnoutParticles(dt, now);
-        updatePlates(dt);
-        if (homeCenterTxt?.position && homeCenterTxt?.scale && !homeCenterTxt.destroyed) {
-            const midP = P(7.5, 7.5, 0.05);
-            homeCenterTxt.position.set(midP.x, midP.y);
-            homeCenterTxt.scale.set(Math.max(0.7, S * 0.024));
+        if (!fullModalOpen) {
+            pixiNotices.tick(now);
         }
-        updateFly(dt, now);
-        checkHomeEntryBursts();
-        updateFireworks(dt);
-        if (shakeMag > 0.05) {
-            shakeMag = Math.max(0, shakeMag - dt * 0.032);
-            const sx = (Math.random() - 0.5) * 2 * shakeMag;
-            const sy = (Math.random() - 0.5) * 2 * shakeMag;
-            root.position.set(sx, sy);
-        } else if (root.position.x !== 0 || root.position.y !== 0) {
-            shakeMag = 0;
-            root.position.set(0, 0);
-        }
-        drawDice(now);
-        syncHand();
-        updateHand(dt);
-        refreshTurnText();
-        updateChat(dt);
     };
 
     layout();
-    const offResize = stage.onResize(layout);
-    bgFill.clear().rect(-80, -80, stage.designWidth() + 160, stage.designHeight() + 160).fill(BG_BASE[store.get().settings.bg]);
-    // keep the page background in step with the chosen table
-    const unsubStore = store.subscribe(() => {
-        const snap = store.get();
-        bgFill.clear().rect(-80, -80, stage.designWidth() + 160, stage.designHeight() + 160).fill(BG_BASE[snap.settings.bg]);
-        setPaused(snap.paused);
+    const offResize = stage.onResize(() => {
+        layout();
+        if (pixiPopup.isVisible()) {
+            pixiPopup.resize();
+        }
+        if (pixiHowTo.isVisible()) {
+            pixiHowTo.resize();
+        }
+        if (pixiHistory.isVisible()) {
+            pixiHistory.resize();
+        }
+        if (pixiMissions.isVisible()) {
+            pixiMissions.resize();
+        }
+        if (pixiPrivacy.isVisible()) {
+            pixiPrivacy.resize();
+        }
+        if (pixiSettings.isVisible()) {
+            pixiSettings.resize();
+        }
+        if (pixiSettingsTour.isVisible()) {
+            pixiSettingsTour.resize();
+        }
+        if (pixiMusic.isVisible()) {
+            pixiMusic.resize();
+        }
+        pixiNotices.resize();
+        syncActivePixiNotices();
     });
+    syncBgFill(store.get().settings.bg, stage.designWidth(), stage.designHeight());
+    // keep the page background & Pixi popups/notices in step with store
+    const unsubStore = isDemoSandbox
+        ? () => {}
+        : store.subscribe(() => {
+              if (dead || bgFill.destroyed) return;
+              const snap = store.get();
+              if (snap.settings.lang && snap.settings.lang !== lang) {
+                  lang = snap.settings.lang;
+                  void preloadDialoguePack(lang);
+                  refreshTurnText();
+              }
+              syncBgFill(snap.settings.bg, stage.designWidth(), stage.designHeight());
+              setPaused(snap.paused);
+              syncActivePixiPopup();
+              syncActivePixiNotices();
+          });
+    const unsubAdService = isDemoSandbox
+        ? () => {}
+        : subscribeAdService(() => {
+              syncActivePixiPopup();
+              syncActivePixiNotices();
+          });
+    const unsubMpNotices = isDemoSandbox
+        ? () => {}
+        : multiplayerClient.subscribe(() => {
+              syncActivePixiNotices();
+          });
+    const unsubDevPopupTest = import.meta.env.DEV && !isDemoSandbox
+        ? subscribeDevPixiPopupTest(() => {
+              syncActivePixiPopup();
+              syncActivePixiNotices();
+          })
+        : () => {};
+    const unsubDevHowToCard = import.meta.env.DEV
+        ? subscribeDevHowToCardIndex(() => {
+              if (!dead && pixiHowTo.isVisible()) {
+                  pixiHowTo.goToCard(getDevHowToCardIndex());
+              }
+          })
+        : () => {};
+    const unsubDevTourStep = import.meta.env.DEV
+        ? subscribeDevSettingsTourStep(() => {
+              if (!dead && pixiSettingsTour.isVisible()) {
+                  const nextStep = getDevSettingsTourStep();
+                  if (pixiSettingsTour.getCurrentStepIndex() !== nextStep) {
+                      pixiSettingsTour.goToStep(nextStep, { manual: false });
+                  }
+              }
+          })
+        : () => {};
+    const unsubDevHowToAutoPlay = import.meta.env.DEV
+        ? subscribeDevHowToAutoPlay(() => {
+              if (dead) return;
+              const activeAutoCtrl = pixiSettingsTour.isVisible()
+                  ? pixiSettingsTour
+                  : pixiHowTo.isVisible()
+                  ? pixiHowTo
+                  : pixiHistory.isVisible()
+                  ? pixiHistory
+                  : pixiMissions.isVisible()
+                  ? pixiMissions
+                  : pixiPrivacy.isVisible()
+                  ? pixiPrivacy
+                  : pixiSettings.isVisible()
+                  ? pixiSettings
+                  : null;
+              if (!activeAutoCtrl) return;
+              const ap = getDevHowToAutoPlay();
+              activeAutoCtrl.setAutoPlaySpeed(ap.speed);
+              if (ap.runId !== lastSceneAutoPlayRunId) {
+                  lastSceneAutoPlayRunId = ap.runId;
+                  activeAutoCtrl.setAutoPlay(ap.enabled, ap.speed);
+              } else if (!ap.enabled && activeAutoCtrl.getAutoPlayMode() !== 'off') {
+                  activeAutoCtrl.setAutoPlay(false);
+              }
+          })
+        : () => {};
+    const unsubDevAutoPlayResume = import.meta.env.DEV
+        ? subscribeDevHowToAutoPlayResume(() => {
+              if (dead) return;
+              const activeAutoCtrl = pixiSettingsTour.isVisible()
+                  ? pixiSettingsTour
+                  : pixiHowTo.isVisible()
+                  ? pixiHowTo
+                  : pixiHistory.isVisible()
+                  ? pixiHistory
+                  : pixiMissions.isVisible()
+                  ? pixiMissions
+                  : pixiPrivacy.isVisible()
+                  ? pixiPrivacy
+                  : pixiSettings.isVisible()
+                  ? pixiSettings
+                  : null;
+              activeAutoCtrl?.resumeAutoPlay();
+          })
+        : () => {};
+    let resizingActiveUi = false;
+    const resizeActivePixiUi = () => {
+        if (dead || resizingActiveUi) return;
+        resizingActiveUi = true;
+        try {
+            runWithDevUiScaleFallback(
+                'ludoScene.resizeActivePixiUi',
+                () => {
+                    if (isDemoSandbox) {
+                        layout();
+                        syncDemoHud();
+                        updatePlates(16);
+                        refreshTurnText();
+                        drawBoard();
+                        drawDice(now);
+                    }
+                    if (pixiPopup.isVisible()) pixiPopup.resize();
+                    if (pixiHowTo.isVisible()) pixiHowTo.resize();
+                    if (pixiHistory.isVisible()) pixiHistory.resize();
+                    if (pixiMissions.isVisible()) pixiMissions.resize();
+                    if (pixiPrivacy.isVisible()) pixiPrivacy.resize();
+                    if (pixiSettings.isVisible()) pixiSettings.resize();
+                    if (pixiSettingsTour.isVisible()) pixiSettingsTour.resize();
+                    if (pixiMusic.isVisible()) pixiMusic.resize();
+                    pixiNotices.resize();
+                },
+                { language: store.get().settings.lang || 'en' },
+            );
+        } finally {
+            resizingActiveUi = false;
+        }
+    };
+    const unsubDevUiScale = import.meta.env.DEV ? subscribeDevUiScaleSetting(resizeActivePixiUi) : () => {};
+    const unsubDevCoachLesson = subscribeDevCoachLessonActive(resizeActivePixiUi);
+    const unsubDevRecording = import.meta.env.DEV ? subscribeDevRecordingMode(resizeActivePixiUi) : () => {};
+    if (!isDemoSandbox) {
+        syncActivePixiPopup();
+        syncActivePixiNotices();
+    }
     const onVisibilityChange = () => {
         if (dead) return;
         if (!document.hidden && isOnline()) {
@@ -4897,12 +6813,927 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         document.addEventListener('visibilitychange', onVisibilityChange);
     }
 
+    // ---------------------------------------------------------------- demo sandbox runner & target resolver
+    let demoRunToken = 0;
+    let activeDemoEffect: DemoStepEffect | null = null;
+
+    const computeDemoPopupReservePx = (): number => {
+        const sw = Math.max(260, app.screen.width);
+        const sh = Math.max(240, app.screen.height);
+        const isPortrait = sw < sh;
+        return Math.round(
+            isPortrait
+                ? Math.min(sh * 0.50, Math.max(220, sh * 0.45))
+                : sh <= 420
+                ? sh * 0.55
+                : sh <= 580
+                ? sh * 0.45
+                : Math.max(190, sh * 0.40),
+        );
+    };
+
+    const isPopupTargetIdForActiveEffect = (targetId: string): boolean => {
+        if (targetId === 'popup_card' || targetId.startsWith('popup_btn_')) return true;
+        if (!pixiPopup.isVisible()) return false;
+        if (activeDemoEffect === 'show_demo_win_banner' && targetId === 'center_home') return true;
+        if (activeDemoEffect === 'show_gul_pass_result' && targetId === 'token_0_0') return true;
+        return false;
+    };
+
+    function openDemoPopupForEffect(effect: DemoStepEffect | null | undefined, activeLang: string): void {
+        if (!effect || dead) return;
+        const rtl = isRtlLang(activeLang);
+        const notifyLayout = () => {
+            if (!dead && activeDemoEffect === effect) {
+                opts.onDemoOverlayChange?.();
+            }
+        };
+        const handleHide = () => {
+            if (activeDemoEffect === effect) {
+                activeDemoEffect = null;
+            }
+            if (!dead) {
+                opts.onDemoOverlayChange?.();
+            }
+        };
+        const layoutHooks = {
+            getBottomReservePx: computeDemoPopupReservePx,
+            onLayoutChange: notifyLayout,
+            onHide: handleHide,
+        };
+        if (effect === 'abandoned_pair_forfeit') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '⚠️',
+                title: tr(activeLang, 'abandonedT'),
+                body: tr(activeLang, 'abandonedS', { n: nameOf(0) }),
+                rtl,
+                borderColor: 0xffb703,
+                titleColor: 0xfacc15,
+                backdropAlpha: 0.72,
+                maxWidth: 440,
+                ...layoutHooks,
+                buttons: [
+                    { id: 'ok', label: tr(activeLang, 'ok'), variant: 'primary', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_skip_warn') {
+            // Respect lesson-scoped demoCaptureWarningMode ('always' for Capture Quota lesson) without reading user settings
+            const warnMode = initialDemoLesson?.demoCaptureWarningMode ?? 'always';
+            if (warnMode === 'off') return;
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '⚠️',
+                title: tr(activeLang, 'skipWarnTitle'),
+                body: tr(activeLang, 'skipWarnBody'),
+                rtl,
+                borderColor: 0xfc734d,
+                titleColor: 0xfc734d,
+                backdropAlpha: 0.72,
+                maxWidth: 440,
+                buttonLayout: 'responsive',
+                ...layoutHooks,
+                buttons: [
+                    { id: 'back', icon: '↩️', label: tr(activeLang, 'skipGoBack'), variant: 'secondary', onClick: () => {} },
+                    { id: 'continue', icon: '⚠️', label: tr(activeLang, 'skipContinue'), variant: 'danger', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'penalty_forfeit') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '🚨',
+                title: tr(activeLang, 'penT'),
+                body: `${tr(activeLang, 'penS', { n: nameOf(0) })} (${getDemoUiText('penaltyTokenCount', activeLang, { n: '2' })})`,
+                rtl,
+                borderColor: 0xff1e42,
+                titleColor: 0xff1e42,
+                backdropAlpha: 0.72,
+                maxWidth: 440,
+                ...layoutHooks,
+                buttons: [
+                    { id: 'ok', label: tr(activeLang, 'ok'), variant: 'danger', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_save_token_frozen') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '🛡️',
+                title: tr(activeLang, 'saveTokenTitle'),
+                badgeText: tr(activeLang, 'saveTokenUsesLeft', { n: '2' }),
+                badgeColor: 0x00ff66,
+                body: tr(activeLang, 'saveTokenBodyFree', {
+                    attacker: nameOf(1),
+                    victim: nameOf(0),
+                }),
+                countdownText: tr(activeLang, 'saveAutoCaptureIn', { s: '12' }),
+                rtl,
+                borderColor: 0x00ff66,
+                titleColor: 0x00ff66,
+                backdropAlpha: 0.72,
+                maxWidth: 460,
+                buttonLayout: 'responsive',
+                ...layoutHooks,
+                buttons: [
+                    { id: 'save', icon: '🛡️', label: tr(activeLang, 'saveTokenBtnFree'), variant: 'primary', onClick: () => {} },
+                    { id: 'capture', label: tr(activeLang, 'saveAcceptCapture'), variant: 'secondary', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_save_token_saved') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '🛡️',
+                title: getDemoUiText('saveSavedTitle', activeLang),
+                badgeText: tr(activeLang, 'saveTokenUsesLeft', { n: '1' }),
+                badgeColor: 0x00ff66,
+                body: getDemoUiText('saveSavedBody', activeLang, {
+                    victim: nameOf(0),
+                    attacker: nameOf(1),
+                }),
+                rtl,
+                borderColor: 0x00ff66,
+                titleColor: 0x00ff66,
+                backdropAlpha: 0.72,
+                maxWidth: 440,
+                ...layoutHooks,
+                buttons: [
+                    { id: 'ok', label: tr(activeLang, 'ok'), variant: 'primary', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_gul_prompt') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '🏰',
+                title: tr(activeLang, 'gulTitle'),
+                subtitle: tr(activeLang, 'gulSub'),
+                body: tr(activeLang, 'gulDesc'),
+                rtl,
+                borderColor: 0xffb703,
+                titleColor: 0xffb703,
+                backdropAlpha: 0.72,
+                maxWidth: 480,
+                buttonLayout: 'responsive',
+                ...layoutHooks,
+                buttons: [
+                    { id: 'gul', icon: '🏆', label: tr(activeLang, 'gulEnter'), sublabel: tr(activeLang, 'gulEnterSub'), variant: 'primary', onClick: () => {} },
+                    { id: 'pass', icon: '🛑', label: tr(activeLang, 'gulPass'), sublabel: tr(activeLang, 'gulPassSub'), variant: 'secondary', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_gul_pass_result') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '🛑',
+                title: getDemoUiText('gulPassedTitle', activeLang),
+                body: getDemoUiText('gulPassedBody', activeLang, { n: nameOf(0) }),
+                rtl,
+                borderColor: 0x0297de,
+                titleColor: 0x38bdf8,
+                backdropAlpha: 0.68,
+                maxWidth: 440,
+                ...layoutHooks,
+                buttons: [
+                    { id: 'ok', label: tr(activeLang, 'ok'), variant: 'secondary', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_lucky7_popup') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '✨7',
+                title: tr(activeLang, 'luckyT'),
+                subtitle: '4 + 3 → 6 + 6',
+                body: tr(activeLang, 'luckyS'),
+                rtl,
+                borderColor: 0xffb703,
+                titleColor: 0xffb703,
+                backdropAlpha: 0.72,
+                maxWidth: 420,
+                ...layoutHooks,
+                buttons: [
+                    { id: 'ok', label: tr(activeLang, 'ok'), variant: 'primary', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_colored_path_win_popup') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '🏁',
+                title: getDemoUiText('coloredWinTitle', activeLang),
+                subtitle: getDemoUiText('coloredWinSub', activeLang, { n: nameOf(0) }),
+                body: getDemoUiText('coloredWinBody', activeLang),
+                rtl,
+                borderColor: 0x22c55e,
+                titleColor: 0x4ade80,
+                backdropAlpha: 0.64,
+                maxWidth: 450,
+                ...layoutHooks,
+                buttons: [
+                    { id: 'ok', label: tr(activeLang, 'ok'), variant: 'primary', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_demo_win_banner') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '🏆',
+                title: getDemoUiText('fourthWinTitle', activeLang),
+                subtitle: getDemoUiText('fourthWinSub', activeLang),
+                body: getDemoUiText('fourthWinBody', activeLang),
+                rtl,
+                borderColor: 0x22c55e,
+                titleColor: 0x4ade80,
+                backdropAlpha: 0.64,
+                maxWidth: 450,
+                ...layoutHooks,
+                buttons: [
+                    { id: 'ok', label: tr(activeLang, 'ok'), variant: 'primary', onClick: () => {} },
+                ],
+            });
+        } else if (effect === 'show_gul_autopass_popup') {
+            activeDemoEffect = effect;
+            pixiPopup.show({
+                icon: '⏳',
+                title: getDemoUiText('gulAutoPassTitle', activeLang),
+                subtitle: getDemoUiText('gulAutoPassSub', activeLang),
+                body: getDemoUiText('gulAutoPassBody', activeLang, { n: nameOf(0) }),
+                rtl,
+                borderColor: 0xff1e42,
+                titleColor: 0xff8866,
+                backdropAlpha: 0.72,
+                maxWidth: 450,
+                ...layoutHooks,
+                buttons: [
+                    { id: 'ok', label: tr(activeLang, 'ok'), variant: 'secondary', onClick: () => {} },
+                ],
+            });
+        }
+    }
+
+    function resolveDemoScriptMove(seat: number, sm: DemoScriptMove): Move | null {
+        if (sm.combined || sm.die === 2) {
+            return findCombinedSprintMove(tokens, seat, sm.tok, dice, diceUsed, active) ?? null;
+        }
+        const legal = legalMovesForTurn(tokens, seat, dice, diceUsed, active);
+        return legal.find((m) => m.tok === sm.tok && m.die === sm.die) ?? null;
+    }
+
+    function applyDemoScriptMoveSync(seat: number, sm: DemoScriptMove): void {
+        const m = resolveDemoScriptMove(seat, sm);
+        if (!m) return;
+        if (m.die === 2 || m.combined) diceUsed = [true, true];
+        else diceUsed[m.die] = true;
+        if (sm.gulDecision === 'pass') {
+            diceUsed = [true, true];
+            return;
+        }
+        tokens[seat][m.tok] = m.to;
+        for (const c of m.captures) {
+            tokens[c.p][c.t] = IN_BASE;
+        }
+    }
+
+    function applyDemoStepActionSync(step: DemoStepSpec): void {
+        if (step.seedOverride) {
+            if (step.seedOverride.tokens) {
+                const nextT = cloneTokens(step.seedOverride.tokens);
+                for (let p = 0; p < 4; p++) tokens[p] = nextT[p];
+            }
+            if (typeof step.seedOverride.current === 'number') {
+                current = step.seedOverride.current;
+            }
+            if (step.seedOverride.dice) {
+                dice = [step.seedOverride.dice[0], step.seedOverride.dice[1]];
+            }
+            if (step.seedOverride.diceUsed) {
+                diceUsed = [step.seedOverride.diceUsed[0], step.seedOverride.diceUsed[1]];
+            }
+        }
+        const act = step.action;
+        if (act.type === 'roll') {
+            current = act.seat;
+            diceColor = COLORS[act.seat];
+            dice = [act.dice[0], act.dice[1]];
+            diceUsed = [false, false];
+        } else if (act.type === 'move') {
+            current = act.seat;
+            diceColor = COLORS[act.seat];
+            applyDemoScriptMoveSync(act.seat, act.move);
+        } else if (act.type === 'sequence') {
+            current = act.seat;
+            diceColor = COLORS[act.seat];
+            for (const mv of act.moves) applyDemoScriptMoveSync(act.seat, mv);
+        } else if (act.type === 'roll_and_move') {
+            current = act.seat;
+            diceColor = COLORS[act.seat];
+            dice = [act.dice[0], act.dice[1]];
+            diceUsed = [false, false];
+            for (const mv of act.moves) applyDemoScriptMoveSync(act.seat, mv);
+        } else if (act.type === 'finish_and_bonus_roll') {
+            current = act.seat;
+            diceColor = COLORS[act.seat];
+            for (const mv of act.finishMoves) applyDemoScriptMoveSync(act.seat, mv);
+            dice = [act.bonusDice[0], act.bonusDice[1]];
+            diceUsed = [false, false];
+        }
+        if (step.demoEffect === 'abandoned_pair_forfeit') {
+            tokens[0][1] = IN_BASE;
+        } else if (step.demoEffect === 'penalty_forfeit') {
+            tokens[0][0] = IN_BASE;
+            tokens[0][1] = IN_BASE;
+        }
+    }
+
+    function snapAllDemoTokenViews(): void {
+        for (let p = 0; p < 4; p++) {
+            for (const v of views[p]) {
+                v.tween = null;
+                v.flash = 0;
+                v.burnoutPhase = 'none';
+                v.celebrateUntil = 0;
+                const [bx, by] = boardPos(p, tokens[p][v.t], v.t);
+                v.vx = bx;
+                v.vy = by;
+                v.vz = 0;
+                v.renderX = bx;
+                v.renderY = by;
+                v.prevRenderX = bx;
+                v.prevRenderY = by;
+                prevTokenPos[p][v.t] = tokens[p][v.t];
+            }
+        }
+        updateTokens(now, 16);
+        // Settle crowded offsets immediately on instant jump
+        for (let p = 0; p < 4; p++) {
+            for (const v of views[p]) {
+                const [bx, by] = boardPos(p, tokens[p][v.t], v.t);
+                if (!v.tween && (Math.abs(v.renderX - bx) > 0.001 || Math.abs(v.renderY - by) > 0.001)) {
+                    v.prevRenderX = v.renderX;
+                    v.prevRenderY = v.renderY;
+                }
+            }
+        }
+        for (let k = 0; k < 12; k++) updateTokens(now, 16);
+        updatePlates(16);
+        refreshTurnText();
+        drawBoard();
+        drawDice(now);
+    }
+
+    async function animateDemoRollAction(seat: number, nextDice: [number, number], runToken: number): Promise<void> {
+        if (dead || runToken !== demoRunToken) return;
+        current = seat;
+        diceUsed = [true, true];
+        diceColor = COLORS[seat];
+        const dur = 480 / SPEED;
+        startFly(seat, nextDice[0], nextDice[1], dur);
+        await delay(dur + 120);
+        if (dead || runToken !== demoRunToken) return;
+        flyHoldingResult = false;
+        dice = [nextDice[0], nextDice[1]];
+        diceUsed = [false, false];
+    }
+
+    async function animateDemoMoveAction(seat: number, sm: DemoScriptMove, runToken: number): Promise<void> {
+        if (dead || runToken !== demoRunToken) return;
+        const m = resolveDemoScriptMove(seat, sm);
+        if (!m) return;
+        if (m.die === 2 || m.combined) diceUsed = [true, true];
+        else diceUsed[m.die] = true;
+        if (sm.gulDecision === 'pass') {
+            diceUsed = [true, true];
+            return;
+        }
+        await moveToken(seat, m);
+        if (dead || runToken !== demoRunToken) return;
+        if (m.captures.length > 0) {
+            sfx.capture();
+            views[seat][m.tok].celebrateUntil = now + 1000;
+            for (const c of m.captures) {
+                void sendHome(c.p, c.t, 720);
+            }
+            await delay(780);
+        } else if (m.reachesHome) {
+            views[seat][m.tok].celebrateUntil = now + 1000;
+        }
+    }
+
+    function settleDemoStepAction(): void {
+        demoRunToken++;
+        tweens.length = 0;
+        timers.length = 0;
+        flyT = -1;
+        flying = [];
+        flyHoldingResult = false;
+        statusText = '';
+        for (const row of views) {
+            for (const v of row) {
+                v.flash = 0;
+            }
+        }
+        clearBurnoutEffects();
+        clearCelebrationEffects();
+        activeDemoEffect = null;
+        activeDemoStepSpec = null;
+        if (isDemoSandbox && pixiPopup.isVisible()) {
+            pixiPopup.hide();
+        }
+    }
+
+    function applyDemoStep(stepIndex: number, stepOpts?: { instant?: boolean }, onReady?: () => void): void {
+        if (!isDemoSandbox || !initialDemoLesson || dead) {
+            onReady?.();
+            return;
+        }
+        const safeIdx = Math.max(0, Math.min(initialDemoLesson.steps.length - 1, stepIndex));
+        const step = initialDemoLesson.steps[safeIdx];
+        settleDemoStepAction();
+
+        // Re-seed strictly from lesson initialState + replay steps 0..safeIdx-1 synchronously
+        const init = initialDemoLesson.initialState;
+        const resetTokens = cloneTokens(init.tokens);
+        for (let p = 0; p < 4; p++) tokens[p] = resetTokens[p];
+        current = init.current;
+        dice = [init.dice[0], init.dice[1]];
+        diceUsed = [init.diceUsed[0], init.diceUsed[1]];
+        diceColor = COLORS[current];
+        for (let i = 0; i < safeIdx; i++) {
+            applyDemoStepActionSync(initialDemoLesson.steps[i]);
+        }
+
+        // Apply seedOverride for this step (if present) before snapping initial frame
+        if (step.seedOverride) {
+            if (step.seedOverride.tokens) {
+                const nextT = cloneTokens(step.seedOverride.tokens);
+                for (let p = 0; p < 4; p++) tokens[p] = nextT[p];
+            }
+            if (typeof step.seedOverride.current === 'number') {
+                current = step.seedOverride.current;
+            }
+            if (step.seedOverride.dice) {
+                dice = [step.seedOverride.dice[0], step.seedOverride.dice[1]];
+            }
+            if (step.seedOverride.diceUsed) {
+                diceUsed = [step.seedOverride.diceUsed[0], step.seedOverride.diceUsed[1]];
+            }
+        }
+        diceColor = COLORS[current];
+
+        const camSeat = typeof step.cameraSeat === 'number' ? step.cameraSeat : current;
+        targetYaw = store.get().settings.rotate ? YAW_FOR[camSeat] : 0;
+        if (stepOpts?.instant) {
+            yaw = targetYaw;
+            pitch = Math.max(20, Math.min(90, store.get().settings.tilt));
+            moving = false;
+        } else {
+            const targetPitch = Math.max(20, Math.min(90, store.get().settings.tilt));
+            moving =
+                Math.abs(wrap180(targetYaw - yaw)) > 0.6 ||
+                Math.abs(targetPitch - pitch) > 0.6;
+        }
+
+        setDemoAudioFlags({
+            allowBanter: Boolean(step.allowBanter),
+            allowTts: Boolean(step.allowTts),
+        });
+        activeDemoStepSpec = step;
+        applyDemoStepNotices(step, lang);
+        sandboxTimerTickAccumMs = 0;
+        sandboxTimerDisplaySec = step.showHudTimerSec ?? null;
+        sandboxTimerFlashOn = false;
+        sandboxHudState = {
+            showProgress: Boolean(step.showHudProgress),
+            timerSec: step.showHudTimerSec ?? null,
+            timerTotalSec: step.showHudTimerTotalSec ?? 60,
+            timerPhase: step.showHudTimerPhase ?? null,
+            wishNums: step.showHudWish ?? null,
+            wishState: step.showHudWishState ?? null,
+            wishCooldown: step.showHudWishCooldown ?? 0,
+            rivalry: step.showHudRivalry ?? null,
+        };
+        syncDemoHud();
+        syncActivePixiNotices();
+
+        if (stepOpts?.instant) {
+            const noOverrideStep: DemoStepSpec = { ...step, seedOverride: undefined };
+            applyDemoStepActionSync(noOverrideStep);
+            diceColor = COLORS[current];
+            snapAllDemoTokenViews();
+            if (step.demoEffect) {
+                openDemoPopupForEffect(step.demoEffect, lang);
+            }
+            onReady?.();
+            return;
+        }
+
+        // Snap starting board for step N so caption card renders cleanly first before startDemoStepAction runs
+        snapAllDemoTokenViews();
+        onReady?.();
+    }
+
+    function startDemoStepAction(stepIndex: number, onActionDone: () => void): void {
+        if (!isDemoSandbox || !initialDemoLesson || dead) {
+            onActionDone();
+            return;
+        }
+        const safeIdx = Math.max(0, Math.min(initialDemoLesson.steps.length - 1, stepIndex));
+        const step = initialDemoLesson.steps[safeIdx];
+        const runToken = demoRunToken;
+
+        void (async () => {
+            const act = step.action;
+            if (act.type === 'roll') {
+                await animateDemoRollAction(act.seat, act.dice, runToken);
+            } else if (act.type === 'move') {
+                current = act.seat;
+                diceColor = COLORS[act.seat];
+                await animateDemoMoveAction(act.seat, act.move, runToken);
+            } else if (act.type === 'sequence') {
+                current = act.seat;
+                diceColor = COLORS[act.seat];
+                for (const mv of act.moves) {
+                    if (dead || runToken !== demoRunToken) return;
+                    await animateDemoMoveAction(act.seat, mv, runToken);
+                    await delay(140);
+                }
+            } else if (act.type === 'roll_and_move') {
+                await animateDemoRollAction(act.seat, act.dice, runToken);
+                if (dead || runToken !== demoRunToken) return;
+                await delay(180);
+                for (const mv of act.moves) {
+                    if (dead || runToken !== demoRunToken) return;
+                    await animateDemoMoveAction(act.seat, mv, runToken);
+                    await delay(140);
+                }
+            } else if (act.type === 'finish_and_bonus_roll') {
+                current = act.seat;
+                diceColor = COLORS[act.seat];
+                for (const mv of act.finishMoves) {
+                    if (dead || runToken !== demoRunToken) return;
+                    await animateDemoMoveAction(act.seat, mv, runToken);
+                    await delay(140);
+                }
+                if (dead || runToken !== demoRunToken) return;
+                await animateDemoRollAction(act.seat, act.bonusDice, runToken);
+            }
+
+            if (dead || runToken !== demoRunToken) return;
+
+            if (step.demoEffect === 'abandoned_pair_forfeit') {
+                if (views[0]?.[1]) views[0][1].flash = 600;
+                sfx.buzzer();
+                statusText = `⚠️ ${tr(lang, 'abandonedS', { n: nameOf(0) })}`;
+                refreshTurnText();
+                openDemoPopupForEffect('abandoned_pair_forfeit', lang);
+                if (tokens[0][1] !== IN_BASE) {
+                    await sendHome(0, 1, 600);
+                    if (dead || runToken !== demoRunToken) return;
+                }
+                if (views[0]?.[1]) views[0][1].flash = 0;
+                tokens[0][1] = IN_BASE;
+                await delay(260);
+            } else if (step.demoEffect === 'show_skip_warn') {
+                sfx.heartbeat();
+                openDemoPopupForEffect('show_skip_warn', lang);
+                await delay(420);
+            } else if (step.demoEffect === 'penalty_forfeit') {
+                if (views[0]?.[0]) views[0][0].flash = 600;
+                if (views[0]?.[1]) views[0][1].flash = 600;
+                sfx.buzzer();
+                statusText = `⚠️ ${tr(lang, 'penT')}`;
+                refreshTurnText();
+                openDemoPopupForEffect('penalty_forfeit', lang);
+                await Promise.all(
+                    [0, 1].map(async (ti) => {
+                        if (tokens[0][ti] !== IN_BASE) {
+                            await sendHome(0, ti, 600);
+                        }
+                        if (views[0]?.[ti]) views[0][ti].flash = 0;
+                        tokens[0][ti] = IN_BASE;
+                    }),
+                );
+                if (dead || runToken !== demoRunToken) return;
+                await delay(260);
+            } else if (
+                step.demoEffect === 'show_save_token_frozen' ||
+                step.demoEffect === 'show_save_token_saved' ||
+                step.demoEffect === 'show_gul_prompt' ||
+                step.demoEffect === 'show_gul_pass_result' ||
+                step.demoEffect === 'show_lucky7_popup' ||
+                step.demoEffect === 'show_gul_autopass_popup'
+            ) {
+                if (step.demoEffect === 'show_save_token_saved' && views[0]?.[0]) {
+                    views[0][0].flash = 1200;
+                    sfx.fanfare();
+                } else if (step.demoEffect === 'show_lucky7_popup') {
+                    sfx.fanfare();
+                }
+                openDemoPopupForEffect(step.demoEffect, lang);
+                await delay(320);
+            } else if (
+                step.demoEffect === 'show_demo_win_banner' ||
+                step.demoEffect === 'show_colored_path_win_popup'
+            ) {
+                const centerPt = P(7.5, 7.5, 0);
+                triggerHomeEntryBurst(0, centerPt.x, centerPt.y);
+                sfx.fanfare();
+                openDemoPopupForEffect(step.demoEffect, lang);
+                await delay(460);
+            }
+
+            if (dead || runToken !== demoRunToken) return;
+            let guard = 0;
+            while (!dead && runToken === demoRunToken && (tweens.length > 0 || flyT >= 0 || moving) && guard < 110) {
+                guard += 1;
+                await delay(32);
+            }
+            if (dead || runToken !== demoRunToken) return;
+            for (let k = 0; k < 6; k++) updateTokens(now, 16);
+            updatePlates(16);
+            refreshTurnText();
+            drawBoard();
+            drawDice(now);
+            onActionDone();
+        })();
+    }
+
+    function clampCssRect(r: PixiCoachRect | null): PixiCoachRect | null {
+        if (!r || !isFinite(r.x) || !isFinite(r.y) || !isFinite(r.width) || !isFinite(r.height)) return null;
+        const sw = Math.max(1, app.screen.width);
+        const sh = Math.max(1, app.screen.height);
+        const w = Math.max(16, Math.min(sw - 8, r.width));
+        const h = Math.max(16, Math.min(sh - 8, r.height));
+        const x = Math.max(4, Math.min(sw - w - 4, r.x));
+        const y = Math.max(4, Math.min(sh - h - 4, r.y));
+        return { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
+    }
+
+    function projectWorldBoxRect(x0: number, y0: number, x1: number, y1: number, z = 0): PixiCoachRect | null {
+        const u = Math.max(0.01, stage.unit());
+        const corners = [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)];
+        const xs = corners.map((c) => c.x * u);
+        const ys = corners.map((c) => c.y * u);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        return clampCssRect({
+            x: minX,
+            y: minY,
+            width: Math.max(18, maxX - minX),
+            height: Math.max(18, maxY - minY),
+        });
+    }
+
+    function resolveBoardTargetRect(targetId: string): PixiCoachRect | null {
+        if (dead) return null;
+        const u = Math.max(0.01, stage.unit());
+
+        // When a Demo popup is open, spotlight the actual rendered popup OK button / card bounds
+        // rather than a board square hidden behind the backdrop.
+        if (pixiPopup.isVisible()) {
+            if (activeDemoEffect === 'show_demo_win_banner' && targetId === 'center_home') {
+                const okBtn = pixiPopup.getButtonBounds('ok');
+                if (okBtn) return clampCssRect(okBtn);
+            }
+            if (activeDemoEffect === 'show_gul_pass_result' && targetId === 'token_0_0') {
+                const cardB = pixiPopup.getCardBounds();
+                if (cardB) return clampCssRect(cardB);
+            }
+        }
+
+        if (targetId === 'center_home' || targetId === '56') {
+            return projectWorldBoxRect(6, 6, 9, 9, 0);
+        }
+        if (targetId === 'dice_tray') {
+            const xLeft = Math.min(diceCX[0], diceCX[1]) - diceSize * 0.95;
+            const xRight = Math.max(diceCX[0], diceCX[1]) + diceSize * 0.95;
+            const yTop = diceCY - diceSize * 0.85;
+            const yBot = diceCY + diceSize * 0.85;
+            return clampCssRect({
+                x: xLeft * u,
+                y: yTop * u,
+                width: (xRight - xLeft) * u,
+                height: (yBot - yTop) * u,
+            });
+        }
+        if (targetId === 'die_0' || targetId === 'die_1') {
+            const idx = targetId === 'die_0' ? 0 : 1;
+            const r = diceSize * 0.85;
+            return clampCssRect({
+                x: (diceCX[idx] - r) * u,
+                y: (diceCY - r) * u,
+                width: r * 2 * u,
+                height: r * 2 * u,
+            });
+        }
+        if (targetId === 'hud_progress' || targetId === 'hud_timer' || targetId === 'hud_wish' || targetId === 'hud_rivalry') {
+            return clampCssRect(demoHudBounds[targetId] ?? null);
+        }
+        if (targetId === 'popup_card') {
+            if (!pixiPopup.isVisible()) return null;
+            return clampCssRect(pixiPopup.getCardBounds());
+        }
+        if (targetId.startsWith('popup_btn_')) {
+            if (!pixiPopup.isVisible()) return null;
+            return clampCssRect(pixiPopup.getButtonBounds(targetId.slice('popup_btn_'.length)));
+        }
+        if (targetId === 'notice_capture') return clampCssRect(pixiNotices.getNoticeBounds('capture'));
+        if (targetId === 'notice_rivalry') return clampCssRect(pixiNotices.getNoticeBounds('rivalry'));
+        if (targetId === 'notice_toast') return clampCssRect(pixiNotices.getNoticeBounds('toast'));
+        if (targetId === 'notice_offline') return clampCssRect(pixiNotices.getNoticeBounds('offline'));
+
+        let m: RegExpMatchArray | null = null;
+        if ((m = targetId.match(/^board_global_(\d+)$/))) {
+            const idx = Math.max(0, Math.min(51, Number(m[1])));
+            const [c, row] = TRACK[idx];
+            return projectWorldBoxRect(c, row, c + 1, row + 1, 0);
+        }
+        if ((m = targetId.match(/^board_seat_(\d+)_(\d+)$/))) {
+            const seat = Math.max(0, Math.min(3, Number(m[1])));
+            const rel = Math.max(0, Math.min(50, Number(m[2])));
+            const [c, row] = TRACK[globalIdx(seat, rel)];
+            return projectWorldBoxRect(c, row, c + 1, row + 1, 0);
+        }
+        if ((m = targetId.match(/^home_col_(\d+)_(\d+)$/))) {
+            const seat = Math.max(0, Math.min(3, Number(m[1])));
+            const colIdx = Math.max(0, Math.min(4, Number(m[2])));
+            const [c, row] = HOME_COL[seat][colIdx];
+            return projectWorldBoxRect(c, row, c + 1, row + 1, 0);
+        }
+        if ((m = targetId.match(/^base_spot_(\d+)_(\d+)$/))) {
+            const p = Math.max(0, Math.min(3, Number(m[1])));
+            const t = Math.max(0, Math.min(3, Number(m[2])));
+            const [bx, by] = BASE_SPOTS[p][t];
+            return projectWorldBoxRect(bx - 0.5, by - 0.5, bx + 0.5, by + 0.5, 0);
+        }
+        if ((m = targetId.match(/^token_(\d+)_(\d+)$/))) {
+            const p = Math.max(0, Math.min(3, Number(m[1])));
+            const t = Math.max(0, Math.min(3, Number(m[2])));
+            const v = views[p]?.[t];
+            if (!v || v.collapsed) {
+                const relPos = tokens[p][t];
+                const [wx, wy] = boardPos(p, relPos, t);
+                return projectWorldBoxRect(wx - 0.45, wy - 0.45, wx + 0.45, wy + 0.45, 0);
+            }
+            const pr = P(v.renderX, v.renderY, v.vz);
+            const baseScale = S * pr.k * v.crowdScale * TOKEN_SIZE_SCALE;
+            const headH = Math.max(1.25, getTokenHeadClearance(seatTokenKind(p)));
+            return clampCssRect({
+                x: (pr.x - 0.55 * baseScale) * u,
+                y: (pr.y - headH * baseScale) * u,
+                width: 1.1 * baseScale * u,
+                height: (headH + 0.18) * baseScale * u,
+            });
+        }
+        if ((m = targetId.match(/^plate_(\d+)$/))) {
+            const seat = Math.max(0, Math.min(3, Number(m[1])));
+            if (plateBoundsCss[seat]) return clampCssRect(plateBoundsCss[seat]);
+            const info = getNameplateScreenInfo(seat);
+            return clampCssRect({
+                x: (info.x - 66) * u,
+                y: (info.y - info.h / 2) * u,
+                width: 132 * u,
+                height: info.h * u,
+            });
+        }
+        return null;
+    }
+
+    function resolveDemoHardAvoidRects(targetId: string, _extraAvoidIds?: string[]): PixiCoachRect[] {
+        const out: PixiCoachRect[] = [];
+        const hardIds: string[] = [
+            'notice_capture',
+            'notice_rivalry',
+            'notice_toast',
+            'notice_offline',
+            'hud_progress',
+            'hud_timer',
+            'hud_wish',
+            'hud_rivalry',
+        ];
+        if (pixiPopup.isVisible() && !isPopupTargetIdForActiveEffect(targetId)) {
+            hardIds.push('popup_card');
+        }
+        for (const id of hardIds) {
+            if (id === targetId) continue;
+            const r = resolveBoardTargetRect(id);
+            if (r) out.push(r);
+        }
+        return out;
+    }
+
+    function resolveDemoAvoidRects(targetId: string, extraAvoidIds?: string[]): PixiCoachRect[] {
+        const out: PixiCoachRect[] = [];
+        const candidates = new Set<string>(extraAvoidIds || []);
+        candidates.add('hud_progress');
+        candidates.add('hud_timer');
+        candidates.add('hud_wish');
+        candidates.add('hud_rivalry');
+        candidates.add('notice_capture');
+        candidates.add('notice_rivalry');
+        candidates.add('notice_toast');
+        candidates.add('notice_offline');
+        if (pixiPopup.isVisible() && !isPopupTargetIdForActiveEffect(targetId)) {
+            candidates.add('popup_card');
+        }
+        for (const id of candidates) {
+            if (id === targetId) continue;
+            const r = resolveBoardTargetRect(id);
+            if (r) out.push(r);
+        }
+        return out;
+    }
+
     app.ticker.add(tick);
-    store.patch({ result: null, popup: null, active: active.slice() });
-    void run();
+    if (isDemoSandbox) {
+        layout();
+        drawBoard();
+        updateTokens(0, 16);
+        updatePlates(16);
+        refreshTurnText();
+        drawDice(0);
+        syncDemoHud();
+        syncActivePixiNotices();
+    } else {
+        store.patch({ result: null, popup: null, active: active.slice() });
+        void run();
+    }
 
     return {
         syncState,
+        ...(isDemoSandbox
+            ? {
+                  applyDemoStep,
+                  settleDemoStepAction,
+                  startDemoStepAction,
+                  resolveBoardTargetRect,
+                  resolveDemoAvoidRects,
+                  resolveDemoHardAvoidRects,
+                  isDemoBoardRotating() {
+                      if (!isDemoSandbox || dead) return false;
+                      const targetPitch = Math.max(20, Math.min(90, store.get().settings.tilt));
+                      return (
+                          Math.abs(wrap180(targetYaw - yaw)) > 0.6 ||
+                          Math.abs(targetPitch - pitch) > 0.6
+                      );
+                  },
+                  verifyDemoRtlNameplates() {
+                      const langs: Record<'ur' | 'ar' | 'fa', boolean> = {
+                          ur: true,
+                          ar: true,
+                          fa: true,
+                      };
+                      const details: string[] = [];
+                      // First check live Pixi Text objects if current lang is one of ur/ar/fa
+                      if ((DEMO_RTL_CHECK_LANGS as readonly string[]).includes(lang)) {
+                          const cur = lang as 'ur' | 'ar' | 'fa';
+                          for (let p = 0; p < 4; p++) {
+                              if (!active[p] || !plates[p]?.txt || plates[p].txt.destroyed) continue;
+                              const expected = getDemoSeatColorName(cur, p).toUpperCase();
+                              const v = verifyRenderedRtlNameplateText(
+                                  plates[p].txt.text,
+                                  expected,
+                                  Number(plates[p].txt.style.letterSpacing ?? 0),
+                                  String(plates[p].txt.style.fontFamily ?? ''),
+                              );
+                              if (!v.ok) {
+                                  langs[cur] = false;
+                                  details.push(`${cur}[seat ${p}] live: ${v.reason}`);
+                              }
+                          }
+                      }
+                      // Also verify the exact formatter path for all 3 RTL languages across all 4 seats
+                      for (const rtlCode of DEMO_RTL_CHECK_LANGS) {
+                          for (let p = 0; p < 4; p++) {
+                              const expected = getDemoSeatColorName(rtlCode, p).toUpperCase();
+                              const fmt = resolveDemoBoardBidiText(expected, rtlCode, 0.75);
+                              const v = verifyRenderedRtlNameplateText(
+                                  fmt.text,
+                                  expected,
+                                  fmt.letterSpacing,
+                                  fmt.fontFamily,
+                              );
+                              if (!v.ok) {
+                                  langs[rtlCode] = false;
+                                  details.push(`${rtlCode}[seat ${p}]: ${v.reason}`);
+                              }
+                          }
+                      }
+                      return { ok: langs.ur && langs.ar && langs.fa, langs, details };
+                  },
+                  setDemoLang(nextLang: string) {
+                      if (nextLang && nextLang !== lang) {
+                          lang = nextLang;
+                          void preloadDialoguePack(lang);
+                          applyDemoStepNotices(activeDemoStepSpec, lang);
+                          syncActivePixiNotices();
+                          syncDemoHud();
+                          updatePlates(16);
+                          refreshTurnText();
+                          drawBoard();
+                          if (pixiPopup.isVisible() && activeDemoEffect) {
+                              openDemoPopupForEffect(activeDemoEffect, lang);
+                          }
+                      }
+                  },
+              }
+            : {}),
         retriggerVictoryFireworks() {
             const w = winner >= 0 ? winner : (store.get().winner ?? -1);
             if (w >= 0) {
@@ -4915,6 +7746,10 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
         },
         destroy() {
             dead = true;
+            demoRunToken++;
+            try { app.ticker.remove(tick); } catch {}
+            clearSaveTokenTimer();
+            clearDevSaveTokenTimer();
             clearPendingTap();
             clearBurnoutEffects();
             clearCelebrationEffects();
@@ -4925,28 +7760,61 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             }
             offResize();
             unsubStore();
-            app.ticker.remove(tick);
+            unsubAdService();
+            unsubMpNotices();
+            unsubDevPopupTest();
+            unsubDevHowToCard();
+            unsubDevTourStep();
+            unsubDevHowToAutoPlay();
+            unsubDevAutoPlayResume();
+            unsubDevUiScale();
+            unsubDevCoachLesson();
+            unsubDevRecording();
+            pixiNotices.destroy();
+            pixiHowTo.destroy();
+            pixiHistory.destroy();
+            pixiMissions.destroy();
+            pixiPrivacy.destroy();
+            pixiSettings.destroy();
+            pixiSettingsTour.destroy();
+            pixiMusic.destroy();
+            pixiPopup.destroy();
+            try {
+                demoHudLayer.parent?.removeChild(demoHudLayer);
+                demoHudLayer.destroy({ children: true });
+            } catch {}
+            try {
+                noticeLayer.parent?.removeChild(noticeLayer);
+                noticeLayer.destroy({ children: true });
+            } catch {}
+            try {
+                popupLayer.parent?.removeChild(popupLayer);
+                popupLayer.destroy({ children: true });
+            } catch {}
             root.position.set(0, 0);
-            bus.chat = undefined;
-            bus.react = undefined;
-            bus.onRemoteReaction = undefined;
-            bus.onSpeechStart = undefined;
-            bus.onSpeechEnd = undefined;
-            bus.wish = undefined;
-            bus.setWishInGame = undefined;
-            bus.roll = undefined;
-            bus.onRemoteDiceRolled = undefined;
-            bus.onRemotePawnMoved = undefined;
-            bus.onRemoteTurnChanged = undefined;
-            bus.onRemotePenaltyApplied = undefined;
-            bus.onRemoteGameOver = undefined;
-            bus.onRoomStateSynced = undefined;
-            bus.onGulDecision = undefined;
-            bus.onSkipCaptureDecision = undefined;
-            bus.onSaveTokenDecision = undefined;
-            store.clearSceneTurnHandlers();
-            bus.onRemoteAiBanter = undefined;
-            bus.onRemoteRivalryEvent = undefined;
+            if (!isDemoSandbox) {
+                bus.chat = undefined;
+                bus.react = undefined;
+                bus.onRemoteReaction = undefined;
+                bus.onSpeechStart = undefined;
+                bus.onSpeechEnd = undefined;
+                bus.wish = undefined;
+                bus.setWishInGame = undefined;
+                bus.roll = undefined;
+                bus.onRemoteDiceRolled = undefined;
+                bus.onRemotePawnMoved = undefined;
+                bus.onRemoteTurnChanged = undefined;
+                bus.onRemotePenaltyApplied = undefined;
+                bus.onRemoteAbandonedPairCaptured = undefined;
+                bus.onRemoteGameOver = undefined;
+                bus.onRoomStateSynced = undefined;
+                bus.onGulDecision = undefined;
+                bus.onSkipCaptureDecision = undefined;
+                bus.onSaveTokenDecision = undefined;
+                store.clearSceneTurnHandlers();
+                bus.onRemoteAiBanter = undefined;
+                bus.onRemoteRivalryEvent = undefined;
+            }
             if (rivalryBannerTimer) {
                 clearTimeout(rivalryBannerTimer);
                 rivalryBannerTimer = null;
@@ -4963,33 +7831,48 @@ export function createLudoScene(app: Application, stage: Stage, opts: SceneOpts)
             handTarget = null;
             sfx.stopHeartbeat();
             sfx.stopSpeech();
+            if (isDemoSandbox) {
+                setDemoAudioFlags({ allowBanter: false, allowTts: false });
+            }
             tweens.length = 0;
             timers.length = 0;
+            for (const row of views) {
+                for (const v of row) {
+                    v.arrowG.visible = false;
+                    v.badgeC.visible = false;
+                }
+            }
+            try {
+                tokenLayer.parent?.removeChild(tokenLayer);
+                tokenLayer.destroy({ children: true });
+            } catch {}
             root.removeChildren();
-            store.patch({
-                wishNums: null,
-                wishUsable: false,
-                wishRollsRemaining: 0,
-                wishConsumedThisMatch: false,
-                paused: false,
-                pauseReason: null,
-                saveTokenPrompt: null,
-                isWaitingRoll: false,
-                gulPrompt: null,
-                activeSpeechBalloon: null,
-                speakingSeat: null,
-                mutedSeats: [],
-                captureNotice: null,
-                skipCapturePrompt: null,
-                penaltySaveUsedThisMatch: [0, 0, 0, 0],
-                rivalry: null,
-                grudges: createEmptyGrudges(),
-                rivalryBanner: null,
-                tokenCelebration: null,
-                localReactions: {},
-                nameplateBounds: [],
-                adBannerBound: null,
-            });
+            if (!isDemoSandbox) {
+                store.patch({
+                    wishNums: null,
+                    wishUsable: false,
+                    wishRollsRemaining: 0,
+                    wishConsumedThisMatch: false,
+                    paused: false,
+                    pauseReason: null,
+                    saveTokenPrompt: null,
+                    isWaitingRoll: false,
+                    gulPrompt: null,
+                    activeSpeechBalloon: null,
+                    speakingSeat: null,
+                    mutedSeats: [],
+                    captureNotice: null,
+                    skipCapturePrompt: null,
+                    penaltySaveUsedThisMatch: [0, 0, 0, 0],
+                    rivalry: null,
+                    grudges: createEmptyGrudges(),
+                    rivalryBanner: null,
+                    tokenCelebration: null,
+                    localReactions: {},
+                    nameplateBounds: [],
+                    adBannerBound: null,
+                });
+            }
         },
     };
 }

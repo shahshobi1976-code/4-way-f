@@ -1,10 +1,17 @@
-import { useEffect, useRef } from 'react';
-import type { Application } from 'pixi.js';
-import { createPixiApp } from './pixiApp';
+import { useEffect, useRef, useState } from 'react';
+import { type Application } from 'pixi.js';
+import { bindDevRecordingSurface, createPixiApp } from './pixiApp';
 import { createStage } from './stage';
 import { createLudoScene, type Scene } from './ludoScene';
 import { store, useStore } from '../state/store';
+import { multiplayerClient } from '../network/multiplayerClient';
 import { getActiveAdSession, subscribeAdService } from '../sdk/adService';
+import {
+    getDevPixiPopupTest,
+    getDevRecordingMode,
+    isModalDevPixiPopupTest,
+    subscribeDevPixiPopupTest,
+} from './bus';
 
 export interface GameCanvasProps {
     matchOver?: boolean;
@@ -37,6 +44,40 @@ export function GameCanvas({
     const onTokenHomeRef = useRef(onTokenHomeCelebration);
     onTokenHomeRef.current = onTokenHomeCelebration;
     const gameId = useStore((s) => s.gameId);
+    const pauseReason = useStore((s) => s.pauseReason);
+    const modal = useStore((s) => s.modal);
+    const gulPrompt = useStore((s) => s.gulPrompt);
+    const skipCapturePrompt = useStore((s) => s.skipCapturePrompt);
+    const saveTokenPrompt = useStore((s) => s.saveTokenPrompt);
+    const [adActive, setAdActive] = useState(() => !!getActiveAdSession());
+    const [devPopupActive, setDevPopupActive] = useState(() => isModalDevPixiPopupTest(getDevPixiPopupTest()));
+
+    useEffect(() => {
+        return subscribeAdService(() => {
+            setAdActive(!!getActiveAdSession());
+        });
+    }, []);
+
+    useEffect(() => {
+        if (!import.meta.env.DEV) return;
+        return subscribeDevPixiPopupTest(() => {
+            setDevPopupActive(isModalDevPixiPopupTest(getDevPixiPopupTest()));
+        });
+    }, []);
+
+    const pixiPopupActive =
+        gameStarted &&
+        !adActive &&
+        (modal === 'howto' ||
+            modal === 'history' ||
+            modal === 'missions' ||
+            modal === 'privacy' ||
+            (!modal &&
+                (Boolean(import.meta.env.DEV && devPopupActive) ||
+                    Boolean(gulPrompt) ||
+                    Boolean(skipCapturePrompt) ||
+                    (!multiplayerClient.roomCode && Boolean(saveTokenPrompt)) ||
+                    (!multiplayerClient.roomCode && paused && pauseReason === 'manual' && !matchOver))));
 
     useEffect(() => {
         sceneRef.current?.syncState({
@@ -65,12 +106,14 @@ export function GameCanvas({
             }
             if (cancelled) {
                 try {
-                    app.destroy(true, { children: false });
+                    app.destroy({ removeView: true, releaseGlobalResources: false }, { children: false });
                 } catch {
                     // Safe cleanup
                 }
                 return;
             }
+            const normalResizeTo = (app as any).resizeTo ?? host;
+            const normalResolution = app.renderer.resolution || 1;
             const stage = createStage(app);
             const s = store.get();
             const scene = createLudoScene(app, stage, {
@@ -99,14 +142,13 @@ export function GameCanvas({
             };
             window.addEventListener('launch-jashan', onRetriggerFireworks);
 
+            const recSurface = bindDevRecordingSurface(app, host, {
+                shouldPauseTicker: () => Boolean(store.get().paused || getActiveAdSession()),
+            });
+
             const syncDimensions = () => {
-                if (cancelled || !host || !app.renderer) return;
-                const rect = host.getBoundingClientRect();
-                const w = Math.round(rect.width || host.clientWidth || window.innerWidth);
-                const h = Math.round(rect.height || host.clientHeight || window.innerHeight);
-                if (w > 0 && h > 0 && (app.screen.width !== w || app.screen.height !== h)) {
-                    app.renderer.resize(w, h);
-                }
+                if (cancelled || !host || !app.renderer || !(app.renderer as any).renderPipes || app.stage?.destroyed) return;
+                recSurface.syncLayout();
             };
 
             const ro = new ResizeObserver(() => {
@@ -114,11 +156,14 @@ export function GameCanvas({
             });
             ro.observe(host);
 
+            const orientTimers: number[] = [];
             const onOrient = () => {
                 syncDimensions();
-                window.setTimeout(syncDimensions, 60);
-                window.setTimeout(syncDimensions, 180);
-                window.setTimeout(syncDimensions, 360);
+                orientTimers.push(
+                    window.setTimeout(syncDimensions, 60),
+                    window.setTimeout(syncDimensions, 180),
+                    window.setTimeout(syncDimensions, 360),
+                );
             };
 
             window.addEventListener('resize', onOrient);
@@ -128,15 +173,14 @@ export function GameCanvas({
                 (screen.orientation as any)?.addEventListener?.('change', onOrient);
             } catch {}
 
-            const syncTicker = () => {
-                if (cancelled || !app?.ticker) return;
-                if (store.get().paused || !!getActiveAdSession()) app.ticker.stop();
-                else if (!app.ticker.started) app.ticker.start();
-            };
-            const unsub = store.subscribe(syncTicker);
-            const unsubAd = subscribeAdService(syncTicker);
+            recSurface.syncTicker();
+            const unsub = store.subscribe(recSurface.syncTicker);
+            const unsubAd = subscribeAdService(recSurface.syncTicker);
 
             cleanup = () => {
+                cancelled = true;
+                orientTimers.forEach((id) => clearTimeout(id));
+                orientTimers.length = 0;
                 window.removeEventListener('launch-jashan', onRetriggerFireworks);
                 try { ro.disconnect(); } catch {}
                 window.removeEventListener('resize', onOrient);
@@ -147,10 +191,12 @@ export function GameCanvas({
                 } catch {}
                 try { unsub(); } catch {}
                 try { unsubAd(); } catch {}
+                try { recSurface.destroy(); } catch {}
+                try { app.ticker?.stop?.(); } catch {}
                 if (sceneRef.current === scene) sceneRef.current = null;
                 try { scene.destroy(); } catch {}
                 try { stage.destroy(); } catch {}
-                try { app.destroy(true, { children: false }); } catch {}
+                try { app.destroy({ removeView: true, releaseGlobalResources: false }, { children: false }); } catch {}
             };
         })();
         return () => {
@@ -159,5 +205,11 @@ export function GameCanvas({
         };
     }, [gameId]);
 
-    return <div ref={hostRef} className="absolute inset-0" />;
+    return (
+        <div
+            ref={hostRef}
+            className={pixiPopupActive ? 'absolute inset-0 z-[45]' : 'absolute inset-0'}
+            style={pixiPopupActive ? { touchAction: 'none', overscrollBehavior: 'none' } : undefined}
+        />
+    );
 }

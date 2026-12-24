@@ -2,6 +2,8 @@
 // readiness + timeout guards (so interstitials never pop up late during gameplay),
 // 35s ad-free grace period, external SDK hook (window.__LUDO_AD_SDK__), and fallback simulation.
 
+import { isDemo } from '../game/demoMode';
+
 export const AD_GRACE_PERIOD_MS = 35_000; // 30-45s ad-free grace window after any completed ad
 export const INTERSTITIAL_SHOW_TIMEOUT_MS = 2_500; // Never stall gameplay or allow late pop-ups
 
@@ -34,6 +36,13 @@ export interface ExternalAdSdk {
     preloadRewarded?: (opts: { placement: string }) => Promise<boolean | void> | void;
     isRewardedReady?: (opts: { placement: string }) => boolean;
     showRewarded?: (opts: { placement: string }) => Promise<boolean> | boolean;
+    preloadBanner?: (opts: { placement: string }) => Promise<boolean | void> | void;
+    isBannerLoaded?: (opts?: { placement?: string }) => boolean;
+    mountBanner?: (
+        container: HTMLElement,
+        opts: { placement: string; width: number; height: number },
+    ) => Promise<boolean | void> | boolean | void;
+    unmountBanner?: () => void;
 }
 
 declare global {
@@ -89,15 +98,70 @@ function getSdk(): ExternalAdSdk | undefined {
 }
 
 /**
+ * Rewarded ads are only active once an approved ad network SDK
+ * (Google H5 Games Ads beta or Android AdMob bridge) provides showRewarded.
+ */
+export function isRewardedAdsEnabled(): boolean {
+    return Boolean(getSdk()?.showRewarded);
+}
+
+/**
+ * Interstitial ads are only active once an approved ad network SDK
+ * (Google H5 Games Ads beta or Android AdMob bridge) provides showInterstitial.
+ */
+export function isInterstitialAdsEnabled(): boolean {
+    return Boolean(getSdk()?.showInterstitial);
+}
+
+/**
+ * Banner ads render ONLY when an external ad SDK reports a real banner ad is loaded.
+ */
+export function isBannerAdLoaded(placement = 'hud_banner'): boolean {
+    const sdk = getSdk();
+    if (!sdk?.isBannerLoaded) return false;
+    try {
+        return Boolean(sdk.isBannerLoaded({ placement }));
+    } catch {
+        return false;
+    }
+}
+
+export function mountBannerAd(
+    container: HTMLElement | null,
+    opts: { placement: string; width: number; height: number },
+): void {
+    if (isDemo()) return;
+    if (!container) return;
+    const sdk = getSdk();
+    if (!sdk?.mountBanner) return;
+    try {
+        void Promise.resolve(sdk.mountBanner(container, opts)).then(() => {
+            notify();
+        });
+    } catch {
+        /* ignore SDK mount failure */
+    }
+}
+
+export function unmountBannerAd(): void {
+    if (isDemo()) return;
+    const sdk = getSdk();
+    try {
+        sdk?.unmountBanner?.();
+    } catch {
+        /* ignore SDK unmount failure */
+    }
+}
+
+/**
  * Quietly preload an interstitial ahead of a natural transition (e.g., match end or pause).
  * Safe to call repeatedly; concurrent calls for the same placement coalesce cleanly.
  */
 export function preloadInterstitialAd(placement: string): Promise<boolean> {
+    if (isDemo()) return Promise.resolve(false);
     const sdk = getSdk();
     if (!sdk?.showInterstitial) {
-        // Fallback simulator is always locally ready
-        preloadedInterstitials.add(placement);
-        return Promise.resolve(true);
+        return Promise.resolve(false);
     }
     if (sdk.isInterstitialReady?.({ placement })) {
         preloadedInterstitials.add(placement);
@@ -126,7 +190,7 @@ export function preloadInterstitialAd(placement: string): Promise<boolean> {
 /** Check whether an interstitial is ready right now without blocking */
 export function isInterstitialAdReady(placement: string): boolean {
     const sdk = getSdk();
-    if (!sdk?.showInterstitial) return true;
+    if (!sdk?.showInterstitial) return false;
     if (sdk.isInterstitialReady) return !!sdk.isInterstitialReady({ placement });
     if (sdk.preloadInterstitial) return preloadedInterstitials.has(placement);
     return true;
@@ -134,10 +198,10 @@ export function isInterstitialAdReady(placement: string): boolean {
 
 /** Quietly preload a rewarded ad ahead of user opt-in taps (Wish, Settings unlock, Save Token) */
 export function preloadRewardedAd(placement: string): Promise<boolean> {
+    if (isDemo()) return Promise.resolve(false);
     const sdk = getSdk();
     if (!sdk?.showRewarded) {
-        preloadedRewarded.add(placement);
-        return Promise.resolve(true);
+        return Promise.resolve(false);
     }
     if (sdk.isRewardedReady?.({ placement })) {
         preloadedRewarded.add(placement);
@@ -165,7 +229,7 @@ export function preloadRewardedAd(placement: string): Promise<boolean> {
 
 export function isRewardedAdReady(placement: string): boolean {
     const sdk = getSdk();
-    if (!sdk?.showRewarded) return true;
+    if (!sdk?.showRewarded) return false;
     if (sdk.isRewardedReady) return !!sdk.isRewardedReady({ placement });
     if (sdk.preloadRewarded) return preloadedRewarded.has(placement);
     return true;
@@ -231,6 +295,10 @@ export function claimActiveAdReward() {
 }
 
 function startSimulatedAd(kind: AdKind, opts: AdCallbacks) {
+    if (isDemo()) {
+        opts.onAdError?.('Ads disabled in demo');
+        return;
+    }
     // Reject overlapping ad attempts cleanly
     if (activeSession) {
         opts.onAdError?.('Another ad is already displaying');
@@ -276,6 +344,10 @@ function startSimulatedAd(kind: AdKind, opts: AdCallbacks) {
  * Updates the shared 35s ad-free grace timestamp on completion and warms up the next ad.
  */
 export function showRewardedAd(opts: AdCallbacks): void {
+    if (isDemo()) {
+        opts.onAdError?.('Ads disabled in demo');
+        return;
+    }
     const sdk = getSdk();
     if (sdk?.showRewarded) {
         preloadedRewarded.delete(opts.placement);
@@ -302,7 +374,9 @@ export function showRewardedAd(opts: AdCallbacks): void {
         return;
     }
 
-    startSimulatedAd('rewarded', opts);
+    // Until Google H5 Games Ads beta or Android AdMob is approved and wired,
+    // fall back to free unlocks/actions immediately without showing simulated ads.
+    opts.onAdComplete();
 }
 
 /**
@@ -312,6 +386,10 @@ export function showRewardedAd(opts: AdCallbacks): void {
  *   skips cleanly and warms up preloadInterstitialAd() so an ad NEVER pops up late mid-gameplay.
  */
 export function showInterstitialAd(opts: AdCallbacks): void {
+    if (isDemo()) {
+        opts.onAdError?.('Ads disabled in demo');
+        return;
+    }
     const respectGrace = opts.respectGracePeriod !== false;
     if (respectGrace && isWithinAdGracePeriod()) {
         opts.onAdComplete();
@@ -368,5 +446,7 @@ export function showInterstitialAd(opts: AdCallbacks): void {
         return;
     }
 
-    startSimulatedAd('interstitial', opts);
+    // Until Google H5 Games Ads beta or Android AdMob is approved and wired,
+    // continue immediately with zero simulated interstitial overlay.
+    opts.onAdComplete();
 }

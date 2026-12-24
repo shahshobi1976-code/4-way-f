@@ -41,7 +41,7 @@ Want the game on several devices at once, or a real `http://` link?
 **Double-click `PLAY.cmd`.** The console prints two addresses:
 
 ```
-  Ludo Emperor 4 Way is running at http://127.0.0.1:8080/
+  Ludo Dethroned 3D is running at http://127.0.0.1:8080/
   On your phone (same Wi-Fi):      http://192.168.100.228:8080/
 ```
 
@@ -97,33 +97,23 @@ Taps are never silently ignored: tapping a piece before choosing a number flashe
 the dice and says **"Tap a number to use"**; tapping a piece that needs the other
 number says **"That piece needs the other number"**. Nothing is chosen for you.
 
-## The capture rule (and how doubled dice work)
+## The capture rule (Final Rules v2 quota & penalties)
 
-If your roll can capture opponents, you **must take every capture it allows**. The
-penalty is your piece going back to base, applied at the end of the turn if a
-capture the roll allowed was left on the table.
+Captures on non-safe open squares (using single-die moves, final-square 2-die totals, or 2-token pair captures, subject to stack protection `myCount >= otherCount`) are **compulsory**:
 
-**You can capture two different opponents in one turn** — one with each die. If
-both are available and you take only one, you are penalised for the one you left.
+- **`required = 0`** if `0` enemy tokens can be captured.
+- **`required = 1`** if `1` or `2` distinct enemy tokens can be captured (including each token in a capturable stack).
+- **`required = 2`** only if `3` or more distinct enemy tokens can be captured **AND** two separate sequential single-die captures can both be played this roll; otherwise `required = 1`.
+- **Mid-turn unlock:** if playing one die newly opens a capture for the remaining die, `required` rises to `max(required, capturesMade + 1)`.
 
-**With a doubled roll (5 + 5, 6 + 6, …) the obligation belongs to the number, not
-to one single die.** So with 5 and 5, if a capture is available, moving something
-else with the **first** 5 is **not** penalised while the **second** 5 is still
-there to take it. You only lose the piece once **both** 5s have been used and the
-capture was still never taken.
-
-Worked example — **6 and 2**, with the opponent only reachable by the 6:
-
-- Spend the **6** on the capture → nothing owed, **no penalty**.
-- Spend the **2** first while the 6 could still capture → **penalised**, because
-  the capture was there for the taking.
-- Spend both on other things → **penalised once**.
+At turn end, if `capturesMade < required` (and you did not win on the move), every candidate token that had a capture option and did not capture goes back to base and any bonus turn is cancelled.
 
 In short:
 
-- Take **all** the captures the roll allows, not just one.
-- You are never punished twice for one number.
-- You are never punished for missing a capture you could still make.
+- Capturing 1 enemy or stack when 1–2 enemy tokens are capturable satisfies the turn (`required = 1`).
+- Only rolls that can hit 3+ distinct enemy tokens across two separate sequential captures require `2` captures.
+- Winning moves skip capture penalties.
+- Double-tapping an active token (or tapping `USE total` / a lone runner) executes a combined 2-die sprint when legal.
 
 ---
 
@@ -209,9 +199,9 @@ plugin does not externalize React.
 
 | File | Contents |
 | --- | --- |
-| `src/game/rules.ts` | board, moves, captures, Lucky Seven, win logic, AI, **the capture obligation** (`maxCaptures`) |
-| `src/game/ludoScene.ts` | tilted/rotating 3D board, pawns, dice, turn flow, **two-tap input, the penalty check (`captureDebt`) and the pointing hand**, landscape layout |
-| `src/game/draw.ts` | pawns, dice, 10 table backgrounds |
+| `src/game/rules.ts` | board, moves, captures, strict lone-token rule, Lucky Seven, win logic, AI, **compulsory-capture quota** (`evaluateCaptureObligation`) |
+| `src/game/ludoScene.ts` | tilted/rotating 3D board, tokens, dice, turn flow, **two-tap/double-tap input, Save Yourself/Token shields, penalty check & pointing hand**, landscape layout |
+| `src/game/draw.ts` | tokens, dice, 17 table backgrounds |
 | `src/ui/App.tsx` | phase router; decides portrait vs landscape from the viewport |
 | `src/ui/Hud.tsx` | progress bar, player labels, popups |
 | `src/ui/MainMenu.tsx`, `src/ui/SetupScreen.tsx` | menu and the player-name screen |

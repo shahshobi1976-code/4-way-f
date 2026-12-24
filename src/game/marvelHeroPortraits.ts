@@ -1,4 +1,4 @@
-// High-detail cel-shaded comic/movie-accurate full-screen Canvas2D hero illustrations
+// High-detail cel-shaded stylized full-screen Canvas2D Original Cosmic Guardian illustrations
 // Used by Center Home ("Gul") & Victory full-screen celebration stages.
 import type { MarvelHeroKind } from './marvelTokens';
 
@@ -244,14 +244,14 @@ function drawHulkPortrait(ctx: CanvasRenderingContext2D, t: number, reduced: boo
 function drawIronManPortrait(ctx: CanvasRenderingContext2D, t: number, reduced: boolean) {
     const hover = reduced ? 0 : Math.sin(t * 4) * 4;
     const redMetal = ctx.createLinearGradient(-50, -90, 50, 70);
-    redMetal.addColorStop(0, '#ef4444');
-    redMetal.addColorStop(0.5, '#b91c1c');
-    redMetal.addColorStop(1, '#7f1d1d');
+    redMetal.addColorStop(0, '#2563eb');
+    redMetal.addColorStop(0.5, '#1e40af');
+    redMetal.addColorStop(1, '#1e1b4b');
 
     const goldMetal = ctx.createLinearGradient(-40, -100, 40, 40);
-    goldMetal.addColorStop(0, '#fef08a');
-    goldMetal.addColorStop(0.5, '#eab308');
-    goldMetal.addColorStop(1, '#a16207');
+    goldMetal.addColorStop(0, '#fde68a');
+    goldMetal.addColorStop(0.5, '#f59e0b');
+    goldMetal.addColorStop(1, '#b45309');
 
     ctx.save();
     ctx.translate(0, hover);
@@ -311,7 +311,7 @@ function drawIronManPortrait(ctx: CanvasRenderingContext2D, t: number, reduced: 
     ctx.closePath();
     fillStroke(ctx, goldMetal, 2.4);
 
-    // Glowing Hex/Triangular Chest Arc Reactor
+    // Glowing Hex/Triangular Chest Starlight Core
     const arcGlow = ctx.createRadialGradient(0, -32, 2, 0, -32, 28);
     arcGlow.addColorStop(0, '#ffffff');
     arcGlow.addColorStop(0.4, '#67e8f9');
@@ -365,7 +365,7 @@ function drawIronManPortrait(ctx: CanvasRenderingContext2D, t: number, reduced: 
         fillStroke(ctx, '#ffffff', 2, '#0284c7');
     }
 
-    // Iconic Angular Iron Man Helmet (Red Crown + Gold Faceplate + Glowing Cyan Eyes)
+    // Sleek Angular Sky Blazer Helmet (Cobalt Crown + Amber Faceplate + Glowing Cyan Eyes)
     ctx.beginPath();
     ctx.ellipse(0, -80, 23, 27, 0, 0, Math.PI * 2);
     fillStroke(ctx, redMetal, 3.5);
@@ -478,12 +478,14 @@ function drawCaptainAmericaPortrait(ctx: CanvasRenderingContext2D, t: number, re
         ctx.closePath();
         fillStroke(ctx, '#f8fafc', 2.2);
     }
-    // Bold White 'A'
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 16px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('A', 0, -92);
+    // Original Diamond Guardian Crest on helmet
+    ctx.beginPath();
+    ctx.moveTo(0, -101);
+    ctx.lineTo(8, -92);
+    ctx.lineTo(0, -83);
+    ctx.lineTo(-8, -92);
+    ctx.closePath();
+    fillStroke(ctx, '#38bdf8', 1.8, '#ffffff');
     // Eyes & stern mouth
     ctx.fillStyle = INK;
     ctx.beginPath();
@@ -497,7 +499,7 @@ function drawCaptainAmericaPortrait(ctx: CanvasRenderingContext2D, t: number, re
     ctx.lineWidth = 2.4;
     ctx.stroke();
 
-    // Huge Iconic Concentric Vibranium Star Shield (Gleaming Foreground!)
+    // Original Azure & Gold Aegis Energy Shield
     const sx = 36;
     const sy = -2;
     const shieldPulse = reduced ? 0 : Math.sin(t * 5) * 1.5;
@@ -505,18 +507,24 @@ function drawCaptainAmericaPortrait(ctx: CanvasRenderingContext2D, t: number, re
     ctx.translate(sx, sy + shieldPulse);
     ctx.beginPath();
     ctx.arc(0, 0, 48, 0, Math.PI * 2);
-    fillStroke(ctx, '#dc2626', 3.6);
+    fillStroke(ctx, '#0284c7', 3.6);
     ctx.beginPath();
     ctx.arc(0, 0, 36, 0, Math.PI * 2);
     fillStroke(ctx, '#e2e8f0', 2);
     ctx.beginPath();
     ctx.arc(0, 0, 24, 0, Math.PI * 2);
-    fillStroke(ctx, '#dc2626', 2);
+    fillStroke(ctx, '#0f172a', 2);
     ctx.beginPath();
     ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    fillStroke(ctx, '#1d4ed8', 2);
-    drawStar(ctx, 0, 0, 13, 5.2);
-    fillStroke(ctx, '#ffffff', 1.4);
+    fillStroke(ctx, '#fbbf24', 2);
+    // Original diamond core crest
+    ctx.beginPath();
+    ctx.moveTo(0, -12);
+    ctx.lineTo(10, 0);
+    ctx.lineTo(0, 12);
+    ctx.lineTo(-10, 0);
+    ctx.closePath();
+    fillStroke(ctx, '#38bdf8', 1.5);
 
     // Metallic diagonal sheen streak across shield
     ctx.beginPath();
@@ -617,7 +625,7 @@ function drawThorPortrait(ctx: CanvasRenderingContext2D, t: number, reduced: boo
         ctx.fill();
     }
 
-    // Raised Right Arm wielding Mjolnir + Crackling Lightning!
+    // Raised Right Arm wielding Storm Hammer + Crackling Lightning!
     ctx.beginPath();
     ctx.moveTo(42, -50);
     ctx.lineTo(74, -82);
@@ -626,7 +634,7 @@ function drawThorPortrait(ctx: CanvasRenderingContext2D, t: number, reduced: boo
     ctx.closePath();
     fillStroke(ctx, '#f1b78e', 3.2);
 
-    // Mjolnir Hammer Head + Handle
+    // Storm Hammer Head + Handle
     ctx.beginPath();
     ctx.rect(63, -102, 10, 26);
     fillStroke(ctx, '#78350f', 2.4);
@@ -634,7 +642,7 @@ function drawThorPortrait(ctx: CanvasRenderingContext2D, t: number, reduced: boo
     ctx.roundRect ? ctx.roundRect(46, -126, 44, 26, 5) : ctx.rect(46, -126, 44, 26);
     fillStroke(ctx, '#94a3b8', 3.4);
 
-    // Crackling cyan Bifrost lightning arcs from Mjolnir
+    // Crackling cyan lightning arcs from Storm Hammer
     const zig = reduced ? 0 : Math.sin(t * 25) * 6;
     ctx.strokeStyle = '#67e8f9';
     ctx.lineWidth = 3.5;
@@ -701,64 +709,48 @@ function drawSpideyPortrait(ctx: CanvasRenderingContext2D, t: number, reduced: b
     ctx.closePath();
     fillStroke(ctx, '#dc2626', 2.8);
 
-    // Chest Spider Emblem
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.ellipse(0, -18, 6, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    for (const s of [-1, 1] as const) {
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(s * 4, -22); ctx.lineTo(s * 16, -34);
-        ctx.moveTo(s * 5, -18); ctx.lineTo(s * 17, -20);
-        ctx.moveTo(s * 5, -14); ctx.lineTo(s * 16, -6);
-        ctx.stroke();
-    }
+    // Original Neon Starburst Core Emblem
+    drawStar(ctx, 0, -16, 12, 5, 4);
+    fillStroke(ctx, '#38bdf8', 2.2, '#0f172a');
 
-    // Agile Web-shooting Arms
+    // Agile Grapple-swinging Arms
     ctx.beginPath();
     ctx.moveTo(28, -42);
     ctx.lineTo(62, -56);
     ctx.lineTo(54, -42);
     ctx.lineTo(22, -26);
     ctx.closePath();
-    fillStroke(ctx, '#dc2626', 3.2);
+    fillStroke(ctx, '#0284c7', 3.2);
     ctx.beginPath();
     ctx.moveTo(-28, -42);
     ctx.lineTo(-64, -8);
     ctx.lineTo(-54, 4);
     ctx.lineTo(-22, -24);
     ctx.closePath();
-    fillStroke(ctx, '#dc2626', 3.2);
+    fillStroke(ctx, '#0284c7', 3.2);
 
-    // Masked Head + Black Spider-Web Grid + Large Expressive White Lenses!
+    // Sleek Original Cyber-Acrobat Helmet + Dual Neon Stripes + Glowing Cyan Visor
     ctx.beginPath();
     ctx.ellipse(0, -72, 24, 28, 0, 0, Math.PI * 2);
-    fillStroke(ctx, '#dc2626', 3.6);
+    fillStroke(ctx, '#0f172a', 3.6);
 
-    // Crisp radial web pattern on mask
-    ctx.strokeStyle = 'rgba(15,23,42,0.72)';
-    ctx.lineWidth = 1.6;
-    for (let a = 0; a < 8; a++) {
-        const ang = (a * Math.PI) / 4;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.4;
+    for (const s of [-1, 1] as const) {
         ctx.beginPath();
-        ctx.moveTo(0, -72);
-        ctx.lineTo(Math.cos(ang) * 22, -72 + Math.sin(ang) * 26);
+        ctx.moveTo(s * 8, -96);
+        ctx.lineTo(s * 12, -50);
         ctx.stroke();
     }
-    ctx.beginPath();
-    ctx.arc(0, -72, 14, 0, Math.PI * 2);
-    ctx.stroke();
 
-    // Big iconic Spidey black-rimmed white eyes
+    // Glowing Twin Neon Visor Lenses
     for (const s of [-1, 1] as const) {
         ctx.beginPath();
         ctx.moveTo(s * 4, -67);
-        ctx.quadraticCurveTo(s * 12, -84, s * 20, -78);
+        ctx.quadraticCurveTo(s * 12, -82, s * 20, -76);
         ctx.quadraticCurveTo(s * 18, -63, s * 4, -67);
         ctx.closePath();
-        fillStroke(ctx, '#ffffff', 4.2, INK);
+        fillStroke(ctx, '#38bdf8', 3.2, '#ffffff');
     }
 
     ctx.restore();
@@ -782,7 +774,7 @@ function drawBlackPantherPortrait(ctx: CanvasRenderingContext2D, t: number, redu
         fillStroke(ctx, suit, 3.2);
     }
 
-    // Sleek Vibranium Torso + Glowing Violet Kinetic Veins
+    // Sleek Armor Torso + Glowing Violet Kinetic Veins
     ctx.beginPath();
     ctx.moveTo(-42, -52);
     ctx.lineTo(42, -52);
@@ -798,7 +790,7 @@ function drawBlackPantherPortrait(ctx: CanvasRenderingContext2D, t: number, redu
     ctx.moveTo(26, -38); ctx.lineTo(8, -14); ctx.lineTo(14, 12);
     ctx.stroke();
 
-    // Wakandan Silver Fang Necklace around collar
+    // Silver Fang Necklace around collar
     for (const ax of [-22, -11, 0, 11, 22]) {
         ctx.beginPath();
         ctx.moveTo(ax - 4, -52);
@@ -808,7 +800,7 @@ function drawBlackPantherPortrait(ctx: CanvasRenderingContext2D, t: number, redu
         fillStroke(ctx, '#e2e8f0', 1.8);
     }
 
-    // Slashing Claw Arms + Triple Vibranium Claws
+    // Slashing Claw Arms + Triple Alloy Claws
     for (const s of [-1, 1] as const) {
         ctx.beginPath();
         ctx.moveTo(s * 40, -48);
@@ -987,7 +979,7 @@ function drawDoctorStrangePortrait(ctx: CanvasRenderingContext2D, t: number, red
     ctx.arc(6, -75, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Twin Spinning Golden Eldritch Mandalas held in front!
+    // Twin Spinning Golden Arcane Mandalas held in front!
     const spin = reduced ? 0.3 : t * 2.4;
     for (const s of [-1, 1] as const) {
         const mx = s * 56;

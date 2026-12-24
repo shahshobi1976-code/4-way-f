@@ -26,8 +26,13 @@ import {
     legalCombinedSprintMoves,
     maxCaptures,
     findOffendingToken,
+    checkTwoSequentialSingleDieCaptures,
+    applyMidTurnCaptureObligation,
     evaluateCaptureObligation,
+    evaluateRemainingSecondCaptureCandidates,
     offendingTokensForPenalty,
+    boardPos,
+    isLuckySum,
     luckySevenAllowed,
     getMatchLeader,
     evaluateRivalryState,
@@ -35,6 +40,7 @@ import {
     recordCaptureGrudge,
     decrementSeatGrudge,
     isEntrySquareThreatened,
+    findAbandonedContestedTokens,
     pickBestAIMove,
     scoreMove,
     globalIdx,
@@ -52,6 +58,20 @@ import {
     resetMatchHistoryCacheForTest,
 } from '../src/state/matchHistory';
 import { safeStorage } from '../src/state/storage';
+import {
+    AI_PROFILE_MARKER_KEY,
+    AI_PROFILE_STORAGE_KEY,
+    clearDeviceStorageSafely,
+    createDefaultAiProfile,
+    getAdaptiveAiTuning,
+    getAiAdaptationSummary,
+    loadAdaptiveAiProfile,
+    parseAdaptiveAiProfile,
+    recordAdaptiveHumanMove,
+    recordAdaptiveMatchOutcome,
+    recordAdaptiveWishChoice,
+    resetAdaptiveAiForTest,
+} from '../src/state/aiAdaptiveProfile';
 import { roomManager, AI_DIALOGUE_LINE_COUNT, type Room } from '../server/roomManager';
 import { maskProfanity, sanitizeDisplayName } from '../server/supabaseRecords';
 import { LANGS, tr } from '../src/i18n';
@@ -63,8 +83,12 @@ import {
     MARVEL_MIX_BY_SEAT,
     TOKEN_STYLE_LIST,
     VALID_TOKEN_STYLE_IDS,
+    computeCrowdedSquareSlots,
+    drawMovableArrow3D,
     drawToken3D,
+    getTokenHeadClearance,
     getTokenLocomotion,
+    getTokenVisualCenterNorm,
     isAnimalTokenKind,
     isHumanTokenKind,
     isMarvelHeroKind,
@@ -110,7 +134,7 @@ import {
     unlockWithStreakCurrency,
 } from '../src/sdk/progression';
 import { BGM_TRACKS, DEFAULT_BGM_TRACK } from '../src/game/music';
-import { buildHowToPlayCards, HOW_TO_PLAY_CARDS } from '../src/ui/TutorialModal';
+import { buildHowToPlayCards, HOW_TO_PLAY_CARDS } from '../src/game/howToPlayData';
 import {
     AI_EVENT_LINE_COUNT,
     AI_PERSONALITIES,
@@ -239,23 +263,22 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
     assert(room.tokens[0][0] === IN_BASE, 'Offending pawn sent back to base (-1)');
     assert(room.penalties[0] === 1, 'Player penalty counter incremented to 1');
 
-    // 6B: When total/pair capture option exists (required = 1), taking 1 capture satisfies obligation (no penalty)
+    // 6B: When ONLY a total capture option exists (no 2 sequential single-die captures), required = 1 and taking 1 capture satisfies obligation
     room.tokens = newTokens();
-    room.tokens[0][0] = 6;  // 6 + 4 = 10 (single-die option OR 6+4+2=12 total option)
-    room.tokens[1][0] = (10 - 13 + 52) % 52;
+    room.tokens[0][0] = 6;  // 6 + 4 = 10 (no capture), 6+4+2 = 12 (combined-total capture on P2[0])
     room.tokens[2][0] = (12 - 26 + 52) % 52;
     room.initialTurnTokens = room.tokens.map((r) => r.slice());
     room.dice = [4, 2];
     room.turnObligation = evaluateCaptureObligation(room.tokens, 0, room.dice, active);
-    assert(room.turnObligation.hasTotal && room.turnObligation.required === 1, 'Total capture option sets required = 1');
+    assert(room.turnObligation.hasTotal && room.turnObligation.required === 1, 'Pure total capture option without 2-capture chain sets required = 1');
     room.capturePromise = room.turnObligation.required;
     room.capturesTakenThisTurn = 1;
     room.tokensCapturedThisTurn = [0];
     const exemptedTotal = roomManager.checkAndApplyMissedCapturePenalty(room);
-    assert(!exemptedTotal, 'Server does NOT penalize when total option exists (required = 1) and 1 capture was made');
+    assert(!exemptedTotal, 'Server does NOT penalize when total-only option exists (required = 1) and 1 capture was made');
 
-    // 6C: Two independent single-die captures (no total, no pair) -> required = 2.
-    // Taking only 1 of 2 sends ONLY the option token that did not capture back to base.
+    // 6C: Two independent 1-token single-die captures across both dice (capturableTokens = 2) -> required = 2.
+    // Taking both (2) satisfies obligation (0 penalties); taking only 1 sends ONLY the non-capturing candidate back to base.
     room.tokens = newTokens();
     room.tokens[0][0] = 6;  // +4 -> 10 captures P1[0]; +2 -> 8 (nothing); total 12 (nothing)
     room.tokens[0][1] = 20; // +2 -> 22 captures P2[0]; +4 -> 24 (nothing); total 26 (nothing)
@@ -263,27 +286,56 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
     room.tokens[2][0] = (22 - 26 + 52) % 52;
     room.initialTurnTokens = room.tokens.map((r) => r.slice());
     room.dice = [4, 2];
+    room.penalties = [0, 0, 0, 0];
     room.turnObligation = evaluateCaptureObligation(room.tokens, 0, room.dice, active);
-    assert(room.turnObligation.required === 2, 'Independent single-die captures without total/pair set required = 2');
+    assert(room.turnObligation.capturableTokens === 2 && room.turnObligation.required === 2, '2 sequential capturable enemy tokens across two dice set required = 2');
     room.capturePromise = room.turnObligation.required;
     room.tokens[0][0] = 10; // token 0 made its capture
+    room.capturesTakenThisTurn = 2;
+    room.tokens[0][1] = 22; // token 1 made the 2nd capture
+    room.tokensCapturedThisTurn = [0, 1];
+    const satisfiedTwoOpt = roomManager.checkAndApplyMissedCapturePenalty(room);
+    assert(!satisfiedTwoOpt, 'Capturing both when capturableTokens = 2 (required = 2) incurs NO penalty');
+
+    room.turnObligation = evaluateCaptureObligation(room.initialTurnTokens, 0, room.dice, active);
+    room.tokens[0][0] = 10; // token 0 captured, token 1 skipped
+    room.tokens[0][1] = 20;
     room.capturesTakenThisTurn = 1;
     room.tokensCapturedThisTurn = [0];
-    const partialPenalty = roomManager.checkAndApplyMissedCapturePenalty(room);
-    assert(partialPenalty, 'Server penalizes when captures made (1) < required (2)');
-    assert(room.tokens[0][0] === 10, 'Token 0 that captured stays on board');
-    assert(room.tokens[0][1] === IN_BASE, 'Only non-capturing option token 1 goes back to base');
+    const missedSecondOfTwo = roomManager.checkAndApplyMissedCapturePenalty(room);
+    assert(missedSecondOfTwo && room.tokens[0][0] === 10 && room.tokens[0][1] === IN_BASE, 'Taking 1 of 2 playable captures penalizes ONLY uncaptured candidate token 1');
 
-    // 6D: Same scenario, 0 captures taken -> BOTH option tokens go back to base
     room.tokens[0][0] = 6;
     room.tokens[0][1] = 20;
     room.initialTurnTokens = room.tokens.map((r) => r.slice());
     room.turnObligation = evaluateCaptureObligation(room.tokens, 0, room.dice, active);
     room.capturesTakenThisTurn = 0;
     room.tokensCapturedThisTurn = [];
-    const bothPenalty = roomManager.checkAndApplyMissedCapturePenalty(room);
-    assert(bothPenalty, 'Server penalizes when 0 < required (2)');
+    const missedBothTwoOpt = roomManager.checkAndApplyMissedCapturePenalty(room);
+    assert(missedBothTwoOpt, 'Server penalizes when 0 < required (1)');
     assert(room.tokens[0][0] === IN_BASE && room.tokens[0][1] === IN_BASE, 'Every option token that did not capture goes back to base');
+
+    // 6D: Stack of 2 enemy tokens (capturable on die 0 with friendly support) + 1 enemy token on die 1
+    // -> capturableTokens = 3 and 2 sequential captures playable -> required = 2.
+    // Taking only 1 of 2 sends ONLY the non-capturing option token back to base.
+    room.tokens = newTokens();
+    room.tokens[0] = [6, 20, 10, IN_BASE]; // tok 2 sits at 10 so tok 0 (+4->10) has myCount=2 vs P1 2-stack; tok 1 (+2->22) hits P2[0]
+    const stackG10 = (10 - 13 + 52) % 52;
+    room.tokens[1] = [stackG10, stackG10, IN_BASE, IN_BASE];
+    room.tokens[2][0] = (22 - 26 + 52) % 52;
+    room.initialTurnTokens = room.tokens.map((r) => r.slice());
+    room.dice = [4, 2];
+    room.penalties = [0, 0, 0, 0];
+    room.turnObligation = evaluateCaptureObligation(room.tokens, 0, room.dice, active);
+    assert(room.turnObligation.capturableTokens === 3 && room.turnObligation.required === 2, '3+ capturable enemy tokens across 2 playable captures set required = 2');
+    room.capturePromise = room.turnObligation.required;
+    room.tokens[0][0] = 10; // token 0 captured the 2-stack
+    room.capturesTakenThisTurn = 1;
+    room.tokensCapturedThisTurn = [0];
+    const partialPenalty = roomManager.checkAndApplyMissedCapturePenalty(room);
+    assert(partialPenalty, 'Server penalizes when captures made (1) < required (2)');
+    assert(room.tokens[0][0] === 10, 'Token 0 that captured stays on board');
+    assert(room.tokens[0][1] === IN_BASE, 'Only non-capturing option token 1 goes back to base');
 }
 
 // Test 7: Strict Centre "Gul or Pass?" choice logic (lone token + combined only; multi-token enters directly)
@@ -517,7 +569,8 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
         'When Token 0 captures shared enemy, Token 1 is NOT penalized',
     );
 
-    // 13C: Both a combined-total capture AND two independent single-die captures exist -> required = 1
+    // 13C (5-Way Rule): When 2 sequential single-die captures exist alongside a combined-total OR 2-token pair capture,
+    // 5-Way rule prioritizes 2 sequential single-die captures -> required = 2!
     const combAndDualToks = newTokens();
     combAndDualToks[0][0] = 6; // +4->10 (P1[0]), +2->8; combined +6->12 (P3[0])!
     combAndDualToks[0][1] = 20; // +2->22 (P2[0])
@@ -526,8 +579,57 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
     combAndDualToks[3][0] = (12 - 39 + 52) % 52;
     const combAndDualOb = evaluateCaptureObligation(combAndDualToks, 0, [4, 2], active);
     assert(
-        combAndDualOb.combinedCaptures.length > 0 && combAndDualOb.required === 1,
-        'When combinedCaptures exists alongside dual single-die options, required = 1 so executing combined capture is unpenalized',
+        combAndDualOb.combinedCaptures.length > 0 && combAndDualOb.required === 2,
+        '5-Way Rule: When 2 sequential single-die captures exist alongside combinedCaptures, required = 2',
+    );
+
+    // Same-token 2 sequential captures (6->10 on 4, then 10->12 on 2) alongside combined (6->12 on 4+2):
+    // With 2 distinct enemy tokens AND both sequential captures playable -> required = 2!
+    const sameTokChain = newTokens();
+    sameTokChain[0] = [6, IN_BASE, IN_BASE, IN_BASE];
+    sameTokChain[1] = [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+    sameTokChain[2] = [(12 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+    const sameChainOb = evaluateCaptureObligation(sameTokChain, 0, [4, 2], active);
+    assert(
+        sameChainOb.hasTotal && sameChainOb.capturableTokens === 2 && sameChainOb.required === 2,
+        'Quota Rule: Same-token 2-capture chain hitting 2 distinct enemy tokens sets required = 2',
+    );
+    const sameChainMoves = legalMovesForTurn(sameTokChain, 0, [4, 2], [false, false], active);
+    const tapChainFirst = resolvePawnTapMove(sameTokChain, 0, 0, sameChainMoves, 2, false, [4, 2], [false, false]);
+    assert(
+        !!tapChainFirst && tapChainFirst.die === 0 && tapChainFirst.to === 10,
+        'Lone-runner tap selects intermediate single-die capture (6->10) instead of skipping it via combined',
+    );
+
+    const sameTokChain3 = newTokens();
+    const g10P1 = (10 - 13 + 52) % 52;
+    sameTokChain3[0] = [6, 10, IN_BASE, IN_BASE];
+    sameTokChain3[1] = [g10P1, g10P1, IN_BASE, IN_BASE];
+    sameTokChain3[2] = [(12 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+    const sameChain3Ob = evaluateCaptureObligation(sameTokChain3, 0, [4, 2], active);
+    assert(
+        sameChain3Ob.capturableTokens === 3 && sameChain3Ob.required === 2,
+        'Quota Rule: Same-token chain hitting 3 distinct enemy tokens sets required = 2',
+    );
+    const sameChain3Moves = legalMovesForTurn(sameTokChain3, 0, [4, 2], [false, false], active);
+    const aiChainFirst = pickBestAIMove(sameTokChain3, 0, sameChain3Moves, active, [4, 2], [false, false], sameChain3Ob, 0);
+    assert(
+        aiChainFirst.move.tok === 0 && aiChainFirst.move.die === 0 && aiChainFirst.move.to === 10,
+        'Quota Rule: AI selects single-die capture (6->10) first when required = 2 so both captures complete',
+    );
+
+    // Pair capture option alongside 2 independent single-die captures -> still required = 2!
+    const pairAndDualToks = newTokens();
+    pairAndDualToks[0] = [6, 20, 32, 34]; // tok 0 (+4->10 P1[0]), tok 1 (+2->22 P2[0]); pair tok 2 (+4->36) & tok 3 (+2->36) break P3 2-stack
+    pairAndDualToks[1][0] = (10 - 13 + 52) % 52;
+    pairAndDualToks[2][0] = (22 - 26 + 52) % 52;
+    const g36ForP3 = (36 - 39 + 52) % 52;
+    pairAndDualToks[3][0] = g36ForP3;
+    pairAndDualToks[3][1] = g36ForP3;
+    const pairAndDualOb = evaluateCaptureObligation(pairAndDualToks, 0, [4, 2], active);
+    assert(
+        pairAndDualOb.hasPair && pairAndDualOb.required === 2,
+        '5-Way Rule: When 2 sequential single-die captures exist alongside pairCaptures, required = 2',
     );
 
     // 13D: Dodging into coloured home stretch (pos 52) still returns offending token to base
@@ -771,7 +873,7 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
     roomManager.setBroadcastCallback(() => {});
 }
 
-// Test 21: 20 Languages, 20 12x10 Native Dialogue Packs, Male/Female Phrasing & Localized 18 How-to-Play Cards
+// Test 21: 20 Languages, 20 12x10 Native Dialogue Packs, Male/Female Phrasing & Localized 20 How-to-Play Cards
 {
     assert(LANGS.length === 20, `LANGS exposes 20 supported languages (got ${LANGS.length})`);
     assert(AI_EVENT_LINE_COUNT === 10 && AI_DIALOGUE_LINE_COUNT === 10, `AI event & server line counts equal 10 (got ${AI_EVENT_LINE_COUNT}/${AI_DIALOGUE_LINE_COUNT})`);
@@ -786,7 +888,7 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
         const title = tr(l.code, 'guideTitle');
         const cards = buildHowToPlayCards(l.code);
         assert(typeof title === 'string' && title.length > 0, `UI guideTitle localized for ${l.code}`);
-        assert(cards.length === 18, `buildHowToPlayCards('${l.code}') returns 18 cards`);
+        assert(cards.length === 20, `buildHowToPlayCards('${l.code}') returns 20 cards`);
         const dlgPath = path.resolve(process.cwd(), 'public', 'dialogues', `${l.code}.json`);
         assert(fs.existsSync(dlgPath), `Dialogue pack exists for ${l.code}`);
         const parsed = JSON.parse(fs.readFileSync(dlgPath, 'utf-8')) as Record<string, DialogueEntry[]>;
@@ -832,9 +934,9 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
         const resolved = resolveBoardTheme(legacyId);
         assert(!!resolved && BOARD_THEME_LIST.some((t) => t.id === resolved.id), `resolveBoardTheme('${legacyId}') resolves cleanly to '${resolved.id}'`);
     }
-    assert(HUMAN_KINDS.length === 10, `10 Human 3D action characters registered (got ${HUMAN_KINDS.length})`);
+    assert(HUMAN_KINDS.length === 10, `10 Champion 3D action characters registered (got ${HUMAN_KINDS.length})`);
     assert(ANIMAL_KINDS.length === 10, `10 Articulated 3D animal characters registered (got ${ANIMAL_KINDS.length})`);
-    assert(TOKEN_STYLE_LIST.length === 34, `34 Token styles registered (default + hero_mix + 10 Marvel heroes + human_mix + 10 humans + animal_mix + 10 animals, got ${TOKEN_STYLE_LIST.length})`);
+    assert(TOKEN_STYLE_LIST.length === 34, `34 Token styles registered (default + hero_mix + 10 Cosmic Guardians + human_mix + 10 champions + animal_mix + 10 animals, got ${TOKEN_STYLE_LIST.length})`);
     assert(normalizeTokenStyleId(undefined) === 'default' && normalizeTokenStyleId('invalid') === 'default', 'normalizeTokenStyleId falls back safely to default');
 
     const mixHumans = [0, 1, 2, 3].map((s) => resolveSeatTokenKind('human_mix', s));
@@ -915,9 +1017,9 @@ console.log('--- RUNNING LUDO RULES & PENALTY & GUL TEST SUITE ---');
         const dyOpp = (pipPts[5] + pipPts[19]) / 2 - cyPip;
         assert(Math.hypot(dxOpp, dyOpp) < 1e-6, 'Projected side-face pip stays centered and balanced in its 3D face plane');
     }
-    assert(BGM_TRACKS.length === 11, `11 BGM tracks registered (10 MP3 + Superhero Orchestra, got ${BGM_TRACKS.length})`);
+    assert(BGM_TRACKS.length === 11, `11 BGM tracks registered (10 MP3 + Epic Arena Orchestra, got ${BGM_TRACKS.length})`);
     assert(BGM_TRACKS.some((t) => t.id === DEFAULT_BGM_TRACK), 'DEFAULT_BGM_TRACK matches a valid bundled soundtrack');
-    assert(BGM_TRACKS.some((t) => t.id === 'heroic-cinema' && t.url === 'synth:heroic-cinema'), 'Superhero Orchestra track uses WebAudio synthesizer');
+    assert(BGM_TRACKS.some((t) => t.id === 'heroic-cinema' && t.label.includes('Epic Arena Orchestra') && t.url === 'synth:heroic-cinema'), 'Epic Arena Orchestra track uses WebAudio synthesizer');
     for (const track of BGM_TRACKS) {
         if (track.url.startsWith('synth:')) continue;
         const audioPath = path.resolve(process.cwd(), 'public', track.url.replace(/^\//, ''));
@@ -980,29 +1082,39 @@ async function runAsyncRoomCodeTests() {
         const rNorm = evaluateRivalryState(normalB, -1, [true, true, true, true]);
         assert(rNorm.tier === 'normal', `evaluateRivalryState returns 'normal' early game (${rNorm.leaderPct}%)`);
 
+        // Tie guard: #1 and #2 tied in rounded % stays normal with leaderIdx = -1
+        const tieB = newTokens();
+        tieB[0] = [HOME, HOME, HOME, IN_BASE]; // 75%
+        tieB[1] = [51, 51, 51, IN_BASE]; // 75% (different fineProgress, same 75%!)
+        const rTie = evaluateRivalryState(tieB, -1, [true, true, true, true]);
+        assert(
+            rTie.tier === 'normal' && rTie.leadMargin === 0 && rTie.leaderIdx === -1,
+            `evaluateRivalryState tie guard keeps tied 75% normal with leaderIdx=-1 (got tier=${rTie.tier}, leaderIdx=${rTie.leaderIdx})`,
+        );
+
         const heatB = newTokens();
-        heatB[0] = [HOME, HOME, 12, IN_BASE]; // 56%
-        heatB[1] = [HOME, HOME, IN_BASE, IN_BASE]; // 50% (margin 6, leader >= 55 -> heat)
+        heatB[0] = [HOME, HOME, 30, IN_BASE]; // 65%
+        heatB[1] = [HOME, HOME, 19, IN_BASE]; // 60% (margin 5, leader >= 65 -> heat)
         const rHeat1 = evaluateRivalryState(heatB, -1, [true, true, true, true]);
         assert(rHeat1.tier === 'heat', `evaluateRivalryState triggers 'heat' at leaderPct=${rHeat1.leaderPct}%`);
 
         const heatB2 = newTokens();
-        heatB2[0] = [HOME, 12, IN_BASE, IN_BASE]; // ~31%
-        heatB2[1] = [10, IN_BASE, IN_BASE, IN_BASE]; // ~5% (margin >= 12 -> heat)
+        heatB2[0] = [HOME, HOME, IN_BASE, IN_BASE]; // 50%
+        heatB2[1] = [HOME, 19, IN_BASE, IN_BASE]; // 35% (margin 15 >= 15 at >= 45% -> heat)
         const rHeat2 = evaluateRivalryState(heatB2, -1, [true, true, true, true]);
-        assert(rHeat2.tier === 'heat', `evaluateRivalryState triggers 'heat' at >=30% with margin=${rHeat2.leadMargin}%`);
+        assert(rHeat2.tier === 'heat', `evaluateRivalryState triggers 'heat' at >=45% with margin=${rHeat2.leadMargin}%`);
 
         const dethroneB = newTokens();
-        dethroneB[0] = [HOME, HOME, HOME, IN_BASE]; // 75%
-        dethroneB[1] = [HOME, HOME, IN_BASE, IN_BASE]; // 50%
+        dethroneB[0] = [HOME, HOME, HOME, 19]; // 85%
+        dethroneB[1] = [HOME, HOME, HOME, IN_BASE]; // 75% (margin 10, leader >= 85 -> dethrone)
         const rDet1 = evaluateRivalryState(dethroneB, -1, [true, true, true, true]);
         assert(rDet1.tier === 'dethrone', `evaluateRivalryState triggers 'dethrone' at leaderPct=${rDet1.leaderPct}%`);
 
         const dethroneB2 = newTokens();
-        dethroneB2[0] = [HOME, HOME, IN_BASE, IN_BASE]; // 50%
-        dethroneB2[1] = [HOME, IN_BASE, IN_BASE, IN_BASE]; // 25% (margin 25 >= 20 -> dethrone)
+        dethroneB2[0] = [HOME, HOME, HOME, IN_BASE]; // 75%
+        dethroneB2[1] = [HOME, HOME, IN_BASE, IN_BASE]; // 50% (margin 25 >= 25 at >= 65% -> dethrone)
         const rDet2 = evaluateRivalryState(dethroneB2, -1, [true, true, true, true]);
-        assert(rDet2.tier === 'dethrone', `evaluateRivalryState triggers 'dethrone' at >=45% & margin=${rDet2.leadMargin}%`);
+        assert(rDet2.tier === 'dethrone', `evaluateRivalryState triggers 'dethrone' at >=65% & margin=${rDet2.leadMargin}%`);
 
         // Grudge 6-turn tracker
         const grudges = createEmptyGrudges();
@@ -1178,11 +1290,17 @@ async function runAsyncRoomCodeTests() {
         const active4 = [true, true, true, true];
         const opts52 = legalMovesForTurn(splitRoom.tokens, 0, splitRoom.dice, splitRoom.diceUsed, active4);
         assert(isLoneTokenOnTrack(splitRoom.tokens, 0), 'isLoneTokenOnTrack is true for [47, -1, -1, -1]');
-        // Even if selDie defaulted to die 1 (the 2 die), unconfirmed pawn tap prioritizes combined 7 -> 54
-        const tapCombined = resolvePawnTapMove(splitRoom.tokens, 0, 0, opts52, 1, false, splitRoom.dice, splitRoom.diceUsed);
+        // Even if selDie defaulted to die 1 (the 2 die), single tap strictly plays single die 1 (47 -> 49), NEVER combined!
+        const tapSingleFirst = resolvePawnTapMove(splitRoom.tokens, 0, 0, opts52, 1, false, splitRoom.dice, splitRoom.diceUsed);
         assert(
-            !!tapCombined && tapCombined.die === 2 && tapCombined.to === 54,
-            'Tapping lone token at 47 with [5,2] resolves to combined 7 (pos 54) instead of splitting into 2',
+            !!tapSingleFirst && tapSingleFirst.die === 1 && tapSingleFirst.to === 49 && !tapSingleFirst.combined,
+            'Single-tapping lone token at 47 with [5,2] strictly plays single die 2 (pos 49), never combined total',
+        );
+        // Double-tap (findCombinedSprintMove) resolves combined 7 -> 54
+        const doubleTap52 = findCombinedSprintMove(splitRoom.tokens, 0, 0, splitRoom.dice, splitRoom.diceUsed, active4);
+        assert(
+            !!doubleTap52 && doubleTap52.die === 2 && doubleTap52.to === 54 && doubleTap52.combined === true,
+            'Double-tapping lone token at 47 with [5,2] resolves to combined 7 (pos 54)',
         );
         // Explicitly splitting die 1 (2) first -> 49; remaining die 0 (5) MUST NOT be stranded!
         const splitFirst = roomManager.movePawn(splitRoom.code, 'tok_split_52_host_123456789012', 1, 0, 'gul', false);
@@ -1195,25 +1313,30 @@ async function runAsyncRoomCodeTests() {
         const splitSecond = roomManager.movePawn(splitRoom.code, 'tok_split_52_host_123456789012', 0, 0, 'gul', false);
         assert(splitSecond.ok && splitRoom.tokens[0][0] === 54, 'Server completes second die 5 cleanly into coloured stretch (54)');
 
-        // 26C: Lone token inside coloured stretch (51) rolling [3, 2] moves combined 5 into Gul and triggers Gul or Pass prompt
+        // 26C: Lone token inside coloured stretch (51) rolling [3, 2]: single tap plays single die 0 (3->54), double-tap moves combined 5 into Gul and triggers Gul or Pass prompt
         const stretchToks = newTokens();
         stretchToks[0] = [COLORED_PATH_START_POS, IN_BASE, IN_BASE, IN_BASE];
         const dice32: [number, number] = [3, 2];
         const opts32 = legalMovesForTurn(stretchToks, 0, dice32, [false, false], active4);
-        const tapGul32 = resolvePawnTapMove(stretchToks, 0, 0, opts32, 0, false, dice32, [false, false]);
+        const tapSingle32 = resolvePawnTapMove(stretchToks, 0, 0, opts32, 0, false, dice32, [false, false]);
         assert(
-            !!tapGul32 && tapGul32.die === 2 && tapGul32.to === CENTER_HOME_POS,
-            'Tapping lone token at 51 with [3,2] resolves to combined 5 (CENTER_HOME_POS 56)',
+            !!tapSingle32 && tapSingle32.die === 0 && tapSingle32.to === 54 && !tapSingle32.combined,
+            'Single-tapping lone token at 51 with [3,2] strictly plays single die 3 (pos 54), never combined',
+        );
+        const doubleTapGul32 = findCombinedSprintMove(stretchToks, 0, 0, dice32, [false, false], active4);
+        assert(
+            !!doubleTapGul32 && doubleTapGul32.die === 2 && doubleTapGul32.to === CENTER_HOME_POS,
+            'Double-tapping lone token at 51 with [3,2] resolves to combined 5 (CENTER_HOME_POS 56)',
         );
         assert(
-            shouldPromptGulChoice(stretchToks, 0, tapGul32!.value, tapGul32!.die, dice32) === true,
+            shouldPromptGulChoice(stretchToks, 0, doubleTapGul32!.value, doubleTapGul32!.die, dice32) === true,
             'Lone token at 51 reaching Gul via combined [3,2] triggers Gul or Pass prompt',
         );
-        // If user explicitly split 3 first (51 -> 54), remaining single die 2 -> 56 enters directly without prompt
+        // If user explicitly split 3 first (51 -> 54), remaining single die 2 -> 56 ALSO triggers Gul or Pass prompt for non-winning lone token
         stretchToks[0][0] = 54;
         assert(
-            shouldPromptGulChoice(stretchToks, 0, 2, 1, dice32) === false,
-            'Remaining single die 2 finishing after split does NOT trigger Gul or Pass prompt',
+            shouldPromptGulChoice(stretchToks, 0, 2, 1, dice32) === true,
+            'Remaining single die 2 finishing after split ALSO triggers Gul or Pass prompt for non-winning lone token',
         );
 
         // 26D: Lone token 3 steps from Gul (53) rolling [3, 5] has 0 legal moves and auto-passes without modal
@@ -1221,9 +1344,18 @@ async function runAsyncRoomCodeTests() {
         strandedToks[0] = [53, IN_BASE, IN_BASE, IN_BASE];
         const opts35 = legalMovesForTurn(strandedToks, 0, [3, 5], [false, false], active4);
         assert(opts35.length === 0, 'Lone token at 53 rolling [3,5] has 0 legal moves (auto-passes without modal)');
+        const strandedRes = roomManager.createRoom('tok_stranded_35_1234567890123', 'StrandedHost', '👑', 'sock_st35', 90, 4, '10.26.0.1');
+        const strandedRoom = roomManager.getRoom(strandedRes.roomCode!)!;
+        strandedRoom.phase = 'playing';
+        strandedRoom.currentTurn = 0;
+        strandedRoom.tokens = strandedToks.map((r) => r.slice());
+        strandedRoom.initialTurnTokens = strandedToks.map((r) => r.slice());
+        strandedRoom.dice = [3, 5];
+        strandedRoom.diceUsed = [false, false];
         assert(
-            shouldPromptGulChoice(strandedToks, 0, 3, 0, [3, 5]) === false,
-            'Unplayable single-die 3 on lone token never triggers Gul or Pass prompt',
+            !roomManager.movePawn(strandedRoom.code, 'tok_stranded_35_1234567890123', 0, 0, 'pass').ok &&
+                !roomManager.movePawn(strandedRoom.code, 'tok_stranded_35_1234567890123', 0, 0, 'gul').ok,
+            'Unplayable single-die 3 on [53,-1,-1,-1] + [3,5] is rejected by server for both gul and pass',
         );
 
         // 26E: 2+ tokens on path reaching Gul on a single die (with 1 outside or only 1 reaching Gul) enter directly without prompt
@@ -1236,7 +1368,7 @@ async function runAsyncRoomCodeTests() {
         );
 
         // 26F: Multi-token direct entry (2+ active tokens on path enter Gul directly without prompt)
-        const twoColRes = roomManager.createRoom('tok_two_col_gul_12345678901234', 'TwoColHost', '👑', 'sock_tcg');
+        const twoColRes = roomManager.createRoom('tok_two_col_gul_12345678901234', 'TwoColHost', '👑', 'sock_tcg', 90, 4, '10.26.0.2');
         const twoColRoom = roomManager.getRoom(twoColRes.roomCode!)!;
         twoColRoom.phase = 'playing';
         twoColRoom.currentTurn = 0;
@@ -1274,7 +1406,7 @@ async function runAsyncRoomCodeTests() {
         // Online room timeout on human lone-token Gul -> Auto-PASS (stays at 51, emits passed: true, rejects late manual gul)
         const toEvents: { event: string; payload: any }[] = [];
         roomManager.setBroadcastCallback((_c, ev, pl) => toEvents.push({ event: ev, payload: pl }));
-        const toRes = roomManager.createRoom('tok_timeout_gul_host_123456789', 'TimeoutHost', '👑', 'sock_tog');
+        const toRes = roomManager.createRoom('tok_timeout_gul_host_123456789', 'TimeoutHost', '👑', 'sock_tog', 90, 4, '10.26.0.3');
         const toRoom = roomManager.getRoom(toRes.roomCode!)!;
         toRoom.phase = 'playing';
         toRoom.currentTurn = 0;
@@ -1351,12 +1483,12 @@ async function runAsyncRoomCodeTests() {
         const g9Card = HOW_TO_PLAY_CARDS.find((c) => c.guideNumber === 9);
         assert(
             !!w3Card &&
-                w3Card.bullets?.some((b) => b.includes('1 active runner') && b.includes('auto-PASS')) === true,
-            'HOW_TO_PLAY_CARDS Step 3 (Turn Sequence) accurately explains 1 active runner Gul or Pass & timeout auto-PASS',
+                w3Card.bullets?.some((b) => b.includes('1 active token') && b.includes('auto-PASS')) === true,
+            'HOW_TO_PLAY_CARDS Step 3 (Turn Sequence) accurately explains 1 active token Gul or Pass & timeout auto-PASS',
         );
         assert(
             !!g9Card &&
-                g9Card.content.includes('1 active runner') &&
+                g9Card.content.includes('1 active token') &&
                 g9Card.content.includes('Bonus Turn') &&
                 g9Card.content.includes('2+ active tokens') &&
                 g9Card.content.includes('PASS'),
@@ -1371,9 +1503,11 @@ async function runAsyncRoomCodeTests() {
         );
         assert(
             !!g2Card &&
-                g2Card.content.includes('final 4th outside token') &&
-                g2Card.content.includes('USE total'),
-            'HOW_TO_PLAY_CARDS Guide 2 accurately documents Full-Roll Entry Rule & Final Outside Runner combined sprint',
+                g2Card.content.includes('Poora-Total') &&
+                g2Card.content.includes('final outside runner') &&
+                g2Card.content.includes('Double-Click / Double-Tap') &&
+                !g2Card.content.includes('USE total'),
+            'HOW_TO_PLAY_CARDS Guide 2 accurately documents Universal Complete-Roll (Poora-Total) Rule & strict Double-Click combined sprint',
         );
         assert(
             !!g13Card && g13Card.content.includes('no unspent dice left behind'),
@@ -1382,8 +1516,8 @@ async function runAsyncRoomCodeTests() {
         const urCards = buildHowToPlayCards('ur');
         const urG2 = urCards.find((c) => c.guideNumber === 2);
         assert(
-            !!urG2 && urG2.content.includes('56') && urG2.title.includes('مکمل رول'),
-            'Urdu How To Play Guide 2 accurately documents Full-Roll Entry & Final Outside Runner rule',
+            !!urG2 && urG2.content.includes('56') && urG2.content.includes('مکمل رول') && urG2.content.includes('ڈبل کلک'),
+            'Urdu How To Play Guide 2 accurately documents Full-Roll Entry & Strict Double-Click rule',
         );
         // 27: Token path facing direction (base yard, track, turns, coloured stretch & Centre Home)
         const expectedInwardDirs: [number, number][] = [
@@ -1634,22 +1768,22 @@ async function runAsyncRoomCodeTests() {
         assert(loadMatchHistory().length === 0, 'clearMatchHistory clears stored match history completely');
     }
 
-    // Test 27: Marvel Heroes Token Roster, Ad-Unlock Gating, Locomotion, AI Seat Pool & Full-Screen Celebration
+    // Test 27: Cosmic Guardians Token Roster, Progression Gating, Locomotion, AI Seat Pool & Full-Screen Celebration
     {
-        assert(MARVEL_HERO_KINDS.length === 10, 'All 10 individual Marvel Hero IDs are registered');
+        assert(MARVEL_HERO_KINDS.length === 10, 'All 10 individual Cosmic Guardian IDs are registered');
         assert(VALID_TOKEN_STYLE_IDS.has('hero_mix'), 'hero_mix is included in VALID_TOKEN_STYLE_IDS');
         for (const hero of MARVEL_HERO_KINDS) {
-            assert(VALID_TOKEN_STYLE_IDS.has(hero) && isMarvelHeroKind(hero), `${hero} is valid and recognized as Marvel hero`);
+            assert(VALID_TOKEN_STYLE_IDS.has(hero) && isMarvelHeroKind(hero), `${hero} is valid and recognized as Cosmic Guardian`);
             assert(normalizeTokenStyleId(hero) === hero, `${hero} normalizes cleanly`);
             const badge = getTokenDisplayBadge(hero);
             assert(badge.emoji.length > 0 && badge.title.length > 0 && badge.title !== 'Classic Pawn', `${hero} has display badge (${badge.emoji} ${badge.title})`);
         }
-        assert(TOKEN_STYLE_LIST.filter((t) => t.category === 'marvel').length === 11, 'TOKEN_STYLE_LIST contains 11 Marvel entries (hero_mix + 10 heroes)');
+        assert(TOKEN_STYLE_LIST.filter((t) => t.category === 'marvel').length === 11, 'TOKEN_STYLE_LIST contains 11 Cosmic Guardian entries (hero_mix + 10 guardians)');
 
-        // Default progression keeps Marvel entries locked until unlocked via Ad/Daily/Bonus spin
+        // Default progression keeps Guardian entries locked until unlocked via Daily Spin/Gems/Free Unlock
         const initProg = getProgression();
         assert(initProg.unlockedTokens.includes('default'), 'default token starts unlocked in progression');
-        assert(!isTokenUnlocked('hero_iron'), 'hero_iron starts locked behind ad-unlock gating');
+        assert(!isTokenUnlocked('hero_iron'), 'hero_iron starts locked in progression catalog');
         const unlockedRes = unlockSpecificItem('token', 'hero_iron');
         assert(unlockedRes.itemId === 'hero_iron' && isTokenUnlocked('hero_iron'), 'unlockSpecificItem unlocks hero_iron in progression catalog');
 
@@ -1657,25 +1791,25 @@ async function runAsyncRoomCodeTests() {
         const mixSeats = [0, 1, 2, 3].map((s) => resolveSeatTokenKind('hero_mix', s));
         assert(
             mixSeats.join(',') === MARVEL_MIX_BY_SEAT.join(','),
-            'hero_mix resolves all 4 seats to Iron Man, Spider-Man, Captain America, Thor',
+            'hero_mix resolves all 4 seats to Sky Blazer, Neon Acrobat, Aegis Knight, Storm Titan',
         );
         const matchMix = [0, 1, 2, 3].map((s) => resolveMatchSeatTokenKind('hero_mix', s, [false, true, true, true], 12));
-        assert(new Set(matchMix).size === 4 && matchMix.every((k) => isMarvelHeroKind(k)), 'resolveMatchSeatTokenKind(hero_mix) assigns 4 distinct Marvel heroes across 1 human + 3 AI seats');
+        assert(new Set(matchMix).size === 4 && matchMix.every((k) => isMarvelHeroKind(k)), 'resolveMatchSeatTokenKind(hero_mix) assigns 4 distinct Cosmic Guardians across 1 human + 3 AI seats');
         const matchIron = [0, 1, 2, 3].map((s) => resolveMatchSeatTokenKind('hero_iron', s, [false, true, true, true], 12));
-        assert(matchIron[0] === 'hero_iron' && new Set(matchIron).size === 4 && matchIron.every((k) => isMarvelHeroKind(k)), 'resolveMatchSeatTokenKind(hero_iron) keeps seat 0 Iron Man and gives AI seats 3 distinct Marvel heroes');
+        assert(matchIron[0] === 'hero_iron' && new Set(matchIron).size === 4 && matchIron.every((k) => isMarvelHeroKind(k)), 'resolveMatchSeatTokenKind(hero_iron) keeps seat 0 Sky Blazer and gives AI seats 3 distinct Cosmic Guardians');
 
-        // Locomotion profiles across all 10 Marvel Heroes (ZERO vertical idle jumping!)
+        // Locomotion profiles across all 10 Cosmic Guardians (ZERO vertical idle jumping!)
         for (const flyHero of ['hero_iron', 'hero_thor', 'hero_strange', 'hero_scarlet'] as const) {
             const loco = getTokenLocomotion(flyHero);
             assert(loco.mode === 'fly' && loco.movableBounce === 0, `${flyHero} uses continuous fly locomotion with zero idle jump`);
         }
-        assert(getTokenLocomotion('hero_spidey').mode === 'swing' && getTokenLocomotion('hero_spidey').movableBounce === 0, 'hero_spidey uses acrobatic web-swing locomotion with zero idle jump');
-        assert(getTokenLocomotion('hero_hulk').mode === 'leap' && getTokenLocomotion('hero_hulk').movableBounce === 0, 'hero_hulk uses heavy Gamma Leap locomotion with zero idle jump');
+        assert(getTokenLocomotion('hero_spidey').mode === 'swing' && getTokenLocomotion('hero_spidey').movableBounce === 0, 'hero_spidey uses acrobatic grapple-swing locomotion with zero idle jump');
+        assert(getTokenLocomotion('hero_hulk').mode === 'leap' && getTokenLocomotion('hero_hulk').movableBounce === 0, 'hero_hulk uses heavy Colossal Leap locomotion with zero idle jump');
         for (const walkHero of ['hero_cap', 'hero_panther', 'hero_widow', 'hero_wolverine'] as const) {
             const loco = getTokenLocomotion(walkHero);
             assert(loco.mode === 'walk' && loco.hop === 0 && loco.movableBounce === 0, `${walkHero} uses grounded sprint locomotion with zero hop/bounce`);
         }
-        assert(BGM_TRACKS.some((tr) => tr.id === 'heroic-cinema'), 'BGM_TRACKS includes synthesized Superhero Orchestra track');
+        assert(BGM_TRACKS.some((tr) => tr.id === 'heroic-cinema' && tr.label.includes('Epic Arena Orchestra')), 'BGM_TRACKS includes synthesized Epic Arena Orchestra track');
 
         // Mock Canvas2D context verifying Canvas2D adapter + all 10 Marvel hero drawers + ground aura + Full-Screen cartoon portraits
         let drawOps = 0;
@@ -1943,12 +2077,12 @@ async function runAsyncRoomCodeTests() {
         resetProgressionForTest();
     }
 
-    // Test 30: Marvel Hero 3D-Cinematic WebGL Shader Celebration, Camera Shake & Headless Fallback
+    // Test 30: Cosmic Guardian 3D-Cinematic WebGL Shader Celebration, Camera Shake & Headless Fallback
     {
         const indices = MARVEL_HERO_KINDS.map((k) => getMarvelHeroShaderIndex(k));
         assert(
             new Set(indices).size === 10 && indices[0] === 0 && indices[9] === 9,
-            'getMarvelHeroShaderIndex maps all 10 Marvel Heroes to unique indices 0..9',
+            'getMarvelHeroShaderIndex maps all 10 Cosmic Guardians to unique indices 0..9',
         );
 
         for (const uniform of ['u_time', 'u_resolution', 'u_heroIdx', 'u_seatColor', 'u_heroColor', 'u_impact', 'u_shake']) {
@@ -1963,7 +2097,7 @@ async function runAsyncRoomCodeTests() {
                 MARVEL_VFX_FRAGMENT_SHADER.includes('hid == 0') &&
                 MARVEL_VFX_FRAGMENT_SHADER.includes('hid == 2') &&
                 MARVEL_VFX_FRAGMENT_SHADER.includes('hid == 3'),
-            'GLSL shaders include procedural Voronoi crater fissures, Mjolnir arc bolts, and repulsor flare branches',
+            'GLSL shaders include procedural Voronoi crater fissures, lightning arc bolts, and plasma flare branches',
         );
 
         const hulkSlam = computeMarvelVictoryCameraShake('hero_hulk', 0.05, false);
@@ -1971,11 +2105,11 @@ async function runAsyncRoomCodeTests() {
         const hulkReduced = computeMarvelVictoryCameraShake('hero_hulk', 0.05, true);
         assert(
             Math.hypot(hulkSlam.x, hulkSlam.y) > 4 && hulkSlam.impactPulse > 0.7,
-            'Hulk seismic slam generates intense screen shake and impactPulse',
+            'Jade Colossus seismic slam generates intense screen shake and impactPulse',
         );
         assert(
             Math.hypot(thorStrike.x, thorStrike.y) > 2 && thorStrike.impactPulse > 0.6,
-            'Thor Mjolnir strike generates lightning thunderclap screen shake',
+            'Storm Titan strike generates lightning thunderclap screen shake',
         );
         assert(
             hulkReduced.x === 0 && hulkReduced.y === 0 && hulkReduced.rotDeg === 0,
@@ -2010,8 +2144,36 @@ async function runAsyncRoomCodeTests() {
             const shake = vfxCtrl.render(0.42, hero, 0xe53935, getMarvelHeroAccent(hero), false);
             assert(typeof shake.impactPulse === 'number' && shake.impactPulse >= 0, `createMarvelVfxRenderer renders ${hero} cleanly`);
         }
-        assert(fallbackFillOps >= 10, 'Fallback renderer paints radial superhero aura backdrop for all 10 heroes');
+        assert(fallbackFillOps >= 10, 'Fallback renderer paints radial Cosmic Guardian aura backdrop for all 10 guardians');
         vfxCtrl.destroy();
+    }
+
+    // Test 30B: Family-Safe Moderation (Default Transparent Whispers, Server Block & Report)
+    {
+        const hostTok = 'tok_mod_host_1234567890123456';
+        const guestTok = 'tok_mod_guest_123456789012345';
+        const cr = roomManager.createRoom(hostTok, 'ModHost', '👑', 'sock_mh', 90, 4, '10.40.0.1');
+        assert(cr.ok && !!cr.roomCode, 'Created room for moderation test');
+        const mRoom = roomManager.getRoom(cr.roomCode!)!;
+        assert(mRoom.secretWhispers === false, 'New multiplayer rooms default to Transparent whisper mode (secretWhispers === false)');
+
+        const jr = roomManager.joinRoom(cr.roomCode!, guestTok, 'ModGuest', '🦁', 'sock_mg', '10.40.0.2');
+        assert(jr.ok && jr.playerIndex === 1, 'Guest joined seat 1 for block/report test');
+
+        const blk = roomManager.setSeatBlocked(cr.roomCode!, hostTok, 'sock_mh', 1, true);
+        assert(
+            blk.ok &&
+                blk.blocked === true &&
+                roomManager.isSeatBlockedBy(mRoom, 0, 1) === true &&
+                roomManager.isSeatBlockedBetween(mRoom, 0, 1) === true,
+            'roomManager.setSeatBlocked isolates blocked seats bilaterally',
+        );
+
+        const rep = roomManager.submitPlayerReport(cr.roomCode!, hostTok, 'sock_mh', 1, 'Abusive Voice / Audio', 'Loud yelling');
+        assert(
+            rep.ok && !!rep.reportId && mRoom.moderationReports.length === 1 && mRoom.moderationReports[0].targetSeat === 1,
+            'roomManager.submitPlayerReport records family-safe moderation report',
+        );
     }
 
     // Test 31: Full-Roll Total Entry Rule (Lone Runner, Final Winning Entry, Dead Remaining Die) & Final Outside Runner Combined Sprint
@@ -2096,11 +2258,16 @@ async function runAsyncRoomCodeTests() {
                 `Final outside runner at ${scenario.startPos} with [${scenario.roll.join(',')}] supports combined sprint to ${scenario.expectedCombinedTo}`,
             );
 
-            // Tap prioritization + AI pick + Gul prompt exclusion
+            // Single-tap NEVER resolves combined; Double-tap (findCombinedSprintMove) + AI pick + Gul prompt exclusion
             const tapMove = resolvePawnTapMove(b, 0, 0, moves, 1, false, scenario.roll, [false, false]);
             assert(
-                !!tapMove && tapMove.die === 2 && tapMove.to === scenario.expectedCombinedTo,
-                `resolvePawnTapMove cleanly resolves final outside runner tap to combined sprint (${scenario.startPos} -> ${scenario.expectedCombinedTo})`,
+                !tapMove || (tapMove.die !== 2 && !tapMove.combined),
+                `resolvePawnTapMove NEVER executes combined sprint on single tap (${scenario.startPos})`,
+            );
+            const doubleTapMove = findCombinedSprintMove(b, 0, 0, scenario.roll, [false, false], active4);
+            assert(
+                !!doubleTapMove && doubleTapMove.die === 2 && doubleTapMove.to === scenario.expectedCombinedTo,
+                `findCombinedSprintMove cleanly resolves final outside runner double-tap to combined sprint (${scenario.startPos} -> ${scenario.expectedCombinedTo})`,
             );
             const aiChoice = pickBestAIMove(b, 0, moves, active4, scenario.roll, [false, false]);
             assert(
@@ -2185,6 +2352,2033 @@ async function runAsyncRoomCodeTests() {
             const okCombinedWin = roomManager.movePawn(cwRoom.code, 'tok_final_comb_guard_123456789', 'combined', 0, 'gul');
             assert(okCombinedWin.ok && cwRoom.tokens[0][0] === HOME && hasWon(cwRoom.tokens, 0), "Server accepts 'combined' 10-step sprint to win cleanly");
         }
+    }
+
+    // ============================================================================
+    // Test 32: Strict Full-Total Rule for Lone Active Token Inside Coloured Path
+    // ============================================================================
+    {
+        console.log('Running Test 32: Strict Full-Total Lone-Token Inside Coloured Path...');
+        const active4: [boolean, boolean, boolean, boolean] = [true, true, true, true];
+
+        // 32A: Blue [52, HOME, IN_BASE, IN_BASE] with [2, 3] -> 1 active token needs 4 to reach HOME; 2 or 3 alone leaves the other die dead -> 0 moves!
+        {
+            const blueOnly52 = newTokens();
+            blueOnly52[3] = [52, HOME, IN_BASE, IN_BASE];
+            const moves52 = legalMovesForTurn(blueOnly52, 3, [2, 3], [false, false], active4);
+            assert(
+                moves52.length === 0,
+                `Lone token at 52 with [2,3] must return 0 legal moves (cannot spend both dice), got ${moves52.length}`,
+            );
+
+            // Same board at 53 with [2, 3] -> needs 3; die 2 alone leaves die 3 unspendable, die 3->56 leaves die 2 unspendable -> 0 moves!
+            const blueOnly53 = newTokens();
+            blueOnly53[3] = [53, HOME, IN_BASE, IN_BASE];
+            const moves53 = legalMovesForTurn(blueOnly53, 3, [2, 3], [false, false], active4);
+            assert(
+                moves53.length === 0,
+                `Lone token at 53 with [2,3] must return 0 legal moves, got ${moves53.length}`,
+            );
+
+            // Contrast: If [6, 3] is rolled at 52, Base token CAN deploy on 6 AND 52+3=55 OR 52->55 + 6 deploys -> legal!
+            const moves63 = legalMovesForTurn(blueOnly52, 3, [6, 3], [false, false], active4);
+            assert(
+                moves63.some((m) => m.tok === 2 && m.die === 0 && m.value === 6) &&
+                    moves63.some((m) => m.tok === 0 && m.die === 1 && m.to === 55),
+                'Lone token at 52 with [6,3] allows base deploy (6) and inner advance (3) since both dice stay playable',
+            );
+
+            // Contrast: Lone token at 51 (needs 5) with [2, 3] CAN move 2 (51->53) then 3 (53->56) OR combined 5 (51->56)
+            const blueOnly51 = newTokens();
+            blueOnly51[3] = [51, HOME, IN_BASE, IN_BASE];
+            const moves51 = legalMovesForTurn(blueOnly51, 3, [2, 3], [false, false], active4);
+            assert(
+                moves51.some((m) => m.tok === 0 && m.die === 0 && m.to === 53) &&
+                    moves51.some((m) => m.tok === 0 && m.die === 1 && m.to === 54) &&
+                    moves51.some((m) => m.tok === 0 && m.die === 2 && m.combined && m.to === HOME),
+                'Lone token at 51 with [2,3] allows moves because total 5 reaches HOME exactly',
+            );
+
+            // Contrast: Multi-token [53, 10, IN_BASE, IN_BASE] with [2, 3] still allows single-die moves because second active token can spend the other die
+            const twoTokens = newTokens();
+            twoTokens[3] = [53, 10, IN_BASE, IN_BASE];
+            const multiMoves = legalMovesForTurn(twoTokens, 3, [2, 3], [false, false], active4);
+            assert(
+                multiMoves.some((m) => m.tok === 0 && m.die === 1 && m.to === HOME) &&
+                    multiMoves.some((m) => m.tok === 1 && m.die === 0 && m.to === 12),
+                'Multi-token [53,10,-1,-1] with [2,3] remains legal since both dice can be spent across tokens',
+            );
+        }
+
+        // 32B: Server RoomManager parity check for Blue lone token inside coloured path
+        {
+            const srvStrict = roomManager.createRoom('tok_strict_lone_colored_12345', 'StrictLone', '👑', 'sock_sl', 90, 4, '10.30.0.15');
+            assert(srvStrict.ok && !!srvStrict.roomCode, `Created room for strict lone token test (${srvStrict.error || 'ok'})`);
+            roomManager.startGame(srvStrict.roomCode!, 'tok_strict_lone_colored_12345');
+            const slRoom = roomManager.getRoom(srvStrict.roomCode!)!;
+            slRoom.phase = 'playing';
+            slRoom.currentTurn = 0;
+            slRoom.tokens = newTokens();
+            slRoom.tokens[0] = [52, HOME, IN_BASE, IN_BASE];
+            slRoom.dice = [2, 3];
+            slRoom.diceUsed = [false, false];
+            const illegalSingle2 = roomManager.movePawn(slRoom.code, 'tok_strict_lone_colored_12345', 0, 0, 'gul');
+            assert(
+                !illegalSingle2.ok && illegalSingle2.error === 'Illegal move',
+                'Server rejects single-die 2 move on lone token at 52 with [2,3]',
+            );
+        }
+    }
+
+    // ============================================================================
+    // Test 33: Device-Only Per-User Adaptive AI Learning & Safe Delete Guard
+    // ============================================================================
+    {
+        console.log('Running Test 33: Device-Only Adaptive AI Learning & Safe Delete Confirmation...');
+        resetAdaptiveAiForTest();
+
+        // 33A: Safe JSON parsing handles corrupt strings, out-of-range values, and invalid wishes cleanly
+        {
+            const corrupt = parseAdaptiveAiProfile('{not valid json!!!');
+            assert(
+                corrupt.version === 1 && corrupt.skillLevel === 20 && corrupt.gamesPlayed === 0,
+                'Corrupt AI profile JSON falls back cleanly to safe defaults',
+            );
+            const clamped = parseAdaptiveAiProfile(
+                JSON.stringify({
+                    version: 1,
+                    skillLevel: 999,
+                    aggression: -5,
+                    riskTolerance: 4.2,
+                    captureRate: 'NaN',
+                    safePlayRate: 0.72,
+                    wishHabits: { usesCount: 3, avgSum: 9, highRollBias: 0.8, lastPair: [6, 6] },
+                    gamesPlayed: 5,
+                    winsAgainstAi: 2,
+                }),
+            );
+            assert(
+                clamped.skillLevel === 100 &&
+                    clamped.aggression === 0 &&
+                    clamped.riskTolerance === 1 &&
+                    clamped.wishHabits.lastPair === null,
+                'Out-of-range profile fields and [6,6] wish are sanitized cleanly',
+            );
+        }
+
+        // 33B: Profile adapts gradually from human moves, Lucky Wish choices, and match outcomes
+        {
+            const initial = loadAdaptiveAiProfile();
+            assert(initial.skillLevel === 20 && initial.gamesPlayed === 0, 'Fresh default profile starts at skillLevel 20');
+
+            for (let i = 0; i < 6; i++) {
+                recordAdaptiveHumanMove({
+                    capturesCount: i % 2 === 0 ? 1 : 0,
+                    landedOnSafeOrStack: i % 2 === 1,
+                    wasExposed: false,
+                });
+            }
+            recordAdaptiveWishChoice([6, 4]);
+            recordAdaptiveWishChoice([6, 6]); // ignored invalid double-6
+            const afterMatch = recordAdaptiveMatchOutcome({
+                humanWon: true,
+                humanCaptures: 4,
+                aiCaptures: 1,
+                againstAi: true,
+            });
+            assert(
+                afterMatch.totalHumanMoves === 6 &&
+                    afterMatch.totalHumanCaptures === 3 &&
+                    afterMatch.wishHabits.usesCount === 1 &&
+                    afterMatch.wishHabits.lastPair?.[0] === 6 &&
+                    afterMatch.wishHabits.lastPair?.[1] === 4 &&
+                    afterMatch.gamesPlayed === 1 &&
+                    afterMatch.winsAgainstAi === 1 &&
+                    afterMatch.skillLevel > 20,
+                'Adaptive AI profile records moves, wishes, captures, and wins accurately',
+            );
+
+            const tuning = getAdaptiveAiTuning(afterMatch);
+            assert(
+                tuning.skillFactor >= -0.05 &&
+                    tuning.skillFactor <= 0.25 &&
+                    tuning.noiseScale >= 2.5 &&
+                    tuning.noiseScale <= 6.0,
+                'Adaptive AI tuning stays strictly bounded and fair',
+            );
+
+            const summary = getAiAdaptationSummary(afterMatch);
+            assert(summary.level >= 1 && summary.level <= 10 && summary.gamesPlayed === 1, 'Adaptation summary formats valid level/tier');
+
+            // Local scoring accepts adaptiveTuning without crashing or altering legality
+            const b = newTokens();
+            b[0] = [10, 20, IN_BASE, IN_BASE];
+            const mvs = legalMovesForTurn(b, 0, [5, 2], [false, false], [true, true, true, true]);
+            const picked = pickBestAIMove(b, 0, mvs, [true, true, true, true], [5, 2], [false, false], null, 0, {
+                adaptiveTuning: tuning,
+            });
+            assert(!!picked.move, 'pickBestAIMove works seamlessly with adaptiveTuning');
+        }
+
+        // 33C: Safe Clear Confirmation — NO keeps ludo_ai_trained_profile_v1 intact while clearing non-AI storage; YES resets it
+        {
+            safeStorage.setItem(MATCH_HISTORY_STORAGE_KEY, JSON.stringify([]));
+            safeStorage.setItem('ludo_player_name', 'Tester');
+            const skillBeforeNo = loadAdaptiveAiProfile().skillLevel;
+
+            const keepRes = clearDeviceStorageSafely({ deleteAiProfile: false });
+            assert(
+                keepRes.aiProfilePreserved &&
+                    !keepRes.aiProfileReset &&
+                    safeStorage.getItem('ludo_player_name') === null &&
+                    safeStorage.getItem(AI_PROFILE_STORAGE_KEY) !== null &&
+                    safeStorage.getItem(AI_PROFILE_MARKER_KEY) !== null &&
+                    loadAdaptiveAiProfile().skillLevel === skillBeforeNo,
+                'Choosing NO clears other storage keys while preserving ludo_ai_trained_profile_v1 and trained skill',
+            );
+
+            const wipeRes = clearDeviceStorageSafely({ deleteAiProfile: true });
+            const freshDefault = createDefaultAiProfile();
+            assert(
+                wipeRes.aiProfileReset &&
+                    !wipeRes.aiProfilePreserved &&
+                    wipeRes.profile.gamesPlayed === 0 &&
+                    wipeRes.profile.skillLevel === freshDefault.skillLevel &&
+                    safeStorage.getItem(AI_PROFILE_STORAGE_KEY) !== null,
+                'Choosing YES resets AI trained profile and re-initializes fresh default profile safely',
+            );
+        }
+
+        // 33D: Verify zero Supabase or backend imports/calls exist in executable aiAdaptiveProfile.ts code
+        {
+            const rawAiSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'state', 'aiAdaptiveProfile.ts'), 'utf8');
+            const codeOnly = rawAiSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+            assert(
+                !/supabase|fetch\s*\(|socket\.io|XMLHttpRequest/i.test(codeOnly),
+                'aiAdaptiveProfile.ts is 100% device-only with zero Supabase or network calls',
+            );
+        }
+    }
+
+    // Test 34: New Compulsory-Capture Quota Rules (Automated Tests a through h)
+    {
+        const active = [true, true, true, true];
+
+        // a) die 6 hits token A, die 5 hits token B: required = 2; capturing both is required (capturing only A and skipping B penalizes tok 1; capturing none penalises both).
+        {
+            const bA = newTokens();
+            bA[0] = [4, 15, IN_BASE, IN_BASE]; // tok 0 +6 -> 10 (hits P1[0]), tok 1 +5 -> 20 (hits P2[0])
+            bA[1][0] = (10 - 13 + 52) % 52;
+            bA[2][0] = (20 - 26 + 52) % 52;
+            const obA = evaluateCaptureObligation(bA, 0, [6, 5], active);
+            assert(
+                obA.capturableTokens === 2 &&
+                    obA.required === 2 &&
+                    checkTwoSequentialSingleDieCaptures(bA, 0, [6, 5], active) === true,
+                'Quota Test (a): die 6 hits A, die 5 hits B -> capturableTokens=2, required=2',
+            );
+
+            // End-to-end server room: capturing BOTH A and B incurs 0 penalty
+            const hostA = 'tok_quota_test_a_1234567890123456';
+            const resA = roomManager.createRoom(hostA, 'QuotaA', '👑', 'sock_qa', 90, 4, '10.0.1.1');
+            assert(resA.ok && !!resA.roomCode, 'Quota Test (a): room created');
+            roomManager.startGame(resA.roomCode!, hostA);
+            const roomA = roomManager.getRoom(resA.roomCode!)!;
+            roomA.currentTurn = 0;
+            roomA.tokens = bA.map((r) => r.slice());
+            roomA.initialTurnTokens = bA.map((r) => r.slice());
+            roomA.dice = [6, 5];
+            roomA.diceUsed = [false, false];
+            roomA.capturesTakenThisTurn = 0;
+            roomA.tokensCapturedThisTurn = [];
+            roomA.pendingSecondCaptureTokens = [];
+            roomA.turnMovedToSquare = {};
+            roomA.penalties = [0, 0, 0, 0];
+            roomA.turnObligation = evaluateCaptureObligation(roomA.tokens, 0, roomA.dice, active);
+            roomA.capturePromise = roomA.turnObligation.required;
+
+            const capBoth1 = roomManager.movePawn(roomA.code, hostA, 0, 0, 'gul', false);
+            const capBoth2 = roomManager.movePawn(roomA.code, hostA, 1, 1, 'gul', false);
+            assert(
+                capBoth1.ok &&
+                    capBoth2.ok &&
+                    roomA.capturesTakenThisTurn === 2 &&
+                    roomA.penalties[0] === 0 &&
+                    roomA.tokens[0][0] === 10 &&
+                    roomA.tokens[0][1] === 20,
+                'Quota Test (a): capturing BOTH A and B incurs 0 penalties',
+            );
+
+            // End-to-end server room: capturing one (A) and skipping B penalizes ONLY tok 1 (tok 0 stays at 10)
+            roomA.currentTurn = 0;
+            roomA.tokens = bA.map((r) => r.slice());
+            roomA.initialTurnTokens = bA.map((r) => r.slice());
+            roomA.dice = [6, 5];
+            roomA.diceUsed = [false, false];
+            roomA.capturesTakenThisTurn = 0;
+            roomA.tokensCapturedThisTurn = [];
+            roomA.pendingSecondCaptureTokens = [];
+            roomA.turnMovedToSquare = {};
+            roomA.penalties = [0, 0, 0, 0];
+            roomA.turnObligation = evaluateCaptureObligation(roomA.tokens, 0, roomA.dice, active);
+            roomA.capturePromise = roomA.turnObligation.required;
+
+            const capARes = roomManager.movePawn(roomA.code, hostA, 0, 0, 'gul', false);
+            assert(
+                capARes.ok &&
+                    roomA.capturesTakenThisTurn === 1 &&
+                    roomA.turnObligation?.required === 2 &&
+                    roomA.pendingSecondCaptureTokens?.length === 1 &&
+                    roomA.pendingSecondCaptureTokens?.[0] === 1,
+                'Quota Test (a): capturing A with die 6 keeps required=2 and tracks pending 2nd capture tok 1',
+            );
+            // Move tok 0 (+5 -> 15) instead of tok 1 capturing B -> tok 1 penalized to base!
+            const skipBRes = roomManager.movePawn(roomA.code, hostA, 1, 0, 'gul', false);
+            assert(
+                skipBRes.ok &&
+                    roomA.penalties[0] === 1 &&
+                    roomA.tokens[0][0] === 15 &&
+                    roomA.tokens[0][1] === IN_BASE,
+                'Quota Test (a): capturing A and skipping B penalizes tok 1 back to base while tok 0 stays on board',
+            );
+
+            // Capturing none penalises each candidate (both go back to base)
+            roomA.currentTurn = 0;
+            roomA.tokens = [
+                [4, 15, 25, IN_BASE],
+                [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [(20 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            roomA.initialTurnTokens = roomA.tokens.map((r) => r.slice());
+            roomA.dice = [6, 5];
+            roomA.diceUsed = [false, false];
+            roomA.capturesTakenThisTurn = 0;
+            roomA.tokensCapturedThisTurn = [];
+            roomA.turnMovedToSquare = {};
+            roomA.penalties = [0, 0, 0, 0];
+            roomA.turnObligation = evaluateCaptureObligation(roomA.tokens, 0, roomA.dice, active);
+            roomA.capturePromise = roomA.turnObligation.required;
+            const miss1 = roomManager.movePawn(roomA.code, hostA, 0, 2, 'gul', false);
+            const miss2 = roomManager.movePawn(roomA.code, hostA, 1, 2, 'gul', false);
+            assert(
+                miss1.ok &&
+                    miss2.ok &&
+                    roomA.tokens[0][0] === IN_BASE &&
+                    roomA.tokens[0][1] === IN_BASE &&
+                    roomA.tokens[0][2] === 36 &&
+                    roomA.penalties[0] === 2,
+                'Quota Test (a): capturing none penalises each candidate (tok 0 & tok 1 return to base; PASS)',
+            );
+        }
+
+        // b) stack of 2 enemy tokens capturable with one die plus another enemy token with the other die: required = 2.
+        {
+            const bB = newTokens();
+            const stackG10 = (10 - 13 + 52) % 52;
+            bB[0] = [4, 25, 10, IN_BASE]; // tok 2 sits at 10 -> tok 0 (+6->10) has myCount=2 vs P1 2-stack; tok 1 (+5->30) hits P2[0]
+            bB[1] = [stackG10, stackG10, IN_BASE, IN_BASE];
+            bB[2] = [(30 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+            const obB = evaluateCaptureObligation(bB, 0, [6, 5], active);
+            assert(
+                obB.capturableTokens === 3 &&
+                    checkTwoSequentialSingleDieCaptures(bB, 0, [6, 5], active) &&
+                    obB.required === 2,
+                'Quota Test (b): 2-stack + 1 enemy across both dice -> capturableTokens=3, required=2 (PASS)',
+            );
+        }
+
+        // c) 3 capturable tokens but only one capture playable: required = 1.
+        {
+            const bC = newTokens();
+            const stackG10 = (10 - 13 + 52) % 52;
+            // Same die (4) can either have tok 0 capture P1 2-stack at 10 (with friendly tok 2 at 10), OR tok 1 capture P2[0] at 20.
+            // Die 1 (1) hits nothing after either capture -> only 1 capture playable this roll.
+            bC[0] = [6, 16, 10, IN_BASE];
+            bC[1] = [stackG10, stackG10, IN_BASE, IN_BASE];
+            bC[2] = [(20 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+            const obC = evaluateCaptureObligation(bC, 0, [4, 1], active);
+            assert(
+                obC.capturableTokens === 3 &&
+                    !checkTwoSequentialSingleDieCaptures(bC, 0, [4, 1], active) &&
+                    obC.required === 1,
+                'Quota Test (c): 3 capturable tokens but only 1 capture playable -> required=1 (PASS)',
+            );
+        }
+
+        // d) 1 capturable token: required = 1.
+        {
+            const bD = newTokens();
+            bD[0] = [4, IN_BASE, IN_BASE, IN_BASE];
+            bD[1] = [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+            const obD = evaluateCaptureObligation(bD, 0, [6, 3], active);
+            assert(
+                obD.capturableTokens === 1 && obD.required === 1,
+                'Quota Test (d): 1 capturable token -> capturableTokens=1, required=1 (PASS)',
+            );
+        }
+
+        // e) total capture lands only on the final square.
+        {
+            const bE = newTokens();
+            bE[0] = [6, IN_BASE, IN_BASE, IN_BASE];
+            // Put enemy ONLY on intermediate square 10 (6+4), none on final square 15 (6+4+5): NOT hasTotal
+            bE[1] = [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+            const obMid = evaluateCaptureObligation(bE, 0, [4, 5], active);
+            assert(!obMid.hasTotal && obMid.hasSingle && obMid.required === 1, 'Quota Test (e1): intermediate-only capture is NOT total capture');
+
+            // Put enemy ONLY on final square 15 (6+4+5), none on intermediate squares 10 or 11: hasTotal=true, required=1
+            const bE2 = newTokens();
+            bE2[0] = [6, IN_BASE, IN_BASE, IN_BASE];
+            bE2[1] = [(15 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+            const obFinal = evaluateCaptureObligation(bE2, 0, [4, 5], active);
+            assert(
+                obFinal.hasTotal &&
+                    obFinal.combinedCaptures.every((c) => c.finalPos === 15) &&
+                    obFinal.required === 1,
+                'Quota Test (e): total capture lands only on final square -> hasTotal=true, required=1 (PASS)',
+            );
+        }
+
+        // f) mid-turn unlock raises required to 1.
+        {
+            // Direct helper test + full server movePawn mid-turn test when initial obligation starts at 0
+            // and after 1 die is played a remaining single-die capture exists -> required raises to 1 and skipping penalizes.
+            const hostF = 'tok_quota_test_f_1234567890123456';
+            const resF = roomManager.createRoom(hostF, 'QuotaF', '👑', 'sock_qf', 90, 4, '10.0.1.2');
+            assert(resF.ok && !!resF.roomCode, 'Quota Test (f): room created');
+            roomManager.startGame(resF.roomCode!, hostF);
+            const roomF = roomManager.getRoom(resF.roomCode!)!;
+            roomF.currentTurn = 0;
+            roomF.tokens = [
+                [4, 20, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            roomF.dice = [2, 4];
+            roomF.diceUsed = [false, false];
+            roomF.capturesTakenThisTurn = 0;
+            roomF.tokensCapturedThisTurn = [];
+            roomF.turnMovedToSquare = {};
+            roomF.penalties = [0, 0, 0, 0];
+            roomF.turnObligation = evaluateCaptureObligation(roomF.tokens, 0, roomF.dice, active);
+            assert(roomF.turnObligation.required === 0, 'Quota Test (f): initial obligation starts at 0');
+            roomF.capturePromise = roomF.turnObligation.required;
+
+            // Simulate a mid-turn newly opened capture target for die 1 (4): enemy enters square 10 after die 0 moves tok 0 (4 -> 6)
+            roomF.tokens[1][0] = (10 - 13 + 52) % 52;
+            const mvF1 = roomManager.movePawn(roomF.code, hostF, 0, 0, 'gul', false);
+            assert(
+                mvF1.ok &&
+                    roomF.turnObligation?.required === 1 &&
+                    roomF.capturePromise === 1 &&
+                    roomF.turnObligation.candidateTokenIndices.includes(0),
+                'Quota Test (f): mid-turn unlock raises required from 0 to 1 and tracks candidate tok 0',
+            );
+            // Verify direct applyMidTurnCaptureObligation also works symmetrically
+            const directMid = applyMidTurnCaptureObligation(
+                {
+                    required: 0,
+                    capturableTokens: 0,
+                    singleDieCaptures: [],
+                    combinedCaptures: [],
+                    pairCaptures: [],
+                    candidateTokenIndices: [],
+                    optionTokens: [],
+                    hasSingle: false,
+                    hasTotal: false,
+                    hasPair: false,
+                },
+                roomF.tokens,
+                0,
+                [2, 4],
+                active,
+                [true, false],
+                0,
+            );
+            assert(directMid?.required === 1, 'Quota Test (f): applyMidTurnCaptureObligation raises required to 1 (PASS)');
+            // Now skip capturing on die 1 by moving tok 1 instead -> tok 0 penalized
+            const mvF2 = roomManager.movePawn(roomF.code, hostF, 1, 1, 'gul', false);
+            assert(
+                mvF2.ok && roomF.tokens[0][0] === IN_BASE && roomF.penalties[0] === 1,
+                'Quota Test (f): skipping newly unlocked capture penalizes candidate token',
+            );
+        }
+
+        // g) safe-square targets: required = 0.
+        {
+            const bG = newTokens();
+            bG[0] = [4, 18, IN_BASE, IN_BASE]; // +4->8 (STAR), +3->21 (STAR)
+            bG[1] = [(8 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE]; // global 8 is STAR safe
+            bG[2] = [(21 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE]; // global 21 is STAR safe
+            bG[3] = [0, IN_BASE, IN_BASE, IN_BASE]; // global 39 is start safe
+            const obG = evaluateCaptureObligation(bG, 0, [4, 3], active);
+            assert(
+                obG.capturableTokens === 0 && obG.required === 0 && obG.candidateTokenIndices.length === 0,
+                'Quota Test (g): safe-square targets impose required = 0 (PASS)',
+            );
+        }
+
+        // h) winning move: no penalty.
+        {
+            const hostH = 'tok_quota_test_h_1234567890123456';
+            const resH = roomManager.createRoom(hostH, 'QuotaH', '👑', 'sock_qh', 90, 4, '10.0.1.3');
+            assert(resH.ok && !!resH.roomCode, 'Quota Test (h): room created');
+            roomManager.startGame(resH.roomCode!, hostH);
+            const roomH = roomManager.getRoom(resH.roomCode!)!;
+            roomH.currentTurn = 0;
+            // tok 0 at 44 can capture P1[0] at 46 on die 0 (2), OR win immediately on combined (2+5 -> 51) since other 3 tokens are >= 51
+            roomH.tokens = [
+                [44, 53, 56, 56],
+                [(46 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            roomH.initialTurnTokens = roomH.tokens.map((r) => r.slice());
+            roomH.dice = [2, 5];
+            roomH.diceUsed = [false, false];
+            roomH.capturesTakenThisTurn = 0;
+            roomH.tokensCapturedThisTurn = [];
+            roomH.turnMovedToSquare = {};
+            roomH.penalties = [0, 0, 0, 0];
+            roomH.turnObligation = evaluateCaptureObligation(roomH.tokens, 0, roomH.dice, active);
+            assert(roomH.turnObligation.required === 1, 'Quota Test (h): pre-win capture obligation was 1');
+            roomH.capturePromise = roomH.turnObligation.required;
+
+            // Play the winning combined move (tok 0 moves 44+7 -> 51, all 4 tokens >= 51 -> hasWon = true) skipping the capture at 46
+            const winMoveRes = roomManager.movePawn(roomH.code, hostH, 2, 0, 'gul', false);
+            assert(
+                winMoveRes.ok &&
+                    roomH.winner === 0 &&
+                    roomH.penalties[0] === 0 &&
+                    roomH.tokens[0][0] === 51,
+                'Quota Test (h): winning move skips missed-capture penalty (0 penalties, tok 0 stays at 51)',
+            );
+            // Also verify direct checkAndApplyMissedCapturePenalty skips penalty when already won
+            assert(
+                roomManager.checkAndApplyMissedCapturePenalty(roomH) === false && roomH.penalties[0] === 0,
+                'Quota Test (h): checkAndApplyMissedCapturePenalty returns false on won board (PASS)',
+            );
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // SECTION 33: Rule 1 — Pair + Exposed 3rd Token & Double-Pair (4-Token) Rule
+    // -------------------------------------------------------------------------
+    {
+        const active4 = [true, true, true, true];
+        // Global square 22 is non-safe (`SAFE` = {0,8,13,21,26,34,39,47}).
+        // Seat 0 rel 22 = global 22; Seat 1 rel 9 = (13+9)%52 = global 22.
+
+        // 33A: 3-token stack (1 Pair + exposed 3rd token) vs 1 attacker captures ONLY the 3rd token
+        const b3 = newTokens();
+        b3[0] = [20, IN_BASE, IN_BASE, IN_BASE];
+        b3[1] = [9, 9, 9, IN_BASE];
+        const mv1 = legalMoves(b3, 0, 2, 0, active4).find((m) => m.tok === 0 && m.to === 22);
+        assert(
+            !!mv1 && mv1.captures.length === 1 && mv1.captures[0].p === 1 && mv1.captures[0].t === 2,
+            'Rule 1 (3-token stack): 1 attacker captures ONLY exposed 3rd token (t=2), leaving 2-token Pair alive',
+        );
+        const ob3 = evaluateCaptureObligation(b3, 0, [2, 1], active4);
+        assert(
+            ob3.capturableTokens === 1 && ob3.required === 1,
+            'Rule 1 (3-token stack): capture obligation counts only 1 capturable exposed token (not 3)',
+        );
+
+        // Server verification of 3-token partial capture + 2nd enemy pairing up to capture surviving Pair
+        const r1Host = 'tok_rule1_pair_host_123456789012';
+        const r1P2 = 'tok_rule1_pair_p2_12345678901234';
+        const r1Res = roomManager.createRoom(r1Host, 'R1Host', '👑', 'sock_r1h', 90, 4, '10.40.0.1');
+        assert(r1Res.ok && !!r1Res.roomCode, 'Rule 1 server room created');
+        roomManager.joinRoom(r1Res.roomCode!, r1P2, 'R1P2', '🦁', 'sock_r1p2', '10.40.0.2');
+        roomManager.startGame(r1Res.roomCode!, r1Host);
+        const r1Room = roomManager.getRoom(r1Res.roomCode!)!;
+        r1Room.currentTurn = 0;
+        r1Room.tokens = [
+            [20, 19, IN_BASE, IN_BASE],
+            [9, 9, 9, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+        ];
+        r1Room.initialTurnTokens = r1Room.tokens.map((r) => r.slice());
+        r1Room.dice = [2, 3];
+        r1Room.diceUsed = [false, false];
+        r1Room.capturesMade = [0, 0, 0, 0];
+        r1Room.timesCaptured = [0, 0, 0, 0];
+        r1Room.turnObligation = evaluateCaptureObligation(r1Room.tokens, 0, r1Room.dice, active4);
+        r1Room.capturePromise = r1Room.turnObligation.required;
+
+        // Attacker #1 moves tok 0 (20 -> 22): captures ONLY tok 2, leaving Pair [9, 9] intact!
+        const hit1 = roomManager.movePawn(r1Room.code, r1Host, 0, 0, 'gul', false);
+        assert(
+            hit1.ok &&
+                r1Room.tokens[0][0] === 22 &&
+                r1Room.tokens[1][0] === 9 &&
+                r1Room.tokens[1][1] === 9 &&
+                r1Room.tokens[1][2] === IN_BASE &&
+                r1Room.capturesMade[0] === 1 &&
+                r1Room.timesCaptured[1] === 1,
+            'Rule 1 Server: 1st attacker (20->22) captures ONLY exposed 3rd token and leaves surviving 2-token Pair',
+        );
+        // Attacker #2 moves tok 1 (19 -> 22) pairing up (2 >= 2) to capture the surviving Pair!
+        const hit2 = roomManager.movePawn(r1Room.code, r1Host, 1, 1, 'gul', false);
+        assert(
+            hit2.ok &&
+                r1Room.tokens[0][1] === 22 &&
+                r1Room.tokens[1][0] === IN_BASE &&
+                r1Room.tokens[1][1] === IN_BASE &&
+                r1Room.capturesMade[0] === 3 &&
+                r1Room.timesCaptured[1] === 3,
+            'Rule 1 Server: 2nd attacker pairing up (19->22) captures surviving 2-token Pair completely',
+        );
+
+        // 33B: 4-token Double-Pair immune to 1..3 attackers; 4 attackers capture all 4
+        for (const attackerCount of [1, 2, 3, 4]) {
+            const b4 = newTokens();
+            for (let k = 1; k < attackerCount; k++) b4[0][k] = 22;
+            b4[0][0] = 20; // lands on 22 -> myCount = attackerCount
+            b4[1] = [9, 9, 9, 9];
+            const m4 = legalMoves(b4, 0, 2, 0, active4).find((m) => m.tok === 0 && m.to === 22);
+            assert(!!m4, `Rule 1 (4-token Double-Pair): move exists for ${attackerCount} attacker(s)`);
+            if (attackerCount < 4) {
+                assert(
+                    m4!.captures.length === 0,
+                    `Rule 1 (4-token Double-Pair): ${attackerCount} attacker(s) cannot break 2 Pairs`,
+                );
+            } else {
+                assert(
+                    m4!.captures.length === 4,
+                    'Rule 1 (4-token Double-Pair): 4 attackers capture all 4 tokens',
+                );
+            }
+        }
+
+        // 33C: 2-token Pair safe from 1 attacker, captured by 2 attackers
+        const b2 = newTokens();
+        b2[0] = [20, IN_BASE, IN_BASE, IN_BASE];
+        b2[1] = [9, 9, IN_BASE, IN_BASE];
+        assert(
+            legalMoves(b2, 0, 2, 0, active4).find((m) => m.tok === 0)!.captures.length === 0,
+            'Rule 1 (2-token Pair): 1 attacker captures 0 tokens',
+        );
+        b2[0][1] = 22;
+        assert(
+            legalMoves(b2, 0, 2, 0, active4).find((m) => m.tok === 0)!.captures.length === 2,
+            'Rule 1 (2-token Pair): 2 attackers capture both tokens',
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // SECTION 34: Rule 2 — Abandoning a Contested Pair Under an Enemy (Zero Credit)
+    // -------------------------------------------------------------------------
+    {
+        const active4 = [true, true, true, true];
+        // Global square 15 (non-safe): Seat 0 rel 15, Seat 1 rel 2 ((13+2)=15)
+
+        // 34A: Unit checks for findAbandonedContestedTokens
+        const initPair: Tokens = [
+            [15, 15, 25, IN_BASE],
+            [2, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+        ];
+        // Escaping both tokens on separate dice -> 0 abandoned
+        const escapedBoth = initPair.map((r) => r.slice());
+        escapedBoth[0] = [18, 17, 25, IN_BASE];
+        assert(
+            findAbandonedContestedTokens(initPair, escapedBoth, 0, active4).length === 0,
+            'Rule 2 Unit: escaping BOTH tokens from contested Pair yields 0 abandoned captures',
+        );
+        // Abandoning via combined move or moving 1 away and 2nd die elsewhere -> tok 1 auto-captured
+        const abandonedPartner = initPair.map((r) => r.slice());
+        abandonedPartner[0] = [20, 15, 25, IN_BASE];
+        const foundAb = findAbandonedContestedTokens(initPair, abandonedPartner, 0, active4);
+        assert(
+            foundAb.length === 1 && foundAb[0].p === 0 && foundAb[0].tok === 1 && foundAb[0].globalSq === 15,
+            'Rule 2 Unit: abandoning partner token under enemy identifies exact left-behind token (tok 1)',
+        );
+        // Lone token already alone at roll start (e.g. Save Your Token) NEVER triggers auto-capture
+        const initLone: Tokens = [
+            [15, 25, IN_BASE, IN_BASE],
+            [2, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+        ];
+        const afterLoneTurn = initLone.map((r) => r.slice());
+        afterLoneTurn[0] = [15, 28, IN_BASE, IN_BASE];
+        assert(
+            findAbandonedContestedTokens(initLone, afterLoneTurn, 0, active4).length === 0,
+            'Rule 2 Unit: already-lone token at turn start NEVER triggers contested-pair auto-capture',
+        );
+        // 3-token contested stack moving 1 away leaves a 2-token Pair intact -> 0 abandoned
+        const initThree: Tokens = [
+            [15, 15, 15, IN_BASE],
+            [2, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+        ];
+        const afterThree = initThree.map((r) => r.slice());
+        afterThree[0] = [18, 15, 15, IN_BASE];
+        assert(
+            findAbandonedContestedTokens(initThree, afterThree, 0, active4).length === 0,
+            'Rule 2 Unit: leaving 2 tokens behind on contested 3-stack keeps Pair protected (0 abandoned)',
+        );
+
+        // 34B: AI scoring avoids abandoning a contested Pair (never takes combined abandonment; rescues stranded partner mid-turn)
+        const aiBoard: Tokens = [
+            [15, 15, 25, IN_BASE],
+            [2, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+        ];
+        const aiOptsStart = legalMovesForTurn(aiBoard, 0, [3, 2], [false, false], active4);
+        const combAbandonMove = findCombinedSprintMove(aiBoard, 0, 0, [3, 2], [false, false], active4)!;
+        const aiPickStart = pickBestAIMove(
+            aiBoard,
+            0,
+            [...aiOptsStart, combAbandonMove],
+            active4,
+            [3, 2],
+            [false, false],
+            undefined,
+            0,
+            { initialTurnTokens: aiBoard },
+        );
+        assert(
+            !aiPickStart.move.combined && aiPickStart.move.die !== 2,
+            'Rule 2 AI: refuses combined move that abandons contested Pair partner tok 1 under enemy',
+        );
+        const splitTok0Move = aiOptsStart.find((m) => m.tok === 0 && m.die === 0)!;
+        const abandonScore = scoreMove(aiBoard, 0, combAbandonMove, active4, {
+            dice: [3, 2],
+            diceUsed: [false, false],
+            initialTurnTokens: aiBoard,
+        });
+        const splitScore = scoreMove(aiBoard, 0, splitTok0Move, active4, {
+            dice: [3, 2],
+            diceUsed: [false, false],
+            initialTurnTokens: aiBoard,
+        });
+        assert(
+            splitScore > abandonScore + 400,
+            'Rule 2 AI: scoreMove heavily penalizes abandoning contested Pair compared to escaping',
+        );
+        const aiMidBoard: Tokens = [
+            [18, 15, 25, IN_BASE],
+            [2, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+        ];
+        const aiOptsMid = legalMovesForTurn(aiMidBoard, 0, [3, 2], [true, false], active4);
+        const aiPickMid = pickBestAIMove(aiMidBoard, 0, aiOptsMid, active4, [3, 2], [true, false], undefined, 0, {
+            initialTurnTokens: aiBoard,
+        });
+        assert(
+            aiPickMid.move.tok === 1 && aiPickMid.move.to === 17,
+            'Rule 2 AI: mid-turn rescues stranded partner tok 1 (15 -> 17) instead of abandoning it',
+        );
+
+        // 34C: Authoritative RoomManager test for Contested Pair abandonment & zero enemy credit
+        const capturedEvents: { event: string; payload: any }[] = [];
+        roomManager.setBroadcastCallback((_roomCode, event, payload) => {
+            capturedEvents.push({ event, payload });
+        });
+        try {
+            const r2Host = 'tok_rule2_pair_host_123456789012';
+            const r2P2 = 'tok_rule2_pair_p2_12345678901234';
+            const r2Res = roomManager.createRoom(r2Host, 'R2Host', '👑', 'sock_r2h', 90, 4, '10.41.0.1');
+            roomManager.joinRoom(r2Res.roomCode!, r2P2, 'R2P2', '🦁', 'sock_r2p2', '10.41.0.2');
+            roomManager.startGame(r2Res.roomCode!, r2Host);
+            const r2Room = roomManager.getRoom(r2Res.roomCode!)!;
+
+            // Case 1: Combined move on tok 0 abandons tok 1 under enemy Seat 1
+            r2Room.currentTurn = 0;
+            r2Room.hadCaptureOrHomeThisTurn = false;
+            r2Room.tokens = [
+                [15, 15, 25, IN_BASE],
+                [2, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            r2Room.initialTurnTokens = r2Room.tokens.map((r) => r.slice());
+            r2Room.dice = [3, 2];
+            r2Room.diceUsed = [false, false];
+            r2Room.capturesMade = [0, 0, 0, 0];
+            r2Room.timesCaptured = [0, 0, 0, 0];
+            r2Room.penalties = [0, 0, 0, 0];
+            r2Room.turnObligation = evaluateCaptureObligation(r2Room.tokens, 0, r2Room.dice, active4);
+            r2Room.capturePromise = 0;
+            capturedEvents.length = 0;
+
+            const abandonComb = roomManager.movePawn(r2Room.code, r2Host, 'combined', 0, 'gul', false);
+            const abEv = capturedEvents.find((e) => e.event === 'abandoned_pair_captured');
+            assert(
+                abandonComb.ok &&
+                    !!abEv &&
+                    abEv.payload.p === 0 &&
+                    abEv.payload.captures?.length === 1 &&
+                    abEv.payload.captures[0].tok === 1 &&
+                    r2Room.tokens[0][0] === 20 &&
+                    r2Room.tokens[0][1] === IN_BASE &&
+                    r2Room.capturesMade[1] === 0 &&
+                    r2Room.timesCaptured[0] === 0 &&
+                    r2Room.penalties[0] === 0,
+                'Rule 2 Server: abandoning contested Pair on combined move auto-captures tok 1 with ZERO enemy credit',
+            );
+            await new Promise((r) => setTimeout(r, 1250));
+            assert(
+                r2Room.currentTurn === 1,
+                'Rule 2 Server: turn advances clockwise cleanly with ZERO enemy bonus turn',
+            );
+
+            // Case 2: Split escape with both dice keeps both safe
+            r2Room.currentTurn = 0;
+            r2Room.hadCaptureOrHomeThisTurn = false;
+            r2Room.tokens = [
+                [15, 15, 25, IN_BASE],
+                [2, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            r2Room.initialTurnTokens = r2Room.tokens.map((r) => r.slice());
+            r2Room.dice = [3, 2];
+            r2Room.diceUsed = [false, false];
+            capturedEvents.length = 0;
+            const esc1 = roomManager.movePawn(r2Room.code, r2Host, 0, 0, 'gul', false);
+            const esc2 = roomManager.movePawn(r2Room.code, r2Host, 1, 1, 'gul', false);
+            assert(
+                esc1.ok &&
+                    esc2.ok &&
+                    r2Room.tokens[0][0] === 18 &&
+                    r2Room.tokens[0][1] === 17 &&
+                    !capturedEvents.some((e) => e.event === 'abandoned_pair_captured'),
+                'Rule 2 Server: escaping BOTH tokens of contested Pair with separate dice succeeds safely',
+            );
+
+            // Case 3: Escaping 1 token then spending 2nd die elsewhere triggers auto-capture with zero credit
+            r2Room.currentTurn = 0;
+            r2Room.hadCaptureOrHomeThisTurn = false;
+            r2Room.tokens = [
+                [15, 15, 25, IN_BASE],
+                [2, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            r2Room.initialTurnTokens = r2Room.tokens.map((r) => r.slice());
+            r2Room.dice = [3, 2];
+            r2Room.diceUsed = [false, false];
+            capturedEvents.length = 0;
+            roomManager.movePawn(r2Room.code, r2Host, 0, 0, 'gul', false); // 15 -> 18
+            const spendOther = roomManager.movePawn(r2Room.code, r2Host, 1, 2, 'gul', false); // tok 2: 25 -> 27
+            assert(
+                spendOther.ok &&
+                    r2Room.tokens[0][1] === IN_BASE &&
+                    r2Room.capturesMade[1] === 0 &&
+                    r2Room.timesCaptured[0] === 0 &&
+                    capturedEvents.some((e) => e.event === 'abandoned_pair_captured'),
+                'Rule 2 Server: moving 1 token off Pair and spending 2nd die elsewhere auto-captures abandoned partner with ZERO credit',
+            );
+        } finally {
+            roomManager.setBroadcastCallback(() => {});
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // SECTION 35: Rule 3 — Strict Double-Click Required for Combined Total
+    // -------------------------------------------------------------------------
+    {
+        const active4 = [true, true, true, true];
+        // 35A: Dice [3, 1] with outside token at 44 (3 steps from Safe Star 47) & inner token at 52
+        const starBoard = newTokens();
+        starBoard[0] = [44, 52, IN_BASE, IN_BASE];
+        const dice31: [number, number] = [3, 1];
+        const opts31 = legalMovesForTurn(starBoard, 0, dice31, [false, false], active4);
+        const singleTapEvenIfSel2 = resolvePawnTapMove(starBoard, 0, 0, opts31, 2, false, dice31, [false, false]);
+        assert(
+            !!singleTapEvenIfSel2 && singleTapEvenIfSel2.die === 0 && singleTapEvenIfSel2.to === 47 && !singleTapEvenIfSel2.combined,
+            'Rule 3 ([3,1] Safe Star): single-tap strictly plays die 0 (3 -> Safe Star 47), NEVER combined 44+4=48',
+        );
+        const doubleTap31 = findCombinedSprintMove(starBoard, 0, 0, dice31, [false, false], active4);
+        assert(
+            !!doubleTap31 && doubleTap31.die === 2 && doubleTap31.to === 48 && doubleTap31.combined === true,
+            'Rule 3 ([3,1] Safe Star): Double-Click / findCombinedSprintMove executes combined total 4 -> 48',
+        );
+
+        // 35B: When ONLY combined move options exist for a token, single-tap returns undefined (shows toast hint)
+        const onlyCombinedOpts = [
+            { tok: 0, to: 48, die: 2, value: 4, captures: [], fromBase: false, reachesHome: false, combined: true },
+        ];
+        const blockedSingle = resolvePawnTapMove(starBoard, 0, 0, onlyCombinedOpts, 2, false, dice31, [false, false]);
+        assert(
+            blockedSingle === undefined,
+            'Rule 3: resolvePawnTapMove returns undefined when only combined move is available (never auto-executes combined on single-click)',
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // SECTION 36: 2-Capture Mandatory Quota, Same-Token 2nd Capture Penalty & Start-Square Hit Guard
+    // -------------------------------------------------------------------------
+    {
+        const active4 = [true, true, true, true];
+
+        // 36A: Same token captures A on die 0 AND has capture B on die 1 -> skipping B penalizes that SAME token!
+        const host36 = 'tok_sec36_same_tok_1234567890123';
+        const res36 = roomManager.createRoom(host36, 'Sec36', '👑', 'sock_s36', 90, 4, '10.0.2.36');
+        assert(res36.ok && !!res36.roomCode, 'Section 36A: room created');
+        roomManager.startGame(res36.roomCode!, host36);
+        const room36 = roomManager.getRoom(res36.roomCode!)!;
+        room36.currentTurn = 0;
+        room36.tokens = [
+            [6, 25, IN_BASE, IN_BASE], // tok 0: +4->10 captures P1[0], then +2->12 captures P2[0]
+            [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+            [(12 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+        ];
+        room36.initialTurnTokens = room36.tokens.map((r) => r.slice());
+        room36.dice = [4, 2];
+        room36.diceUsed = [false, false];
+        room36.capturesTakenThisTurn = 0;
+        room36.tokensCapturedThisTurn = [];
+        room36.pendingSecondCaptureTokens = [];
+        room36.turnMovedToSquare = {};
+        room36.penalties = [0, 0, 0, 0];
+        room36.turnObligation = evaluateCaptureObligation(room36.tokens, 0, room36.dice, active4);
+        room36.capturePromise = room36.turnObligation.required;
+        assert(room36.turnObligation.required === 2, 'Section 36A: same-token 2-capture chain sets required = 2');
+
+        const s36m1 = roomManager.movePawn(room36.code, host36, 0, 0, 'gul', false); // tok 0 captures P1 at 10
+        assert(
+            s36m1.ok &&
+                room36.capturesTakenThisTurn === 1 &&
+                room36.pendingSecondCaptureTokens?.length === 1 &&
+                room36.pendingSecondCaptureTokens?.[0] === 0,
+            'Section 36A: after 1st capture by tok 0, pendingSecondCaptureTokens tracks [0]',
+        );
+        // Move tok 1 instead of tok 0 taking 2nd capture -> tok 0 goes back to base!
+        const s36m2 = roomManager.movePawn(room36.code, host36, 1, 1, 'gul', false);
+        assert(
+            s36m2.ok &&
+                room36.tokens[0][0] === IN_BASE &&
+                room36.tokens[0][1] === 27 &&
+                room36.penalties[0] === 1,
+            'Section 36A: skipping tok 0 2nd capture penalizes tok 0 back to base even though it made 1st capture',
+        );
+
+        // 36B: Completing BOTH same-token captures yields 0 penalty
+        room36.currentTurn = 0;
+        room36.tokens = [
+            [6, 25, IN_BASE, IN_BASE],
+            [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+            [(12 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+        ];
+        room36.initialTurnTokens = room36.tokens.map((r) => r.slice());
+        room36.dice = [4, 2];
+        room36.diceUsed = [false, false];
+        room36.capturesTakenThisTurn = 0;
+        room36.tokensCapturedThisTurn = [];
+        room36.pendingSecondCaptureTokens = [];
+        room36.turnMovedToSquare = {};
+        room36.penalties = [0, 0, 0, 0];
+        room36.turnObligation = evaluateCaptureObligation(room36.tokens, 0, room36.dice, active4);
+        room36.capturePromise = room36.turnObligation.required;
+        const s36ok1 = roomManager.movePawn(room36.code, host36, 0, 0, 'gul', false);
+        const s36ok2 = roomManager.movePawn(room36.code, host36, 1, 0, 'gul', false);
+        assert(
+            s36ok1.ok &&
+                s36ok2.ok &&
+                room36.capturesTakenThisTurn === 2 &&
+                room36.tokens[0][0] === 12 &&
+                room36.penalties[0] === 0,
+            'Section 36B: completing both same-token captures yields 0 penalties',
+        );
+
+        // 36C: When 3+ enemy tokens are capturable across 2 sequential captures, required caps cleanly at 2
+        const cap3Board = newTokens();
+        const g10P1 = (10 - 13 + 52) % 52;
+        cap3Board[0] = [6, 20, 10, IN_BASE]; // tok 0 (+4->10 with support tok 2 at 10) breaks P1 2-stack; tok 1 (+2->22) hits P2[0]; P3 also sits at 14 (+4 from 10? no 3 enemies total already)
+        cap3Board[1] = [g10P1, g10P1, IN_BASE, IN_BASE];
+        cap3Board[2] = [(22 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE];
+        const ob3Cap2 = evaluateCaptureObligation(cap3Board, 0, [4, 2], active4);
+        assert(
+            ob3Cap2.capturableTokens === 3 && ob3Cap2.required === 2,
+            'Section 36C: 3+ capturable enemy tokens caps required at 2 (2 dice)',
+        );
+        const remUnit = evaluateRemainingSecondCaptureCandidates(
+            ob3Cap2,
+            [
+                [10, 20, 10, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [(22 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ],
+            0,
+            [4, 2],
+            active4,
+            [true, false],
+            1,
+        );
+        assert(
+            remUnit.length === 1 && remUnit[0] === 1,
+            'Section 36C: evaluateRemainingSecondCaptureCandidates isolates remaining candidate [1] after tok 0 captures',
+        );
+
+        // 36D: Start square vs Colored Path spatial guard & scene hitArea disambiguation check
+        for (let p = 0; p < 4; p++) {
+            const pStart = boardPos(p, 0, 0);
+            const pColor = boardPos(p, COLORED_PATH_START_POS, 1);
+            const cellDist = Math.hypot(pStart[0] - pColor[0], pStart[1] - pColor[1]);
+            assert(
+                Math.abs(cellDist - 1.0) < 0.01,
+                `Section 36D: Seat ${p} Start (r=0) and Colored Path (r=51) are 1.0 board cell apart`,
+            );
+        }
+        const sceneSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'game', 'ludoScene.ts'), 'utf8');
+        assert(
+            sceneSrc.includes('new Circle(0, getTokenVisualCenterNorm(initKind), 0.62)') &&
+                sceneSrc.includes('crowd < 1 ? 0.44 : 0.60') &&
+                sceneSrc.includes('resolveTappedPlayerToken(v, ev)'),
+            'Section 36D: ludoScene uses tight pawn hitArea (0.62 base / 0.44 crowded) and pointer-distance resolveTappedPlayerToken disambiguation',
+        );
+
+        // 36E: All 20 languages in Rules Guide (w1 & g8) updated away from old "1 or 2" / "only when 3+" rule
+        const tutSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'game', 'howToPlayData.ts'), 'utf8');
+        assert(
+            !tutSrc.includes('1 required if 1 or 2 enemy tokens') &&
+                !tutSrc.includes('1 if 1 or 2 enemy tokens are capturable'),
+            'Section 36E: English w1 & g8 Rules Guide reflects 2-capture quota rule',
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // SECTION 37: Universal Complete-Roll ("Poora-Total", 1–4 Active Tokens) & 2x Save Your Token
+    // -------------------------------------------------------------------------
+    {
+        const active4 = [true, true, true, true];
+
+        // 37A: 1 active token (track & 51..55): blocks single-die leaving dead die; allows combined <= 56
+        const b1Track = newTokens();
+        b1Track[0] = [50, IN_BASE, IN_BASE, IN_BASE];
+        const m1Track = legalMovesForTurn(b1Track, 0, [4, 2], [false, false], active4);
+        assert(
+            m1Track.length === 1 && m1Track[0].combined === true && m1Track[0].to === 56,
+            'Section 37A (1 active on track): [4,2] at 50 blocks both single dice and allows combined -> 56',
+        );
+
+        const b1Home = newTokens();
+        b1Home[0] = [52, IN_BASE, IN_BASE, IN_BASE];
+        const m1HomeDead = legalMovesForTurn(b1Home, 0, [5, 2], [false, false], active4);
+        assert(
+            m1HomeDead.length === 0,
+            'Section 37A (1 active in 51..55): [5,2] at 52 blocks single die 2 because remaining 5 is dead -> 0 moves',
+        );
+
+        // 37B: 2 active tokens in 51..55
+        const b2 = newTokens();
+        b2[0] = [52, 54, IN_BASE, IN_BASE];
+        const m2 = legalMovesForTurn(b2, 0, [4, 2], [false, false], active4);
+        assert(
+            m2.length === 2 &&
+                m2.some((m) => m.tok === 0 && m.value === 4 && m.to === 56) &&
+                m2.some((m) => m.tok === 1 && m.value === 2 && m.to === 56) &&
+                !m2.some((m) => m.tok === 0 && m.value === 2),
+            'Section 37B (2 active in 51..55): [4,2] blocks incomplete tok 0 +2 (leaves 4 dead) and allows both full-roll paths',
+        );
+
+        // 37C: 3 active tokens in 51..55
+        const b3Dead = newTokens();
+        b3Dead[0] = [53, 54, 55, IN_BASE];
+        assert(
+            legalMovesForTurn(b3Dead, 0, [4, 1], [false, false], active4).length === 0,
+            'Section 37C (3 active in 51..55): [4,1] blocks every single-die 1 move because 4 stays dead -> 0 moves',
+        );
+        const b3Playable = newTokens();
+        b3Playable[0] = [51, 54, 55, IN_BASE];
+        const m3Ok = legalMovesForTurn(b3Playable, 0, [4, 1], [false, false], active4);
+        assert(
+            m3Ok.some((m) => m.tok === 0 && m.value === 4) && m3Ok.some((m) => m.tok === 1 && m.value === 1),
+            'Section 37C (3 active in 51..55): allows single-die move whenever a teammate can consume the remaining die',
+        );
+
+        // 37D: 4 active tokens (both on 51..55 and final outside + 3 inside)
+        const b4HomeDead = newTokens();
+        b4HomeDead[0] = [53, 54, 55, 55];
+        assert(
+            legalMovesForTurn(b4HomeDead, 0, [4, 1], [false, false], active4).length === 0,
+            'Section 37D (4 active in 51..55): [4,1] blocks every single-die 1 move leaving 4 permanently dead',
+        );
+        const b4FinalOutDead = newTokens();
+        b4FinalOutDead[0] = [53, 53, 53, 50];
+        assert(
+            legalMovesForTurn(b4FinalOutDead, 0, [6, 4], [false, false], active4).length === 0,
+            'Section 37D (4 active, 3 inside at 53 + final outside at 50): [6,4] leaves other die dead -> 0 moves',
+        );
+        const b4FinalOut = newTokens();
+        b4FinalOut[0] = [51, 51, 51, 50];
+        const m4Playable = legalMovesForTurn(b4FinalOut, 0, [2, 4], [false, false], active4);
+        assert(
+            m4Playable.some((m) => m.tok === 3 && m.combined && m.to === 56) &&
+                m4Playable.some((m) => m.tok === 0 && m.value === 4) &&
+                !m4Playable.some((m) => m.tok === 3 && !m.combined),
+            'Section 37D (4 active, 3 inside + final outside): [2,4] allows combined 50+6 or teammate inside die, blocks single-die on final outside tok 3',
+        );
+
+        // 37E: Server roomManager.movePawn rejects incomplete-roll single-die move leaving remaining die dead
+        const host37 = 'tok_sec37_poora_123456789012345';
+        const res37 = roomManager.createRoom(host37, 'Sec37', '🎲', 'sock_s37', 90, 4, '10.0.2.37');
+        assert(res37.ok && !!res37.roomCode, 'Section 37E: room created');
+        roomManager.startGame(res37.roomCode!, host37);
+        const room37 = roomManager.getRoom(res37.roomCode!)!;
+        room37.currentTurn = 0;
+        room37.tokens[0] = [53, 54, 55, IN_BASE];
+        room37.initialTurnTokens = room37.tokens.map((r) => r.slice());
+        room37.dice = [4, 1];
+        room37.diceUsed = [false, false];
+        room37.turnObligation = evaluateCaptureObligation(room37.tokens, 0, room37.dice, active4);
+        room37.capturePromise = room37.turnObligation.required;
+        const badSrvMove = roomManager.movePawn(room37.code, host37, 1, 0, 'gul', false);
+        assert(!badSrvMove.ok, 'Section 37E: server roomManager.movePawn rejects incomplete single-die move when other die stays dead');
+
+        // 37F: Save Your Token offline 2x per match wording & store state parity
+        assert(
+            store.get().saveTokenPrompt === null,
+            'Section 37F: saveTokenPrompt defaults null cleanly',
+        );
+        for (const { code } of LANGS) {
+            const badgeTxt = tr(code, 'saveTokenUsesLeft', { n: '2' });
+            const adTxt = tr(code, 'saveTokenBodyAd', { s: 'Red' });
+            const freeTxt = tr(code, 'saveTokenBodyFree', { s: 'Red' });
+            assert(
+                badgeTxt.includes('2') &&
+                    !badgeTxt.includes('{n}') &&
+                    !/1x|once per match|1 time/i.test(adTxt) &&
+                    !/1x|once per match|1 time/i.test(freeTxt),
+                `Section 37F [${code}]: Save Your Token i18n synced to 2x per match`,
+            );
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // SECTION 38: 3D Crowded-Square Staggered Stacking, Head Clearances & Floating Pointer Arrow
+    // -------------------------------------------------------------------------
+    {
+        // 38A: Single token gets zero offset and full scale 1
+        const single = computeCrowdedSquareSlots([{ seat: 0, tok: 0, movable: true }], 0, 0);
+        assert(
+            single.length === 1 &&
+                single[0].dxScreen === 0 &&
+                single[0].dyScreen === 0 &&
+                single[0].scale === 1 &&
+                !single[0].collapsed,
+            'Section 38A: single token stays centered with scale=1',
+        );
+
+        // 38B: Active movable token is promoted to frontmost Slot 0 across yaws, with distinct X/Y offsets
+        for (const yaw of [0, 90, 180, 270, 45]) {
+            const slots = computeCrowdedSquareSlots(
+                [
+                    { seat: 1, tok: 0, movable: false },
+                    { seat: 0, tok: 2, movable: true },
+                    { seat: 2, tok: 1, movable: false },
+                ],
+                0,
+                yaw,
+            );
+            assert(
+                slots[1].slotIdx === 0 &&
+                    slots[1].dyScreen > slots[0].dyScreen &&
+                    slots[1].dyScreen > slots[2].dyScreen &&
+                    Math.abs(slots[0].dxScreen - slots[2].dxScreen) > 0.4,
+                `Section 38B (yaw=${yaw}): movable seat token gets frontmost Slot 0 while back tokens spread horizontally`,
+            );
+        }
+
+        // 38C: Overcrowded multi-seat tile (>=4 tokens across >=2 seats) collapses same-seat pawns to 1 rep + badgeCount
+        const crowd = computeCrowdedSquareSlots(
+            [
+                { seat: 0, tok: 0, movable: false },
+                { seat: 0, tok: 1, movable: true },
+                { seat: 1, tok: 0, movable: false },
+                { seat: 1, tok: 2, movable: false },
+            ],
+            0,
+            0,
+        );
+        assert(
+            crowd[1].badgeCount === 2 &&
+                !crowd[1].collapsed &&
+                crowd[1].slotIdx === 0 &&
+                crowd[0].collapsed &&
+                crowd[2].badgeCount === 2 &&
+                !crowd[2].collapsed &&
+                crowd[3].collapsed,
+            'Section 38C: overcrowded multi-seat square collapses each seat preferring movable token and emits exact badgeCount=2',
+        );
+
+        // 38D: All token styles provide positive finite head clearance, valid visual center norm, and NaN-free 3D arrow draw
+        const sampleKinds = ['default', ...MARVEL_HERO_KINDS, ...HUMAN_KINDS, ...ANIMAL_KINDS] as const;
+        for (const kind of sampleKinds) {
+            const clr = getTokenHeadClearance(kind);
+            const vc = getTokenVisualCenterNorm(kind);
+            assert(
+                Number.isFinite(clr) && clr >= 0.9 && clr <= 1.5 && Number.isFinite(vc) && vc < 0 && vc > -0.8,
+                `Section 38D [${kind}]: finite headClearance=${clr.toFixed(2)} and visualCenter=${vc.toFixed(2)}`,
+            );
+        }
+
+        let polyCalls = 0;
+        let fillCalls = 0;
+        let strokeCalls = 0;
+        let badCoords = 0;
+        const chk = (...nums: number[]) => {
+            for (const n of nums) if (!Number.isFinite(n)) badCoords++;
+        };
+        const mockG = {
+            clear() { return this; },
+            circle(x: number, y: number, r: number) { chk(x, y, r); return this; },
+            ellipse(x: number, y: number, rx: number, ry: number) { chk(x, y, rx, ry); return this; },
+            poly(pts: number[]) { polyCalls++; chk(...pts); return this; },
+            moveTo(x: number, y: number) { chk(x, y); return this; },
+            lineTo(x: number, y: number) { chk(x, y); return this; },
+            fill() { fillCalls++; return this; },
+            stroke() { strokeCalls++; return this; },
+        };
+        drawMovableArrow3D(mockG, 0xef4444, 1.25, 0.5);
+        assert(
+            polyCalls >= 10 && fillCalls >= 10 && strokeCalls >= 5 && badCoords === 0,
+            `Section 38D: drawMovableArrow3D renders watertight 3D beveled arrow facets cleanly (polys=${polyCalls}, badCoords=${badCoords})`,
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // SECTION 39: Edge-Case Matrix (Complete-Roll vs Capture, 6+6 No-Move Limit,
+    // Base-6 Remaining Die, Penalty Attribution, Client/Server Parity & AI Legal List)
+    // -------------------------------------------------------------------------
+    {
+        const active4 = [true, true, true, true];
+
+        // 39A: Complete-roll rule against compulsory capture:
+        // When a capture (or any single-die move) would leave the other die unplayable,
+        // it is blocked and must NOT create a capture obligation or a penalty.
+        {
+            const host39a = 'tok_sec39a_capblock_12345678901';
+            const res39a = roomManager.createRoom(host39a, 'Sec39A', '👑', 'sock_39a', 90, 4, '10.0.3.39');
+            assert(res39a.ok && !!res39a.roomCode, 'Section 39A: room created');
+            roomManager.startGame(res39a.roomCode!, host39a);
+            const room39a = roomManager.getRoom(res39a.roomCode!)!;
+
+            // Hypothetical oversized unplayable remaining die [2, 7] on pos 48 -> 50 (captures P1 at 50)
+            // leaves die 7 unplayable (50 + 7 = 57 > HOME, other tokens at 55):
+            const blockedCapBoard: Tokens = [
+                [48, 55, 55, 55],
+                [(50 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            const blockedCapLegal = legalMovesForTurn(blockedCapBoard, 0, [2, 7], [false, false], active4);
+            const blockedCapOb = evaluateCaptureObligation(blockedCapBoard, 0, [2, 7], active4);
+            assert(
+                blockedCapLegal.length === 0 &&
+                    blockedCapOb.required === 0 &&
+                    blockedCapOb.singleDieCaptures.length === 0 &&
+                    blockedCapOb.candidateTokenIndices.length === 0,
+                'Section 39A: single-die capture leaving other die unplayable is blocked and creates ZERO capture obligation',
+            );
+
+            room39a.currentTurn = 0;
+            room39a.tokens = blockedCapBoard.map((r) => r.slice());
+            room39a.initialTurnTokens = blockedCapBoard.map((r) => r.slice());
+            room39a.dice = [2, 7];
+            room39a.diceUsed = [false, false];
+            room39a.capturesTakenThisTurn = 0;
+            room39a.tokensCapturedThisTurn = [];
+            room39a.pendingSecondCaptureTokens = [];
+            room39a.penalties = [0, 0, 0, 0];
+            room39a.turnObligation = blockedCapOb;
+            room39a.capturePromise = blockedCapOb.required;
+            const penBlocked = roomManager.checkAndApplyMissedCapturePenalty(room39a);
+            assert(
+                !penBlocked && room39a.penalties[0] === 0 && room39a.tokens[0][0] === 48,
+                'Section 39A: blocked capture incurs ZERO missed-capture penalty and token stays on board',
+            );
+
+            // Real 4-Way dice [6, 2] on [49, 55, 55, 55]: final outside runner at 49 cannot enter 51/55 on 1 die
+            // and 49+8=57 overshoots -> 0 legal moves, 0 obligation, 0 penalty.
+            const realDeadBoard: Tokens = [
+                [49, 55, 55, 55],
+                [(50 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(
+                legalMovesForTurn(realDeadBoard, 0, [6, 2], [false, false], active4).length === 0 &&
+                    evaluateCaptureObligation(realDeadBoard, 0, [6, 2], active4).required === 0,
+                'Section 39A: [49,55,55,55] with [6,2] blocks incomplete entry and creates 0 obligation',
+            );
+
+            // Contrast: when the remaining die IS playable (48+2=50 capture, 50+6=56 HOME), capture IS legal & compulsory
+            const legalCapBoard: Tokens = [
+                [48, 55, 55, 55],
+                [(50 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            const validCapMoves = legalMovesForTurn(legalCapBoard, 0, [2, 6], [false, false], active4);
+            const validCapOb = evaluateCaptureObligation(legalCapBoard, 0, [2, 6], active4);
+            assert(
+                validCapMoves.some((m) => m.tok === 0 && m.die === 0 && m.to === 50 && m.captures.length === 1) &&
+                    validCapOb.required === 1,
+                'Section 39A: [48,55,55,55] with [2,6] allows 48->50 capture because 50+6=56 consumes remaining die',
+            );
+        }
+
+        // 39B: 6 and 6 with no legal move still gives another roll, and does not loop without limit
+        {
+            const noMove66Board: Tokens = [
+                [51, 52, 53, 45], // 3 inside colored stretch + final outside runner at 45 (not won, 0 in base)
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(!hasWon(noMove66Board, 0), 'Section 39B: [51,52,53,45] has not won yet');
+            assert(!luckySevenAllowed(noMove66Board, 0), 'Section 39B: Lucky 7 disabled (0 tokens in base, 45 on track)');
+            assert(
+                legalMovesForTurn(noMove66Board, 0, [6, 6], [false, false], active4).length === 0,
+                'Section 39B: [51,52,53,45] with [6,6] has 0 legal moves under Complete-Roll',
+            );
+
+            // End-to-end server test: forced [6,6] -> extraTurn=true (keeps turn 0); next roll [6,1] -> 0 moves -> passes turn to seat 1
+            const turnEvents: { currentTurn: number; extraTurn: boolean }[] = [];
+            roomManager.setBroadcastCallback((_room, event, payload) => {
+                if (event === 'turn_changed') {
+                    turnEvents.push({ currentTurn: payload.currentTurn, extraTurn: !!payload.extraTurn });
+                }
+            });
+            const origRandom = Math.random;
+            try {
+                const host39b = 'tok_sec39b_66nomove_1234567890';
+                const res39b = roomManager.createRoom(host39b, 'Sec39B', '🎲', 'sock_39b', 90, 4, '10.0.3.40');
+                roomManager.startGame(res39b.roomCode!, host39b);
+                const room39b = roomManager.getRoom(res39b.roomCode!)!;
+                room39b.currentTurn = 0;
+                room39b.tokens = noMove66Board.map((r) => r.slice());
+                room39b.dice = null;
+                room39b.diceUsed = [false, false];
+
+                // Force [6, 6] roll (Math.random returning 0.99 -> die 6)
+                Math.random = () => 0.99;
+                const r66 = roomManager.rollDice(room39b.code, host39b);
+                assert(
+                    r66.ok && r66.dice?.[0] === 6 && r66.dice?.[1] === 6 && !r66.streakForfeited,
+                    'Section 39B Server: rolled [6,6] cleanly with 0 legal moves',
+                );
+                await new Promise((r) => setTimeout(r, 1900));
+                assert(
+                    room39b.currentTurn === 0 &&
+                        room39b.dice === null &&
+                        turnEvents.length >= 1 &&
+                        turnEvents[turnEvents.length - 1].extraTurn === true,
+                    'Section 39B Server: [6,6] with no legal moves awards another roll (extraTurn=true, currentTurn=0, dice reset)',
+                );
+
+                // Next roll [6, 4] on [53, 53, 53, 50] has 0 legal moves -> turn MUST advance to seat 1 (no infinite loop)
+                const seqVals = [0.99, 0.55]; // die 6, die 4 -> [6, 4]
+                room39b.tokens[0] = [53, 53, 53, 50];
+                assert(
+                    legalMovesForTurn(room39b.tokens, 0, [6, 6], [false, false], active4).length === 0 &&
+                        legalMovesForTurn(room39b.tokens, 0, [6, 4], [false, false], active4).length === 0,
+                    'Section 39B: [53,53,53,50] has 0 legal moves on both [6,6] and [6,4]',
+                );
+                let idx39 = 0;
+                Math.random = () => seqVals[idx39++ % seqVals.length];
+                const r64 = roomManager.rollDice(room39b.code, host39b);
+                assert(r64.ok && r64.dice?.[0] === 6 && r64.dice?.[1] === 4, 'Section 39B Server: rolled [6,4] on follow-up roll');
+                await new Promise((r) => setTimeout(r, 1900));
+                assert(
+                    room39b.currentTurn === 1 &&
+                        turnEvents[turnEvents.length - 1].extraTurn === false,
+                    'Section 39B Server: follow-up non-[6,6] roll advances turn to seat 1 cleanly',
+                );
+            } finally {
+                Math.random = origRandom;
+                roomManager.setBroadcastCallback(() => {});
+            }
+
+            // Monte Carlo check: starting from [51,52,53,45], consecutive [6,6] rolls ALWAYS terminate in finite rolls (no unbounded loop)
+            let maxStreak = 0;
+            let allExitedCleanly = true;
+            for (let trial = 0; trial < 200; trial++) {
+                let rolls = 0;
+                while (rolls < 100) {
+                    rolls++;
+                    const d0 = 1 + Math.floor(Math.random() * 6);
+                    const d1 = 1 + Math.floor(Math.random() * 6);
+                    const legal = legalMovesForTurn(noMove66Board, 0, [d0, d1], [false, false], active4);
+                    const extraTurn = d0 === 6 && d1 === 6;
+                    if (legal.length > 0 || !extraTurn) break;
+                }
+                if (rolls >= 100) allExitedCleanly = false;
+                if (rolls > maxStreak) maxStreak = rolls;
+            }
+            assert(
+                allExitedCleanly && maxStreak < 20,
+                `Section 39B: all 200 random-dice 6+6 no-move trials exit in finite rolls (maxRolls=${maxStreak})`,
+            );
+
+            // Client scene source guard: ludoScene sets extra=double6 and breaks loop immediately on !optionsNow.length
+            const sceneSrc39 = fs.readFileSync(path.join(process.cwd(), 'src', 'game', 'ludoScene.ts'), 'utf8');
+            assert(
+                sceneSrc39.includes('let extra = double6;') &&
+                    sceneSrc39.includes('for (let guard = 0; guard < 4 && (!diceUsed[0] || !diceUsed[1]); guard++)') &&
+                    sceneSrc39.includes('if (!optionsNow.length)'),
+                'Section 39B: ludoScene cleanly preserves extra=double6 while bounding single-turn loop cleanly',
+            );
+        }
+
+        // 39C: Base tokens on a 6 — a 6 that deploys a token counts as a legal play for the "remaining die" check
+        {
+            const withBase: Tokens = [
+                [54, 55, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            const movesWithBase = legalMovesForTurn(withBase, 0, [6, 2], [false, false], active4);
+            assert(
+                movesWithBase.some((m) => m.tok === 0 && m.die === 1 && m.to === HOME) &&
+                    movesWithBase.some((m) => m.tok === 2 && m.die === 0 && m.fromBase && m.to === 0),
+                'Section 39C: [54,55,IN_BASE,IN_BASE] with [6,2] allows 54->56 on die 2 because remaining 6 deploys a base token',
+            );
+
+            const noBaseControl: Tokens = [
+                [54, 55, HOME, HOME],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(
+                legalMovesForTurn(noBaseControl, 0, [6, 2], [false, false], active4).length === 0,
+                'Section 39C Control: [54,55,HOME,HOME] with [6,2] blocks 54->56 because no base token exists for remaining 6',
+            );
+
+            const threeAt55WithBase: Tokens = [
+                [55, 55, 55, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            const moves355 = legalMovesForTurn(threeAt55WithBase, 0, [6, 1], [false, false], active4);
+            assert(
+                moves355.some((m) => m.tok === 0 && m.die === 1 && m.to === HOME) &&
+                    moves355.some((m) => m.tok === 3 && m.die === 0 && m.to === 0),
+                'Section 39C: [55,55,55,IN_BASE] with [6,1] counts base-6 deploy as legal remaining die',
+            );
+
+            // Server execution verification
+            const host39c = 'tok_sec39c_base6_12345678901234';
+            const res39c = roomManager.createRoom(host39c, 'Sec39C', '👑', 'sock_39c', 90, 4, '10.0.3.41');
+            roomManager.startGame(res39c.roomCode!, host39c);
+            const room39c = roomManager.getRoom(res39c.roomCode!)!;
+            room39c.currentTurn = 0;
+            room39c.tokens = withBase.map((r) => r.slice());
+            room39c.initialTurnTokens = withBase.map((r) => r.slice());
+            room39c.dice = [6, 2];
+            room39c.diceUsed = [false, false];
+            room39c.turnObligation = evaluateCaptureObligation(room39c.tokens, 0, room39c.dice, active4);
+            room39c.capturePromise = 0;
+
+            const srvHome = roomManager.movePawn(room39c.code, host39c, 1, 0, 'gul', false);
+            const srvDeploy = roomManager.movePawn(room39c.code, host39c, 0, 2, 'gul', false);
+            assert(
+                srvHome.ok && srvDeploy.ok && room39c.tokens[0][0] === HOME && room39c.tokens[0][2] === 0,
+                'Section 39C Server: accepts 54->56 on die 2 followed by base deploy on die 6',
+            );
+
+            room39c.currentTurn = 0;
+            room39c.tokens = noBaseControl.map((r) => r.slice());
+            room39c.dice = [6, 2];
+            room39c.diceUsed = [false, false];
+            const srvBlocked = roomManager.movePawn(room39c.code, host39c, 1, 0, 'gul', false);
+            assert(!srvBlocked.ok, 'Section 39C Server: rejects 54->56 when no base token exists for remaining 6');
+        }
+
+        // 39D: Penalty attribution — token that took capture #1 & skipped its own #2 goes back;
+        // token that ONLY took capture #1 (while another token had #2 and skipped) STAYS.
+        {
+            const host39d = 'tok_sec39d_penattr_123456789012';
+            const res39d = roomManager.createRoom(host39d, 'Sec39D', '👑', 'sock_39d', 90, 4, '10.0.3.42');
+            roomManager.startGame(res39d.roomCode!, host39d);
+            const room39d = roomManager.getRoom(res39d.roomCode!)!;
+
+            // Part 1: Token 0 took #1 (6->10) AND had its own #2 (10->12), skipped by moving tok 1 -> tok 0 goes back!
+            room39d.currentTurn = 0;
+            room39d.tokens = [
+                [6, 25, IN_BASE, IN_BASE],
+                [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [(12 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            room39d.initialTurnTokens = room39d.tokens.map((r) => r.slice());
+            room39d.dice = [4, 2];
+            room39d.diceUsed = [false, false];
+            room39d.capturesTakenThisTurn = 0;
+            room39d.tokensCapturedThisTurn = [];
+            room39d.pendingSecondCaptureTokens = [];
+            room39d.turnMovedToSquare = {};
+            room39d.penalties = [0, 0, 0, 0];
+            room39d.turnObligation = evaluateCaptureObligation(room39d.tokens, 0, room39d.dice, active4);
+            room39d.capturePromise = room39d.turnObligation.required;
+
+            const p1m1 = roomManager.movePawn(room39d.code, host39d, 0, 0, 'gul', false);
+            assert(
+                p1m1.ok && room39d.pendingSecondCaptureTokens?.join(',') === '0',
+                'Section 39D (Same-token #2): pendingSecondCaptureTokens identifies tok 0 after capture #1',
+            );
+            const p1m2 = roomManager.movePawn(room39d.code, host39d, 1, 1, 'gul', false);
+            assert(
+                p1m2.ok &&
+                    room39d.tokens[0][0] === IN_BASE &&
+                    room39d.tokens[0][1] === 27 &&
+                    room39d.penalties[0] === 1,
+                'Section 39D (Same-token #2): tok 0 (took #1 and skipped its own #2) goes back to base',
+            );
+
+            // Part 2A: Token 0 ONLY took #1 (6->10), tok 1 had #2 (20->22), player uses die 2 on tok 0 (10->12) -> tok 0 STAYS, tok 1 goes back!
+            room39d.currentTurn = 0;
+            room39d.tokens = [
+                [6, 20, 30, IN_BASE],
+                [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [(22 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            room39d.initialTurnTokens = room39d.tokens.map((r) => r.slice());
+            room39d.dice = [4, 2];
+            room39d.diceUsed = [false, false];
+            room39d.capturesTakenThisTurn = 0;
+            room39d.tokensCapturedThisTurn = [];
+            room39d.pendingSecondCaptureTokens = [];
+            room39d.turnMovedToSquare = {};
+            room39d.penalties = [0, 0, 0, 0];
+            room39d.turnObligation = evaluateCaptureObligation(room39d.tokens, 0, room39d.dice, active4);
+            room39d.capturePromise = room39d.turnObligation.required;
+
+            const p2am1 = roomManager.movePawn(room39d.code, host39d, 0, 0, 'gul', false); // tok 0 takes #1
+            assert(
+                p2am1.ok && room39d.pendingSecondCaptureTokens?.join(',') === '1',
+                'Section 39D (Only took #1): pendingSecondCaptureTokens identifies ONLY tok 1, excluding tok 0',
+            );
+            const p2am2 = roomManager.movePawn(room39d.code, host39d, 1, 0, 'gul', false); // skip #2 by moving tok 0 further (10->12)
+            assert(
+                p2am2.ok &&
+                    room39d.tokens[0][0] === 12 &&
+                    room39d.tokens[0][1] === IN_BASE &&
+                    room39d.penalties[0] === 1,
+                'Section 39D (Only took #1, moved tok 0): tok 0 STAYS on board (12) while uncaptured candidate tok 1 goes back',
+            );
+
+            // Part 2B: Same setup, player uses die 2 on tok 2 (30->32) -> tok 0 STAYS at 10, tok 2 stays at 32, tok 1 goes back!
+            room39d.currentTurn = 0;
+            room39d.tokens = [
+                [6, 20, 30, IN_BASE],
+                [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [(22 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            room39d.initialTurnTokens = room39d.tokens.map((r) => r.slice());
+            room39d.dice = [4, 2];
+            room39d.diceUsed = [false, false];
+            room39d.capturesTakenThisTurn = 0;
+            room39d.tokensCapturedThisTurn = [];
+            room39d.pendingSecondCaptureTokens = [];
+            room39d.turnMovedToSquare = {};
+            room39d.penalties = [0, 0, 0, 0];
+            room39d.turnObligation = evaluateCaptureObligation(room39d.tokens, 0, room39d.dice, active4);
+            room39d.capturePromise = room39d.turnObligation.required;
+
+            roomManager.movePawn(room39d.code, host39d, 0, 0, 'gul', false);
+            const p2bm2 = roomManager.movePawn(room39d.code, host39d, 1, 2, 'gul', false);
+            assert(
+                p2bm2.ok &&
+                    room39d.tokens[0][0] === 10 &&
+                    room39d.tokens[0][2] === 32 &&
+                    room39d.tokens[0][1] === IN_BASE &&
+                    room39d.penalties[0] === 1,
+                'Section 39D (Only took #1, moved tok 2): tok 0 STAYS at 10, tok 2 stays at 32, only tok 1 goes back',
+            );
+        }
+
+        // 39E: Client and server give identical results for the same roll
+        {
+            const emittedRoll: { p: number; dice: [number, number]; movableTokens: { tok: number; die: number }[] }[] = [];
+            roomManager.setBroadcastCallback((_room, event, payload) => {
+                if (event === 'dice_rolled') {
+                    emittedRoll.push({
+                        p: payload.p,
+                        dice: payload.dice,
+                        movableTokens: payload.movableTokens,
+                    });
+                }
+            });
+            const origRandParity = Math.random;
+            try {
+                const host39e = 'tok_sec39e_parity_1234567890123';
+                const res39e = roomManager.createRoom(host39e, 'Sec39E', '👑', 'sock_39e', 90, 4, '10.0.3.43');
+                roomManager.startGame(res39e.roomCode!, host39e);
+                const room39e = roomManager.getRoom(res39e.roomCode!)!;
+
+                const parityScenarios: { name: string; tokens: Tokens; dice: [number, number] }[] = [
+                    {
+                        name: 'Base-6 deploy keeping second die legal',
+                        tokens: [
+                            [54, 55, IN_BASE, IN_BASE],
+                            [10, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        ],
+                        dice: [6, 2],
+                    },
+                    {
+                        name: 'Lone active runner combined HOME',
+                        tokens: [
+                            [49, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        ],
+                        dice: [4, 3],
+                    },
+                    {
+                        name: 'Lucky 7 conversion from colored path + base',
+                        tokens: [
+                            [52, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        ],
+                        dice: [4, 3], // converts to [6, 6]!
+                    },
+                    {
+                        name: 'Compulsory 2-capture quota on open track',
+                        tokens: [
+                            [6, 20, IN_BASE, IN_BASE],
+                            [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                            [(22 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        ],
+                        dice: [4, 2],
+                    },
+                    {
+                        name: 'Final outside runner [51,52,53,45] on [6,6] 0-moves',
+                        tokens: [
+                            [51, 52, 53, 45],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        ],
+                        dice: [6, 6],
+                    },
+                    {
+                        name: '3 active tokens in colored stretch dead-die block',
+                        tokens: [
+                            [53, 54, 55, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                            [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        ],
+                        dice: [4, 1],
+                    },
+                ];
+
+                for (const sc of parityScenarios) {
+                    room39e.currentTurn = 0;
+                    room39e.tokens = sc.tokens.map((r) => r.slice());
+                    room39e.dice = null;
+                    room39e.diceUsed = [false, false];
+                    emittedRoll.length = 0;
+
+                    const randQueue = [(sc.dice[0] - 0.5) / 6, (sc.dice[1] - 0.5) / 6];
+                    let qIdx = 0;
+                    Math.random = () => randQueue[qIdx++ % randQueue.length];
+
+                    const srvRoll = roomManager.rollDice(room39e.code, host39e);
+                    assert(srvRoll.ok && !!srvRoll.dice, `Section 39E [${sc.name}]: server rollDice succeeded`);
+
+                    const effectiveDice = srvRoll.dice!;
+                    const clientLucky = isLuckySum(sc.dice[0], sc.dice[1]) && luckySevenAllowed(sc.tokens, 0);
+                    const expectedClientDice: [number, number] = clientLucky ? [6, 6] : sc.dice;
+                    assert(
+                        effectiveDice[0] === expectedClientDice[0] && effectiveDice[1] === expectedClientDice[1],
+                        `Section 39E [${sc.name}]: client/server rolled dice match (${effectiveDice.join(',')})`,
+                    );
+
+                    const clientMoves = legalMovesForTurn(sc.tokens, 0, effectiveDice, [false, false], active4).map(
+                        (m) => `${m.tok}:${m.die}`,
+                    );
+                    const serverMoves = (emittedRoll[0]?.movableTokens || []).map((m) => `${m.tok}:${m.die}`);
+                    assert(
+                        clientMoves.join(',') === serverMoves.join(','),
+                        `Section 39E [${sc.name}]: client & server movableTokens match (${clientMoves.join(',')})`,
+                    );
+
+                    const clientOb = evaluateCaptureObligation(sc.tokens, 0, effectiveDice, active4);
+                    const serverOb = room39e.turnObligation!;
+                    assert(
+                        clientOb.required === serverOb.required &&
+                            clientOb.capturableTokens === serverOb.capturableTokens &&
+                            clientOb.candidateTokenIndices.join(',') === serverOb.candidateTokenIndices.join(','),
+                        `Section 39E [${sc.name}]: client & server capture obligation match`,
+                    );
+                }
+            } finally {
+                Math.random = origRandParity;
+                roomManager.setBroadcastCallback(() => {});
+            }
+        }
+
+        // 39F: The AI uses the exact same legalMovesForTurn legal-move list
+        {
+            const aiBoards: { label: string; tokens: Tokens; dice: [number, number]; diceUsed: [boolean, boolean] }[] = [
+                {
+                    label: 'Complete-roll base-6 deploy',
+                    tokens: [
+                        [54, 55, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                    ],
+                    dice: [6, 2],
+                    diceUsed: [false, false],
+                },
+                {
+                    label: 'Lone runner combined HOME',
+                    tokens: [
+                        [49, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                    ],
+                    dice: [4, 3],
+                    diceUsed: [false, false],
+                },
+                {
+                    label: '2-capture mandatory chain',
+                    tokens: [
+                        [6, 20, IN_BASE, IN_BASE],
+                        [(10 - 13 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                        [(22 - 26 + 52) % 52, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                    ],
+                    dice: [4, 2],
+                    diceUsed: [false, false],
+                },
+                {
+                    label: '2-token pair capture',
+                    tokens: [
+                        [6, 8, IN_BASE, IN_BASE],
+                        [(10 - 13 + 52) % 52, (10 - 13 + 52) % 52, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                    ],
+                    dice: [4, 2],
+                    diceUsed: [false, false],
+                },
+                {
+                    label: 'Mid-turn second die only',
+                    tokens: [
+                        [52, 54, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                        [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                    ],
+                    dice: [4, 2],
+                    diceUsed: [true, false],
+                },
+            ];
+
+            const host39f = 'tok_sec39f_ailegal_123456789012';
+            const res39f = roomManager.createRoom(host39f, 'Sec39F', '🤖', 'sock_39f', 90, 4, '10.0.3.44');
+            roomManager.startGame(res39f.roomCode!, host39f);
+            const room39f = roomManager.getRoom(res39f.roomCode!)!;
+
+            for (const b of aiBoards) {
+                const legal = legalMovesForTurn(b.tokens, 0, b.dice, b.diceUsed, active4);
+                assert(legal.length > 0, `Section 39F [${b.label}]: has legal moves`);
+                const ob = evaluateCaptureObligation(b.tokens, 0, b.dice, active4, b.diceUsed);
+                const picked = pickBestAIMove(b.tokens, 0, legal, active4, b.dice, b.diceUsed, ob, 0);
+                const inLegalList = legal.some(
+                    (m) =>
+                        m.tok === picked.move.tok &&
+                        m.die === picked.move.die &&
+                        m.to === picked.move.to &&
+                        m.value === picked.move.value &&
+                        Boolean(m.combined) === Boolean(picked.move.combined),
+                );
+                assert(inLegalList, `Section 39F [${b.label}]: pickBestAIMove strictly picks from legalMovesForTurn`);
+
+                // Server movePawn accepts the AI's picked move identically
+                room39f.currentTurn = 0;
+                room39f.tokens = b.tokens.map((r) => r.slice());
+                room39f.initialTurnTokens = b.tokens.map((r) => r.slice());
+                room39f.dice = b.dice;
+                room39f.diceUsed = [b.diceUsed[0], b.diceUsed[1]];
+                room39f.turnObligation = ob;
+                room39f.capturePromise = ob.required;
+                const srvMoveRes = roomManager.movePawn(
+                    room39f.code,
+                    host39f,
+                    picked.move.die,
+                    picked.move.tok,
+                    'gul',
+                    false,
+                );
+                assert(srvMoveRes.ok, `Section 39F [${b.label}]: server movePawn accepts AI move cleanly`);
+            }
+
+            // Confirm both client (ludoScene.ts) and server (roomManager.ts) pass legalMovesForTurn to pickBestAIMove
+            const sceneSrc39f = fs.readFileSync(path.join(process.cwd(), 'src', 'game', 'ludoScene.ts'), 'utf8');
+            const roomSrc39f = fs.readFileSync(path.join(process.cwd(), 'server', 'roomManager.ts'), 'utf8');
+            assert(
+                sceneSrc39f.includes('return legalMovesForTurn(tokens, p, dice, diceUsed, active);') &&
+                    sceneSrc39f.includes('optionsNow = movesFor(p);') &&
+                    roomSrc39f.includes('legalMovesForTurn(room.tokens, botIdx, room.dice, room.diceUsed, activeBools)'),
+                'Section 39F: both client AI (ludoScene.ts) and server AI (roomManager.ts) feed legalMovesForTurn directly into pickBestAIMove',
+            );
+        }
+    }
+
+    // ============================================================================
+    // Test 40: Lone Token "GUL OR PASS?" on ALL Finishes (1+1 split, [1,6], Double-Click) + 4th-Token Win Skip
+    // ============================================================================
+    {
+        console.log('Running Test 40: Lone Token Gul or Pass All-Cases & 4th-Token Win Skip...');
+        const active4: [boolean, boolean, boolean, boolean] = [true, true, true, true];
+        const sec40Events: { event: string; payload: any }[] = [];
+        roomManager.setBroadcastCallback((_c, ev, pl) => sec40Events.push({ event: ev, payload: pl }));
+
+        // 40A: Single-click 1 + 1 split on lone active token ([54, -1, -1, -1] & [56, 56, 54, -1]) prompts Gul or Pass before 56
+        {
+            const b1: Tokens = [
+                [54, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(
+                shouldPromptGulChoice(b1, 0, 1, 0, [1, 1], b1, 0) === false,
+                'Section 40A: First 1 of 1+1 (54 -> 55) does NOT open Gul or Pass yet',
+            );
+            const afterStep1: Tokens = b1.map((r) => r.slice());
+            afterStep1[0][0] = 55;
+            assert(
+                shouldPromptGulChoice(afterStep1, 0, 1, 1, [1, 1], b1, 0) === true,
+                'Section 40A: Second 1 of 1+1 split (55 -> 56) opens Gul or Pass for lone active token',
+            );
+            assert(
+                resolveAutoPlayGulAction(afterStep1, 0, { tok: 0, die: 1, value: 1 }, [1, 1], true) === 'pass',
+                'Section 40A: Timeout auto-play still resolves single-die 1+1 Gul finish as PASS',
+            );
+
+            // Also with 2 already finished + 1 active + 1 still in base ([56, 56, 55, -1])
+            const twoDoneOneActive: Tokens = [
+                [HOME, HOME, 55, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(
+                shouldPromptGulChoice(twoDoneOneActive, 0, 1, 1, [1, 1], twoDoneOneActive, 2) === true,
+                'Section 40A: 3rd token (with 1 still in base) finishing 55 -> 56 on single die 1 still opens Gul or Pass',
+            );
+        }
+
+        // 40B: [1, 6] with lone active token (both 49->50->56 split AND 55->56 with base deployable 6 AND 49+7 double-click)
+        {
+            // Case 1: [55, -1, -1, -1] + [1, 6]
+            const b55: Tokens = [
+                [55, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            const m55 = legalMovesForTurn(b55, 0, [1, 6], [false, false], active4);
+            assert(
+                m55.some((m) => m.tok === 0 && m.die === 0 && m.to === HOME) &&
+                    m55.some((m) => m.tok === 1 && m.die === 1 && m.fromBase && m.to === 0),
+                'Section 40B: [55,-1,-1,-1] + [1,6] allows single-click 55->56 on die 1 because 6 deploys base token',
+            );
+            assert(
+                shouldPromptGulChoice(b55, 0, 1, 0, [1, 6], b55, 0) === true,
+                'Section 40B: [55,-1,-1,-1] + [1,6] single-click 55->56 triggers Gul or Pass',
+            );
+
+            // Case 2: [49, -1, -1, -1] + [1, 6] split (49->50 on 1, then 50->56 on 6) + double-click (49+7=56)
+            const b49: Tokens = [
+                [49, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            const comb49 = findCombinedSprintMove(b49, 0, 0, [1, 6], [false, false], active4);
+            assert(
+                !!comb49 &&
+                    comb49.to === HOME &&
+                    shouldPromptGulChoice(b49, 0, comb49.value, comb49.die, [1, 6], b49, 0) === true,
+                'Section 40B: [49,-1,-1,-1] + [1,6] double-click combined 7 triggers Gul or Pass',
+            );
+            const b50: Tokens = [
+                [50, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(
+                shouldPromptGulChoice(b50, 0, 6, 1, [1, 6], b49, 0) === true,
+                'Section 40B: [49,-1,-1,-1] + [1,6] split (50 -> 56 on die 6) also triggers Gul or Pass',
+            );
+        }
+
+        // 40C: 4th / final winning token ALWAYS skips Gul or Pass and wins immediately
+        {
+            const winFrom55: Tokens = [
+                [HOME, HOME, HOME, 55],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(
+                shouldPromptGulChoice(winFrom55, 0, 1, 1, [1, 1], winFrom55, 3) === false,
+                'Section 40C: 4th/final winning token reaching 56 via 1+1 split skips Gul or Pass',
+            );
+            assert(
+                resolveAutoPlayGulAction(winFrom55, 0, { tok: 3, die: 1, value: 1 }, [1, 1], true) === 'gul',
+                'Section 40C: 4th/final winning token never auto-PASSes on timeout (finishes & wins)',
+            );
+
+            const winFrom50: Tokens = [
+                [HOME, HOME, HOME, 50],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(
+                shouldPromptGulChoice(winFrom50, 0, 6, 2, [4, 2], winFrom50, 3) === false,
+                'Section 40C: 4th/final winning token reaching 56 via double-click combined skips Gul or Pass',
+            );
+
+            const winFrom49Split: Tokens = [
+                [HOME, HOME, HOME, 50],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+                [IN_BASE, IN_BASE, IN_BASE, IN_BASE],
+            ];
+            assert(
+                shouldPromptGulChoice(winFrom49Split, 0, 6, 1, [1, 6], winFrom49Split, 3) === false,
+                'Section 40C: 4th/final winning token reaching 56 via [1,6] split skips Gul or Pass',
+            );
+        }
+
+        // 40D: Online Host & Guest server execution parity for 1+1 pass, [1,6] gul/pass, and 4th-token direct win
+        {
+            const host40 = 'tok_sec40_host_1234567890123456';
+            const guest40 = 'tok_sec40_guest_123456789012345';
+            const res40 = roomManager.createRoom(host40, 'Sec40Host', '👑', 'sock_40h', 90, 4, '10.0.4.1');
+            const join40 = roomManager.joinRoom(res40.roomCode!, guest40, 'Sec40Guest', '🦁', 'sock_40g', '10.0.4.2');
+            assert(join40.ok, 'Section 40D: Guest joined room');
+            roomManager.startGame(res40.roomCode!, host40);
+            const r40 = roomManager.getRoom(res40.roomCode!)!;
+            r40.phase = 'playing';
+
+            // Guest (seat 1) splits [1,1] at [54, -1, -1, -1], then chooses PASS on die 1 -> stays at 55!
+            r40.currentTurn = 1;
+            r40.tokens[1] = [54, IN_BASE, IN_BASE, IN_BASE];
+            r40.initialTurnTokens = r40.tokens.map((r) => r.slice());
+            r40.dice = [1, 1];
+            r40.diceUsed = [false, false];
+
+            const gStep1 = roomManager.movePawn(r40.code, guest40, 0, 0, 'gul', false);
+            assert(gStep1.ok && r40.tokens[1][0] === 55, 'Section 40D: Online Guest plays first 1 of [1,1] (54 -> 55)');
+            sec40Events.length = 0;
+            const gStep2Pass = roomManager.movePawn(r40.code, guest40, 1, 0, 'pass', false);
+            const gPassEvt = sec40Events.find((e) => e.event === 'pawn_moved' && e.payload?.passed === true);
+            assert(
+                gStep2Pass.ok &&
+                    r40.tokens[1][0] === 55 &&
+                    r40.diceUsed[0] &&
+                    r40.diceUsed[1] &&
+                    !!gPassEvt &&
+                    gPassEvt.payload.p === 1 &&
+                    gPassEvt.payload.dieIndex === 1,
+                'Section 40D: Online Guest choosing PASS on 2nd die of [1,1] keeps token at 55 & broadcasts passed: true',
+            );
+
+            // Host (seat 0) has [55, -1, -1, -1] + [1, 6], plays 55->56 on die 0 with 'gul', then deploys token 1 on die 1 (6)
+            r40.currentTurn = 0;
+            r40.tokens[0] = [55, IN_BASE, IN_BASE, IN_BASE];
+            r40.initialTurnTokens = r40.tokens.map((r) => r.slice());
+            r40.dice = [1, 6];
+            r40.diceUsed = [false, false];
+            const hGul1 = roomManager.movePawn(r40.code, host40, 0, 0, 'gul', false);
+            assert(
+                hGul1.ok && r40.tokens[0][0] === HOME && r40.diceUsed[0] && !r40.diceUsed[1] && r40.hadCaptureOrHomeThisTurn,
+                'Section 40D: Online Host finishes lone token on die 1 of [1,6] and retains die 6 + Gul bonus',
+            );
+            const hDeploy6 = roomManager.movePawn(r40.code, host40, 1, 1, 'gul', false);
+            assert(
+                hDeploy6.ok && r40.tokens[0][1] === 0 && r40.diceUsed[0] && r40.diceUsed[1],
+                'Section 40D: Online Host deploys base token on remaining 6 after choosing Gul',
+            );
+
+            // Host 4th/final winning token at [56, 56, 56, 49] + [1, 6]: 49 -> 50 keeps match playing, then 50 -> 56 rejects PASS and wins directly!
+            r40.currentTurn = 0;
+            r40.tokens[0] = [HOME, HOME, HOME, 49];
+            r40.initialTurnTokens = r40.tokens.map((r) => r.slice());
+            r40.dice = [1, 6];
+            r40.diceUsed = [false, false];
+            r40.hadCaptureOrHomeThisTurn = false;
+            assert(
+                roomManager.movePawn(r40.code, host40, 0, 3, 'gul', false).ok &&
+                    r40.tokens[0][3] === 50 &&
+                    r40.phase === 'playing' &&
+                    r40.winner === null,
+                'Host moves 4th token 49 -> 50 while game stays in playing phase',
+            );
+            const rejectWinPass = roomManager.movePawn(r40.code, host40, 1, 3, 'pass', false);
+            assert(
+                !rejectWinPass.ok && (rejectWinPass.error || '').includes('Gul or Pass'),
+                'Section 40D: Server rejects PASS on 4th/final winning token entering 56',
+            );
+            const acceptWinGul = roomManager.movePawn(r40.code, host40, 1, 3, 'gul', false);
+            assert(
+                acceptWinGul.ok && r40.tokens[0][3] === HOME && hasWon(r40.tokens, 0) && r40.winner === 0,
+                'Section 40D: Server completes 4th/final token directly and awards immediate win',
+            );
+        }
+
+        // 40E: How to Play Guide updated in English & all 20 supported languages
+        {
+            const enCards = buildHowToPlayCards('en');
+            const enW3 = enCards.find((c) => c.stepNumber === 3)!;
+            const enG9 = enCards.find((c) => c.guideNumber === 9)!;
+            assert(
+                enW3.bullets!.some((b) => b.includes('[1, 6]') && b.includes('4th/final')) &&
+                    enG9.content.includes('1+1 or [1, 6]') &&
+                    enG9.content.includes('4th/final token entering Gul to win'),
+                'Section 40E: English Step 3 & Guide 9 document lone-token 1+1/[1,6]/double-click Gul prompt & 4th-token win skip',
+            );
+            for (const lc of ['zh', 'hi', 'es', 'fr', 'ar', 'bn', 'pt', 'ru', 'ur', 'id', 'de', 'ja', 'tr', 'vi', 'ko', 'it', 'fa', 'ta', 'te']) {
+                const cards = buildHowToPlayCards(lc);
+                const w3 = cards.find((c) => c.stepNumber === 3)!;
+                const g9 = cards.find((c) => c.guideNumber === 9)!;
+                const pat16 = lc === 'bn' ? '[১, ৬]' : lc === 'fa' ? '[۱, ۶]' : '[1, 6]';
+                const pat56 = lc === 'bn' ? '৫৬' : lc === 'fa' ? '۵۶' : '56';
+                assert(
+                    w3.bullets![3].includes(pat16) && g9.content.includes(pat16) && g9.content.includes(pat56),
+                    `Section 40E: Translated How-to-Play Guide (${lc}) reflects updated lone-token & [1, 6] Gul or Pass rules`,
+                );
+            }
+        }
+        roomManager.setBroadcastCallback(() => {});
     }
 
     console.log('🎉 ALL LUDO RULES & PENALTY & GUL TESTS PASSED SUCCESSFULLY!');

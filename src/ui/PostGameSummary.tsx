@@ -1,6 +1,7 @@
 import { colorName, tr } from '../i18n';
 import { COLORS } from '../game/rules';
 import type { PlayerCfg } from '../state/store';
+import { getAiAdaptationSummary, useAdaptiveAiProfile } from '../state/aiAdaptiveProfile';
 
 export interface SummaryLeaderboardRow {
     idx: number;
@@ -61,6 +62,9 @@ export function PostGameSummary({
 
     const totalCaptures = rows.reduce((sum, r) => sum + (r.captures || 0), 0);
     const showPurse = rows.some((r) => typeof r.purse === 'number');
+    const aiProfile = useAdaptiveAiProfile();
+    const aiSummary = getAiAdaptationSummary(aiProfile);
+    const hasLocalAi = !isMultiplayer && rows.some((r) => r.isActive && players[r.idx]?.ai);
 
     const personalSeat = (() => {
         if (isMultiplayer && mySeatIdx !== null && mySeatIdx >= 0 && mySeatIdx <= 3) return mySeatIdx;
@@ -152,6 +156,29 @@ export function PostGameSummary({
                 </div>
 
                 <div className="px-4 sm:px-6 py-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#0297DE]/35 bg-[#05121d]/85 px-3 py-1.5 text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 font-black uppercase tracking-wider text-[#38bdf8]">
+                            <span className="px-1.5 py-0.5 rounded bg-[#0297DE]/20 border border-[#0297DE]/50 text-[#f8fafc] text-[10px]">
+                                CASUAL
+                            </span>
+                            <span>Casual Match Standings (Unverified)</span>
+                        </span>
+                        <span className="text-slate-300 font-semibold text-[10px]">
+                            Virtual scores only • No buying, cash-out, or prizes
+                        </span>
+                        {hasLocalAi && (
+                            <span
+                                className="w-full sm:w-auto text-[10px] font-bold text-[#38bdf8] flex items-center gap-1"
+                                title="AI learns only on your device (localStorage)"
+                            >
+                                <span>🧠</span>
+                                <span>
+                                    Device AI Lv.{aiSummary.level}/10 ({aiSummary.tierName} • {aiSummary.styleTag})
+                                </span>
+                            </span>
+                        )}
+                    </div>
+
                     {/* Top-3 Podium Strip */}
                     {podiumCandidates.length > 0 && (
                         <section aria-label="Top 3 podium">
@@ -204,12 +231,12 @@ export function PostGameSummary({
                             <table className="w-full text-left border-collapse text-xs sm:text-sm">
                                 <thead>
                                     <tr className="border-b border-white/12 bg-white/[0.04] text-[11px] uppercase tracking-wider text-slate-300 font-bold">
-                                        <th scope="col" className="py-2.5 px-3">Position</th>
+                                        <th scope="col" className="py-2.5 px-3">Position (Casual)</th>
                                         <th scope="col" className="py-2.5 px-3">Player</th>
                                         <th scope="col" className="py-2.5 px-3 text-right">Captures</th>
                                         <th scope="col" className="py-2.5 px-3 text-right">Captured (by opp.)</th>
                                         {showPurse && (
-                                            <th scope="col" className="py-2.5 px-3 text-right">$Purse</th>
+                                            <th scope="col" className="py-2.5 px-3 text-right">Casual Score</th>
                                         )}
                                     </tr>
                                 </thead>
@@ -284,7 +311,7 @@ export function PostGameSummary({
                                                 </td>
                                                 {showPurse && (
                                                     <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-amber-300">
-                                                        {typeof r.purse === 'number' ? `$${r.purse}` : '—'}
+                                                        {typeof r.purse === 'number' ? `${r.purse} pts` : '—'}
                                                     </td>
                                                 )}
                                             </tr>

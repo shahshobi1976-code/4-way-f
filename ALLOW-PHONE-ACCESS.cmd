@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================
-rem   Ludo Emperor 4 Way  --  allow phones on your Wi-Fi
+rem   Ludo Dethroned 3D  --  allow phones on your Wi-Fi
 rem ============================================================
 rem Opens one inbound TCP port so a phone/tablet on the same
 rem Wi-Fi can load the game. Scoped to PRIVATE networks and to
@@ -19,10 +19,10 @@ if errorlevel 1 (
 
 echo.
 echo   Adding firewall rule for TCP port 8080 (private networks only)...
-powershell -NoProfile -Command "if (-not (Get-NetFirewallRule -DisplayName 'Ludo Emperor*' -ErrorAction SilentlyContinue)) { New-NetFirewallRule -DisplayName 'Ludo Emperor game (TCP 8080)' -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private -RemoteAddress LocalSubnet | Out-Null; Write-Host 'Rule added.' } else { Write-Host 'Rule already existed.' }"
+powershell -NoProfile -Command "if (-not (Get-NetFirewallRule -DisplayName 'Ludo Dethroned*' -ErrorAction SilentlyContinue)) { New-NetFirewallRule -DisplayName 'Ludo Dethroned 3D game (TCP 8080)' -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private -RemoteAddress LocalSubnet | Out-Null; Write-Host 'Rule added.' } else { Write-Host 'Rule already existed.' }"
 
 echo.
-echo   Done. Now start the game with START-Ludo-Emperor.cmd and
+echo   Done. Now start the game with PLAY.cmd and
 echo   open the printed "On your phone" address on your phone.
 echo.
 pause

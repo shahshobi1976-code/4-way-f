@@ -3,17 +3,20 @@ import { U } from './kit';
 
 export function LoadingScreen() {
     const p = useStore((s) => s.loadProgress);
+    const landscape = useStore((s) => s.landscape);
     return (
         <div className="circuit absolute inset-0 z-50 flex flex-col items-center justify-center">
             {/* Game artwork badge with Ludo Dethroned 3D logo */}
             <div
-                className="relative mb-5 flex items-center justify-center rounded-2xl overflow-hidden border-2 border-[#0297DE]/75 shadow-[0_0_40px_rgba(2,151,222,0.40)]"
-                style={{ width: U(280), maxWidth: '85vw', aspectRatio: '16/9' }}
+                className={`relative mb-4 flex items-center justify-center overflow-hidden bg-[#02070A]/75 border border-[#0297DE]/55 shadow-[0_0_40px_rgba(2,151,222,0.40)] ${
+                    landscape ? 'rounded-2xl px-3 py-1' : 'rounded-xl px-1.5 py-0.5'
+                }`}
+                style={{ width: landscape ? U(290) : U(145), maxWidth: '85vw', aspectRatio: '12/5' }}
             >
                 <img
-                    src="/assets/aistudio/image_745468f3_92e66563.jpg"
+                    src="/assets/aistudio/image_2573a872.png"
                     alt="Ludo Dethroned Logo"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover object-center drop-shadow-[0_0_16px_rgba(56,189,248,0.45)]"
                 />
             </div>
 

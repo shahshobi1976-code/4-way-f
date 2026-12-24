@@ -258,7 +258,7 @@ export function drawFullScreenTokenCelebration(
         }
         ctx.restore();
     } else if (opts.charId === 'hero_strange' || opts.charId === 'hero_scarlet') {
-        // Spinning Eldritch / Chaos rings
+        // Spinning Arcane / Starlight rings
         const ringCol = opts.charId === 'hero_strange' ? 0xfbbf24 : 0xf43f5e;
         ctx.save();
         ctx.translate(cx, cy - minDim * 0.09);

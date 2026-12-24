@@ -1,5 +1,5 @@
 ============================================================
-  LUDO EMPEROR 4 WAY  -  FINAL GAME
+  LUDO DETHRONED 3D  -  FINAL GAME
 ============================================================
 
 Everything is in this folder. Nothing to install.
@@ -63,8 +63,10 @@ Everything is in this folder. Nothing to install.
   * Turn a phone sideways for the wide board layout.
   * Your turn is two taps: tap a NUMBER, then tap a glowing
     PIECE. A hand points down at what to tap next.
-  * You must take EVERY capture your roll allows - with 5 + 5
-    you can take two opponents in one turn.
+  * Captures on non-safe open squares are compulsory: 1 capture is
+    required if 1-2 enemy tokens are capturable, or 2 captures when
+    3+ enemy tokens are capturable and two separate captures can be
+    played. Missing the quota returns candidate token(s) to base.
   * Black screen? You opened a developer file. Use PLAY-WEB.html
     or PLAY-MOBILE.html.
 

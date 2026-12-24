@@ -8,6 +8,7 @@ import {
     type DiceStyleId,
 } from '../game/themes';
 import { TOKEN_STYLE_LIST, type TokenStyleId } from '../game/tokens';
+import { isDemo } from '../game/demoMode';
 
 const PROGRESSION_KEY = 'ludo-dethroned-progression-v1';
 
@@ -294,6 +295,7 @@ let progState: ProgressionState = loadProgression();
 const listeners = new Set<() => void>();
 
 function saveAndNotify() {
+    if (isDemo()) return;
     try {
         safeStorage.setItem(PROGRESSION_KEY, JSON.stringify(progState));
     } catch {
@@ -310,6 +312,7 @@ export function subscribeProgression(cb: () => void): () => void {
 }
 
 export function ensureDailyMissionsCurrent(now = Date.now(), notify = true): ProgressionState {
+    if (isDemo()) return progState;
     const todayKey = getLocalDateKey(now);
     if (progState.dailyMissions.dateKey !== todayKey) {
         progState = {
@@ -343,6 +346,7 @@ export function ensureEquippedUnlocked(equipped: {
     boardTheme?: BoardThemeId;
     diceStyle?: DiceStyleId;
 }): void {
+    if (isDemo()) return;
     let changed = false;
     const next = { ...progState };
     if (equipped.tokenStyle && VALID_TOKEN_IDS.has(equipped.tokenStyle) && !next.unlockedTokens.includes(equipped.tokenStyle)) {
@@ -465,6 +469,14 @@ function applyUnlock(category: UnlockCategory, itemId: string | number): void {
 
 /** Claim 1 daily unlock rotating across Token -> Board Background -> Board Layout -> Dice Layout */
 export function claimDailyBonus(now = Date.now()): UnlockedRewardResult {
+    if (isDemo()) {
+        return {
+            category: getTodayCategory(),
+            itemId: '',
+            itemName: 'Demo Mode',
+            itemIcon: '🎓',
+        };
+    }
     if (!canClaimDailyBonus(now)) {
         return (
             progState.lastRewardSummary || {
@@ -513,6 +525,9 @@ export function recordBonusAdProgress(): {
     goal: number;
     unlockedReward: UnlockedRewardResult | null;
 } {
+    if (isDemo()) {
+        return { progress: progState.bonusProgress, goal: BONUS_PROGRESS_GOAL, unlockedReward: null };
+    }
     const nextProg = progState.bonusProgress + 1;
     if (nextProg >= BONUS_PROGRESS_GOAL) {
         const preview = getDailyRewardPreview();
@@ -539,6 +554,9 @@ export function recordBonusAdProgress(): {
 
 /** Unlock a specific item immediately (called from Settings "Unlock (Watch Ad)") */
 export function unlockSpecificItem(category: UnlockCategory, itemId: string | number): UnlockedRewardResult {
+    if (isDemo()) {
+        return { category, itemId, itemName: String(itemId), itemIcon: CATEGORY_META[category].icon };
+    }
     applyUnlock(category, itemId);
     let itemName = String(itemId);
     let itemIcon = CATEGORY_META[category].icon;
@@ -593,6 +611,7 @@ export function recordMissionEvent(
     amount = 1,
     now = Date.now(),
 ): { updated: boolean; tasks: DailyMissionTask[] } {
+    if (isDemo()) return { updated: false, tasks: progState.dailyMissions.tasks };
     const safeAmount = Math.max(0, Math.floor(amount));
     if (safeAmount <= 0) return { updated: false, tasks: progState.dailyMissions.tasks };
 
@@ -626,6 +645,7 @@ export function recordMissionMatchCompleted(opts: {
     won: boolean;
     now?: number;
 }): boolean {
+    if (isDemo()) return false;
     if (!opts.matchKey) return false;
     const now = opts.now ?? Date.now();
     ensureDailyMissionsCurrent(now, false);
@@ -660,6 +680,15 @@ export function recordMissionMatchCompleted(opts: {
 
 /** Claim the Daily Chest once all 3 tasks are complete: updates streak, grants Gems, and advances bonus unlock progress */
 export function claimDailyMissionChest(now = Date.now()): DailyChestClaimResult {
+    if (isDemo()) {
+        return {
+            ok: false,
+            gemsAwarded: 0,
+            streakCount: progState.dailyStreak.count,
+            streakCurrency: progState.dailyStreak.streakCurrency,
+            bonusUnlockedReward: null,
+        };
+    }
     ensureDailyMissionsCurrent(now, false);
     if (progState.dailyMissions.claimedAll) {
         return {
@@ -754,6 +783,14 @@ function isItemUnlocked(category: UnlockCategory, itemId: string | number): bool
 /** Spend Streak Gems to directly unlock any locked catalog item */
 export function unlockWithStreakCurrency(category: UnlockCategory, itemId: string | number): GemUnlockResult {
     const cost = getUnlockGemCost(category, itemId);
+    if (isDemo()) {
+        return {
+            ok: false,
+            cost,
+            remainingCurrency: progState.dailyStreak.streakCurrency,
+            reason: 'Disabled in demo mode',
+        };
+    }
     if (isItemUnlocked(category, itemId)) {
         return {
             ok: false,

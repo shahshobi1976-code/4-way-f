@@ -32,7 +32,7 @@ export function isMicBlockedByIframePolicy(): boolean {
     return false;
 }
 
-function isInsideIframe(): boolean {
+export function isInsideIframe(): boolean {
     try {
         return typeof window !== 'undefined' && window.self !== window.top;
     } catch {
@@ -54,7 +54,7 @@ function formatMicError(err: unknown): { status: MicPermissionState; message: st
     if (isMicBlockedByIframePolicy() || /permissions policy|feature policy|disallowed by feature/i.test(msg)) {
         return {
             status: 'denied',
-            message: 'Microphone is blocked by the preview frame policy. Reload the full browser page or open the app URL in its own browser tab.',
+            message: 'Microphone is blocked by the preview frame policy. Reload the browser tab or open the App URL directly in a new tab.',
         };
     }
 
@@ -68,7 +68,7 @@ function formatMicError(err: unknown): { status: MicPermissionState; message: st
         if (isInsideIframe()) {
             return {
                 status: 'denied',
-                message: 'Microphone blocked by browser site settings or preview iframe. Allow Microphone in the address bar (🔒), or open the app URL directly in a new tab.',
+                message: 'Inside the preview window, Chrome blocks mic access if the outer page or iframe has Microphone blocked. Click the top address bar 🔒 icon → Microphone → Allow & reload, or open the App URL in a new tab.',
             };
         }
         return {
@@ -180,23 +180,13 @@ export async function requestMicrophonePermission(): Promise<{
         return { ok: false, status: 'unsupported', deviceLabel: null, error: msg };
     }
 
-    store.patch({ micPermission: 'checking', micError: null });
-
-    // Unlock WebAudio synchronously while inside user gesture
-    try {
-        const Ctor = window.AudioContext || (window as any).webkitAudioContext;
-        if (Ctor) {
-            const ctx = new Ctor();
-            if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
-                void ctx.resume().catch(() => {});
-            }
-            window.setTimeout(() => {
-                try { void ctx.close(); } catch {}
-            }, 300);
-        }
-    } catch {
-        /* ignore */
+    if (isMicBlockedByIframePolicy()) {
+        const msg = 'Microphone is blocked by the preview frame policy. Reload the browser page or open the App URL directly in a new tab.';
+        store.patch({ micPermission: 'denied', micError: msg });
+        return { ok: false, status: 'denied', deviceLabel: null, error: msg };
     }
+
+    store.patch({ micPermission: 'checking', micError: null });
 
     let stream: MediaStream;
     try {
@@ -543,19 +533,21 @@ export class UniversalAudioCapture {
             return { ok: false, error: 'Microphone is not supported in this browser' };
         }
 
-        // Synchronously create/resume AudioContext inside tap gesture before awaiting getUserMedia
-        try {
-            const Ctor = window.AudioContext || (window as any).webkitAudioContext;
-            if (Ctor) {
-                if (!this.audioCtx || this.audioCtx.state === 'closed') {
-                    this.audioCtx = new Ctor();
+        // Only pre-create AudioContext synchronously if permission is already granted so we don't consume user activation before getUserMedia prompts
+        if (store.get().micPermission === 'granted') {
+            try {
+                const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+                if (Ctor) {
+                    if (!this.audioCtx || this.audioCtx.state === 'closed') {
+                        this.audioCtx = new Ctor();
+                    }
+                    if (this.audioCtx.state === 'suspended' || (this.audioCtx.state as string) === 'interrupted') {
+                        void this.audioCtx.resume().catch(() => {});
+                    }
                 }
-                if (this.audioCtx.state === 'suspended' || (this.audioCtx.state as string) === 'interrupted') {
-                    void this.audioCtx.resume().catch(() => {});
-                }
+            } catch {
+                /* WebAudio unavailable; MediaRecorder fallback will still run */
             }
-        } catch {
-            /* WebAudio unavailable; MediaRecorder fallback will still run */
         }
 
         let stream: MediaStream;
@@ -602,6 +594,10 @@ export class UniversalAudioCapture {
 
         // Start WebAudio Float32 PCM capture
         try {
+            const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+            if (!this.audioCtx && Ctor) {
+                this.audioCtx = new Ctor();
+            }
             if (this.audioCtx) {
                 if (this.audioCtx.state === 'suspended' || (this.audioCtx.state as string) === 'interrupted') {
                     void this.audioCtx.resume().catch(() => {});

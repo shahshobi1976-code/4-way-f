@@ -186,7 +186,7 @@ if (useVite) {
         // (Use 127.0.0.1 only if you want it locked to this PC.)
         server.listen(port, '0.0.0.0', () => {
             const url = `http://127.0.0.1:${port}/`;
-            console.log(`\n  Ludo Emperor 4 Way is running at ${url}\n`);
+            console.log(`\n  Ludo Dethroned 3D is running at ${url}\n`);
             // also print the LAN address so you can open the game on a phone
             try {
                 for (const list of Object.values(networkInterfaces())) {

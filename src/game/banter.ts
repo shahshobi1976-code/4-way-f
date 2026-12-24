@@ -79,13 +79,13 @@ type EventPack = Partial<Record<BanterEvent, string[]>>;
 const EN: Pack = {
     capture: [
         "Don't let the winner win the match! Back to base!",
-        'Back to base, {n}! 😂', 'AND DOWN GOES THE PAWN! Put that in the highlights reel!',
+        'Back to base, {n}! 😂', 'AND DOWN GOES THE TOKEN! Put that in the highlights reel!',
         'Nothing personal, chief! Just board business.', "Are you feeding me tokens on purpose? I'm starting to feel full!",
         'This star is officially under new management. Access denied!',
     ],
     victim: [
         "You'll pay for that! 🔥", 'Well, that was a short vacation outside. Back to base I go!',
-        "Unbelievable! Out of ALL the pawns on this giant board, you chose MINE?!", 'A minor setback! The comeback is always stronger than the setback.',
+        "Unbelievable! Out of ALL the tokens on this giant board, you chose MINE?!", 'A minor setback! The comeback is always stronger than the setback.',
         'Eh, back to square one. Gives me time to grab a coffee anyway.', 'Farewell, cruel board! Tell my home track... I tried!',
     ],
     laughAt: [
@@ -109,11 +109,11 @@ const EN: Pack = {
     ],
     yard: [
         'Knock knock! Anyone home in the yard?', 'Renting out space in the starting yard! Reasonable rates!',
-        'Your pawns look so comfy in the yard. Are they taking a nap?', "Don't worry, the yard is nice and cozy this time of year.",
+        'Your tokens look so comfy in the yard. Are they taking a nap?', "Don't worry, the yard is nice and cozy this time of year.",
     ],
     leave: ['Back from the yard and I brought a grudge!', 'Behold! The hero steps foot onto the battlefield!', 'Out of the yard at last! 🎉'],
     advice: [
-        "Don't leave all your pawns in the open, keep one near a star for shelter.", 'Use the higher die first to clear the choke point!',
+        "Don't leave all your tokens in the open, keep one near a star for shelter.", 'Use the higher die first to clear the choke point!',
         'Count your steps carefully, you only need an exact number to lock this home.', 'Stepping off a safe star right now? That is living on the edge!',
     ],
     leader: [
@@ -135,12 +135,12 @@ const EN: Pack = {
     escape: ['You missed me by that much. Better polish your vision!', 'Slipped right through your fingers. Better luck next lap!', 'Look at those legs go! Nobody is catching me today!'],
     praise: ['Now THAT was a pro-level move! Respect.', 'Enemy or not, that move was clean. Respect!', 'Phew! Good game so far, you are keeping me on my toes.'],
     threat: [
-        'Take another step... I dare you. My pawn is hungry!', "Don't get too comfortable. That star won't save you forever.",
+        'Take another step... I dare you. My token is hungry!', "Don't get too comfortable. That star won't save you forever.",
         'Pray for a small number, because if I get a 6, you are going straight home.', 'That corridor belongs to me. Enter at your own risk!',
     ],
     sore: [
         'Oh look, a wall. How original. You really love ruining my dreams, don’t you?', 'Must be nice! Must be VERY nice to have the Ludo Gods on speed dial!',
-        'That is it, I am moving my pawns into the safe spot and living there permanently.',
+        'That is it, I am moving my tokens into the safe spot and living there permanently.',
     ],
     traffic: ["It's a traffic jam in the center! Somebody call traffic control!", 'Collateral damage everywhere!', 'You two keep fighting, I will quietly slide past both of you.'],
     double: ['Double trouble incoming!', 'Two dice, double the destruction!', 'The combo multiplier is active!'],
@@ -160,7 +160,7 @@ const PERSONA_EVENT_EN: Record<AIPersonality, EventPack> = {
         penalty: ['Missed capture penalty absorbed. Recalculating.', 'Rulebook enforced—costly slip on my part.'],
         win: ['Optimal strategy always pays off. GG 👑', 'Checkmate on the Ludo board!'],
         loss: ['Well played—you outmaneuvered the probabilities today.', 'Respectable finish. Next match, tighter defense.'],
-        banter: ['All four pawns in one spot? That is not a defense, that is a buffet!', 'Focus on the leader before their final stretch opens!'],
+        banter: ['All four tokens in one spot? That is not a defense, that is a buffet!', 'Focus on the leader before their final stretch opens!'],
     },
     Confidante: {
         turn: ['Deep breath—let us keep things lively!', 'My turn at the dice, friends!'],
@@ -181,13 +181,13 @@ const PERSONA_EVENT_EN: Record<AIPersonality, EventPack> = {
         roll: ['Watch this move—nowhere left to hide!', 'Every step brings me closer to knocking you down!'],
         lucky_roll: ['BOOM! Back-to-back sixes! Nobody stops this momentum!', 'Double sixes! Better start praying for stars!'],
         lucky7: ['Lucky Seven! The crown already has my name on it!'],
-        capture: ['AND DOWN GOES THE PAWN! Back to base, {n}!', 'Target eliminated! Better polish your defense!'],
-        captured: ['Unbelievable! Out of ALL pawns on this board, you chose MINE?!', "You'll pay for that capture! Mark my words! 🔥"],
+        capture: ['AND DOWN GOES THE TOKEN! Back to base, {n}!', 'Target eliminated! Better polish your defense!'],
+        captured: ['Unbelievable! Out of ALL tokens on this board, you chose MINE?!', "You'll pay for that capture! Mark my words! 🔥"],
         pawn_home: ['Clear the runway! First-class ticket straight to victory!', 'Locked in Gul! One step closer to the trophy!'],
         home_stretch: ['Final lap, baby! Catch me if you can!', 'Entering the home stretch—try stopping me now!'],
         penalty: ['Oh, come on! This rulebook is ruthless! 😤', 'A temporary detour—I am still taking this match!'],
         win: ['Nobody stops the Rival! GG 👑', 'I told you I was taking this crown!'],
-        loss: ['A wall of rival pawns?! Next time I break straight through!', 'Enjoy it while it lasts—rematch whenever you dare!'],
+        loss: ['A wall of rival tokens?! Next time I break straight through!', 'Enjoy it while it lasts—rematch whenever you dare!'],
         banter: ['Stepping off a safe star right now? Bold move!', 'Leader, enjoy that top spot—it will not last!'],
     },
     Rideordie: {
@@ -208,18 +208,18 @@ const PERSONA_EVENT_EN: Record<AIPersonality, EventPack> = {
 
 const PERSONA_EN: Pack[] = [
     {
-        sixes: ['BOOM! Back-to-back sixes! This board is ON FIRE!'], capture: ['AND DOWN GOES THE PAWN! What a play!'],
+        sixes: ['BOOM! Back-to-back sixes! This board is ON FIRE!'], capture: ['AND DOWN GOES THE TOKEN! What a play!'],
         escape: ['Look at those legs go! Running like the wind!'], home: ['Final lap, baby! Keep your foot on the gas pedal!'],
         joke: ['Come on double sixes, I need a new pair of shoes!', 'Bold strategy! Let us see if it pays off... spoiler: it will not.'],
     },
     {
         capture: ['Every position you take is just another calculation for my next move.', "You're running, but mathematically, you're already caught."],
         threat: ['Are you sure that star is safe? My 6 is coming and it has your name on it.'],
-        laughAt: ['Inefficiency detected. Thank you for the advantage.'], advice: ['All four pawns in one spot? That is not a defense, that is a buffet!'],
+        laughAt: ['Inefficiency detected. Thank you for the advantage.'], advice: ['All four tokens in one spot? That is not a defense, that is a buffet!'],
     },
     {
         victim: ['Farewell, cruel board! Tell my home track... I tried!', 'Unbelievable! You chose MINE?!'],
-        leave: ['Behold! The hero steps onto the battlefield!'], sore: ['A wall of enemy pawns?! Then I shall break through!'],
+        leave: ['Behold! The hero steps onto the battlefield!'], sore: ['A wall of enemy tokens?! Then I shall break through!'],
         ones: ['A one?! Is this die weighted?! I am filing a complaint with the Ludo Federation!'],
     },
     {
@@ -460,6 +460,8 @@ const EVENT_TO_CATS: Record<BanterEvent, Cat[]> = {
 export interface SyncedBanterLine extends Line {
     lineIdx: number;
     personality: AIPersonality;
+    /** Stable audio file ID matching exports/coach-texts.json when known. */
+    clipId?: string;
 }
 
 const VALID_AI_PERSONALITIES = new Set<AIPersonality>(AI_PERSONALITIES);
@@ -623,7 +625,8 @@ export function pickBanterLine(
     const text = applyBanterVars(resolvedRaw, vars);
     const alt = chosen.alt ? applyBanterVars(chosen.alt, vars) : undefined;
     if (!text) return null;
-    return { text, alt, lineIdx, personality };
+    const clipId = cachedLines && cachedLines.length > 0 ? `ai.dialog.${event}.${lineIdx}` : undefined;
+    return { text, alt, lineIdx, personality, clipId };
 }
 
 export function getAILineWithIndex(
@@ -633,10 +636,10 @@ export function getAILineWithIndex(
     vars?: Record<string, string>,
     forcedLineIdx?: number,
     gender?: 'male' | 'female',
-): { text: string; alt?: string; lineIdx: number } {
+): { text: string; alt?: string; lineIdx: number; clipId?: string } {
     const resolved = pickBanterLine(event, lang, personaIdx, vars, forcedLineIdx, undefined, gender);
     if (resolved) {
-        return { text: resolved.text, alt: resolved.alt, lineIdx: resolved.lineIdx };
+        return { text: resolved.text, alt: resolved.alt, lineIdx: resolved.lineIdx, clipId: resolved.clipId };
     }
     const fbList = FALLBACK_LINES[event] || FALLBACK_LINES.banter;
     const idx = forcedLineIdx !== undefined
@@ -781,7 +784,7 @@ const RIVALRY_CALLOUTS: Record<AIPersonality, Record<RivalryCalloutKind, string[
             'That crown at {pct}% looked heavy, {target}—thanks for dropping it!',
         ],
         grudge_hit: [
-            'Receipts collected, {target}! Touch my pawns again and see what happens!',
+            'Receipts collected, {target}! Touch my tokens again and see what happens!',
             'Told you I keep a long memory, {target}—grudge officially settled!',
         ],
     },
@@ -860,4 +863,19 @@ export function getRivalryCalloutLine(
         .join(pctStr);
     return removeHahahaOnly(raw) || raw;
 }
+
+/** Read-only snapshot of built-in dialogue tables for scripts/export-coach-texts.ts. */
+export const BANTER_EXPORT_TABLES = {
+    EN,
+    PERSONA_EVENT_EN,
+    PERSONA_EN,
+    HI,
+    UR,
+    OTHER,
+    QUICK_EN,
+    QUICK_HI,
+    QUICK_UR,
+    EVENT_TO_CATS,
+    RIVALRY_CALLOUTS,
+} as const;
 

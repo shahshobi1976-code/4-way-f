@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { safeStorage } from './storage';
 import { colorName } from '../i18n';
 import type { PlayerCfg, RankRow } from './store';
+import { isDemo } from '../game/demoMode';
 
 export const MATCH_HISTORY_STORAGE_KEY = 'ludo4_match_history_v1';
 export const MAX_MATCH_HISTORY_RECORDS = 100;
@@ -155,6 +156,7 @@ export function resetMatchHistoryCacheForTest(): void {
 }
 
 export function clearMatchHistory(): void {
+    if (isDemo()) return;
     cachedRecords = [];
     recordedKeys.clear();
     safeStorage.removeItem(MATCH_HISTORY_STORAGE_KEY);
@@ -186,6 +188,7 @@ export function resolvePersonalSeat(
 }
 
 export function recordCompletedMatch(input: RecordCompletedMatchInput): MatchHistoryRecord | null {
+    if (isDemo()) return null;
     const existing = loadMatchHistory();
     if (!input.matchKey || recordedKeys.has(input.matchKey) || existing.some((r) => r.matchKey === input.matchKey)) {
         return null;

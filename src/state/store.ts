@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isDemo, isDemoTtsAllowed, setDemoPreviewLang } from '../game/demoMode';
 import { readDevice, readLocal, write } from '../sdk/runSdk';
 import type { AdBannerBound, NameplateBound } from '../game/bus';
 import { getAILineWithIndex, type AIPersonality, type BanterEvent, type RivalryCalloutKind } from '../game/banter';
@@ -18,7 +19,9 @@ import { preloadInterstitialAd, showInterstitialAd, showRewardedAd } from '../sd
 export type Phase = 'loading' | 'menu' | 'setup' | 'playing';
 export type ModalId =
     | null
+    | 'demo'
     | 'settings'
+    | 'settings_tour'
     | 'music'
     | 'howto'
     | 'invite'
@@ -27,6 +30,7 @@ export type ModalId =
     | 'history'
     | 'missions'
     | 'mic'
+    | 'privacy'
     | `wish:${number}`
     | `profile:${number}`;
 
@@ -108,6 +112,7 @@ export interface AppState {
     gender: 'male' | 'female';
     gameId: number;
     modal: ModalId;
+    returnModal: ModalId;
     // live game info (written by the Pixi scene)
     progress: number[];
     active: boolean[];
@@ -124,7 +129,7 @@ export interface AppState {
     wishRollsRemaining: number;
     wishConsumedThisMatch: boolean;
     pauseReason: 'manual' | 'ad' | null;
-    saveTokenPrompt: { seat: number; tokenIndex: number; attackerSeat: number; expiresAt: number } | null;
+    saveTokenPrompt: { seat: number; tokenIndex: number; attackerSeat: number; expiresAt: number; usesRemaining?: number; maxUses?: number } | null;
     fullscreen: boolean;
     landscape: boolean;
     turnSecondsLeft: number;
@@ -135,6 +140,7 @@ export interface AppState {
     activeSpeechBalloon: { idx: number; text: string } | null;
     speakingSeat: number | null;
     mutedSeats: number[];
+    blockedSeats: number[];
     captureNotice: string | null;
     skipCapturePrompt: { seat?: number; message: string; requireAd?: boolean; usesRemaining?: number } | null;
     penaltySaveUsedThisMatch: number[];
@@ -236,6 +242,7 @@ let state: AppState = {
     gender: 'male',
     gameId: 0,
     modal: null,
+    returnModal: null,
     progress: [0, 0, 0, 0],
     active: [true, true, true, true],
     current: 0,
@@ -262,6 +269,7 @@ let state: AppState = {
     activeSpeechBalloon: null,
     speakingSeat: null,
     mutedSeats: [],
+    blockedSeats: [],
     captureNotice: null,
     skipCapturePrompt: null,
     penaltySaveUsedThisMatch: [0, 0, 0, 0],
@@ -299,30 +307,62 @@ export const store = {
         };
     },
     patch(p: Partial<AppState>) {
-        state = { ...state, ...p };
+        if (isDemo()) return;
+        const nextReturn =
+            p.returnModal !== undefined
+                ? p.returnModal
+                : p.modal !== undefined && p.modal === null
+                ? null
+                : state.returnModal;
+        state = { ...state, ...p, returnModal: nextReturn };
+        listeners.forEach((l) => l());
+    },
+    openChildModal(next: ModalId) {
+        if (isDemo()) return;
+        const prev = state.modal;
+        const ret = prev && prev !== next ? prev : state.returnModal;
+        state = { ...state, modal: next, returnModal: ret };
+        listeners.forEach((l) => l());
+    },
+    closeModal() {
+        if (isDemo()) return;
+        const next = state.returnModal && state.returnModal !== state.modal ? state.returnModal : null;
+        state = { ...state, modal: next, returnModal: null };
         listeners.forEach((l) => l());
     },
     patchSettings(p: Partial<Settings>) {
+        if (isDemo()) return;
         state = { ...state, settings: { ...state.settings, ...p } };
         write(JSON.stringify(state.settings));
         listeners.forEach((l) => l());
     },
+    resetSettingsToDefault() {
+        if (isDemo()) return;
+        state = { ...state, settings: { ...DEFAULT_SETTINGS } };
+        write(JSON.stringify(state.settings));
+        listeners.forEach((l) => l());
+    },
     patchPlayer(i: number, p: Partial<PlayerCfg>) {
+        if (isDemo()) return;
         const players = state.players.map((pl, k) => (k === i ? { ...pl, ...p } : pl));
         state = { ...state, players };
         listeners.forEach((l) => l());
     },
     registerSceneTurnHandlers(handlers: SceneTurnHandlers) {
+        if (isDemo()) return;
         sceneTurnHandlers = { ...sceneTurnHandlers, ...handlers };
     },
     clearSceneTurnHandlers() {
+        if (isDemo()) return;
         sceneTurnHandlers = {};
     },
     pauseLocalMatch() {
+        if (isDemo()) return;
         void preloadInterstitialAd('timer_resume');
         store.patch({ paused: true, pauseReason: 'manual' });
     },
     resumeLocalMatch(onResumed?: () => void) {
+        if (isDemo()) return;
         const finish = () => {
             store.patch({ paused: false, pauseReason: null });
             onResumed?.();
@@ -337,27 +377,31 @@ export const store = {
         });
     },
     confirmGulChoice(decision: 'gul' | 'pass') {
+        if (isDemo()) return;
         const handler = sceneTurnHandlers.onGulDecision;
         sceneTurnHandlers.onGulDecision = undefined;
         store.patch({ gulPrompt: null });
         handler?.(decision);
     },
     resolveSaveToken(decision: 'save' | 'capture') {
+        if (isDemo()) return;
         const handler = sceneTurnHandlers.onSaveTokenDecision;
         sceneTurnHandlers.onSaveTokenDecision = undefined;
         store.patch({ saveTokenPrompt: null });
         handler?.(decision);
     },
     watchSaveTokenAd() {
+        if (isDemo()) return;
         showRewardedAd({
             placement: 'save_token',
             title: 'Shield Your Token',
-            rewardLabel: 'Complete video to protect this token (1x per match)',
+            rewardLabel: 'Complete video to protect this token (up to 2x per match)',
             onAdComplete: () => store.resolveSaveToken('save'),
             onAdError: () => store.resolveSaveToken('capture'),
         });
     },
     resolvePenaltySave(choice: 'save_ad' | 'continue' | 'back') {
+        if (isDemo()) return;
         const prompt = state.skipCapturePrompt;
         const finish = (decision: 'save_ad' | 'continue' | 'back') => {
             const handler = sceneTurnHandlers.onSkipCaptureDecision;
@@ -395,14 +439,17 @@ export const store = {
         finish(choice);
     },
     setWinAnimationCompleted(completed: boolean) {
+        if (isDemo()) return;
         if (state.winAnimationCompleted === completed) return;
         store.patch({ winAnimationCompleted: completed });
     },
     setSpeakingSeat(seat: number | null) {
+        if (isDemo()) return;
         if (state.speakingSeat === seat) return;
         store.patch({ speakingSeat: seat });
     },
     toggleSeatMute(seat: number) {
+        if (isDemo()) return;
         if (seat < 0 || seat > 3) return;
         const exists = state.mutedSeats.includes(seat);
         const nextMuted = exists
@@ -414,6 +461,7 @@ export const store = {
         });
     },
     setSeatMuted(seat: number, muted: boolean) {
+        if (isDemo()) return;
         if (seat < 0 || seat > 3) return;
         const exists = state.mutedSeats.includes(seat);
         if (exists === muted) return;
@@ -425,7 +473,25 @@ export const store = {
             speakingSeat: muted && state.speakingSeat === seat ? null : state.speakingSeat,
         });
     },
+    setSeatBlocked(seat: number, blocked: boolean) {
+        if (isDemo()) return;
+        if (seat < 0 || seat > 3) return;
+        const exists = state.blockedSeats.includes(seat);
+        if (exists === blocked) return;
+        const nextBlocked = blocked
+            ? [...state.blockedSeats, seat]
+            : state.blockedSeats.filter((s) => s !== seat);
+        const nextMuted = blocked && !state.mutedSeats.includes(seat)
+            ? [...state.mutedSeats, seat]
+            : state.mutedSeats;
+        store.patch({
+            blockedSeats: nextBlocked,
+            mutedSeats: nextMuted,
+            speakingSeat: blocked && state.speakingSeat === seat ? null : state.speakingSeat,
+        });
+    },
     triggerTokenCelebration(seatIdx: number, kind: 'center_home' | 'victory') {
+        if (isDemo()) return;
         const s = ((seatIdx % 4) + 4) % 4;
         const pl = state.players[s] || DEFAULT_PLAYERS[s];
         const charId = resolveMatchSeatTokenKind(
@@ -465,6 +531,7 @@ export const store = {
         });
     },
     clearTokenCelebration() {
+        if (isDemo()) return;
         if (!state.tokenCelebration) return;
         store.patch({ tokenCelebration: null });
     },
@@ -472,6 +539,16 @@ export const store = {
 
 export function useStore<T>(selector: (s: AppState) => T): T {
     return useSyncExternalStore(store.subscribe, () => selector(state));
+}
+
+export function updatePrefs(prefs: { language?: string }): void {
+    if (typeof prefs.language === 'string' && prefs.language) {
+        if (isDemo()) {
+            setDemoPreviewLang(prefs.language);
+            return;
+        }
+        store.patchSettings({ lang: prefs.language });
+    }
 }
 
 function resolveSeatGender(seatIdx: number): 'male' | 'female' {
@@ -488,13 +565,14 @@ export async function playLocalAiDialogue(
     seatIdx: number,
     vars?: Record<string, string>,
 ): Promise<void> {
+    if (isDemo() && !isDemoTtsAllowed()) return;
     const safeSeat = ((seatIdx % 4) + 4) % 4;
     const lang = state.settings.lang || 'en';
     const gender = resolveSeatGender(safeSeat);
-    const { text, alt } = getAILineWithIndex(event, lang, safeSeat, vars, undefined, gender);
+    const { text, alt, clipId } = getAILineWithIndex(event, lang, safeSeat, vars, undefined, gender);
     if (!text) return;
     const { speak } = await import('../game/sfx');
-    await speak({ text, altText: alt, altLang: 'hi', lang, player: safeSeat, gender });
+    await speak({ text, altText: alt, altLang: 'hi', lang, player: safeSeat, gender, clipId });
 }
 
 export async function playSyncedAiDialogue(
@@ -503,13 +581,14 @@ export async function playSyncedAiDialogue(
     lineIdx: number,
     vars?: Record<string, string>,
 ): Promise<void> {
+    if (isDemo() && !isDemoTtsAllowed()) return;
     const safeSeat = ((seatIdx % 4) + 4) % 4;
     const lang = state.settings.lang || 'en';
     const gender = resolveSeatGender(safeSeat);
-    const { text, alt } = getAILineWithIndex(event, lang, safeSeat, vars, lineIdx, gender);
+    const { text, alt, clipId } = getAILineWithIndex(event, lang, safeSeat, vars, lineIdx, gender);
     if (!text) return;
     const { speak } = await import('../game/sfx');
-    await speak({ text, altText: alt, altLang: 'hi', lang, player: safeSeat, gender });
+    await speak({ text, altText: alt, altLang: 'hi', lang, player: safeSeat, gender, clipId });
 }
 
 /**

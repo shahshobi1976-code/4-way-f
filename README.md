@@ -1,4 +1,4 @@
-# Ludo Emperor 4 Way
+# Ludo Dethroned 3D
 
 Pixi.js v8 + React 19 + Tailwind v4 + Vite + TypeScript, on the RUN.game template.
 
@@ -24,13 +24,11 @@ the black boot cover, because React never arrives.
 Optional: drop your own car clip at `public/audio/car.mp3` and it replaces the synthesised engine sound for token moves.
 
 ## Where things live
-- `src/game/rules.ts` – board, moves, Lucky Seven, win/progress, computer-player brain (pure logic)
-- `src/game/ludoScene.ts` – tilted/rotating board, pawns, dice, turn flow, penalties, chat + voices
-- `src/game/draw.ts` – pawns, dice, 10 table backgrounds
-- `src/game/sfx.ts`, `music.ts`, `banter.ts` – sounds, 10 instruments, talkative AI lines
-- `src/ui/` – menu, setup, HUD (combined progress bar), settings/music/profile windows
-- `src/state/persist.ts` – settings storage: SDK `deviceCache` under the host, guarded `localStorage` otherwise
+- `src/game/rules.ts` – board, moves, strict lone-token full-roll guard, compulsory-capture quota, Lucky Seven, rivalry/dethrone, win/progress, AI brain (pure shared logic)
+- `src/game/ludoScene.ts` – tilted/rotating board, tokens, dice, turn flow, missed-capture penalties, Save Yourself & Save Your Token, chat + voices
+- `src/game/draw.ts` – tokens, dice, 17 table backgrounds
+- `src/game/sfx.ts`, `music.ts`, `banter.ts` – sounds, instruments, talkative AI lines
+- `src/ui/` – menu, setup, HUD (combined progress bar), tutorial guide, settings/music/profile windows
+- `src/state/persist.ts` – settings & device-only adaptive AI storage: SDK `deviceCache` under the host, guarded `localStorage` otherwise
 - `src/sdk/runSdk.ts` – SDK init, guarded by a timeout so a missing host can never stall the boot
-- `src/i18n.ts` – interface text in 10 languages
-
-This code was written without being able to install packages or run it, so expect to fix small things on first run.
+- `src/i18n.ts` – interface text in 20 languages

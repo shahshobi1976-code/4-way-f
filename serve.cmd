@@ -31,7 +31,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo   Starting Ludo Emperor 4 Way...
+echo   Starting Ludo Dethroned 3D...
 echo.
 node "serve.mjs" %*
 

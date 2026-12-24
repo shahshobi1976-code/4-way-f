@@ -1,5 +1,5 @@
-// 3D Token Styles: Classic Pawns, 10 Marvel Superheroes (+ 4-Player Mix),
-// 10 Human Action Characters (+ 4-Player Mix), and 10 Articulated 3D Wild Animals (+ Wild Animal Mix).
+// 3D Token Styles: Classic Pawns, 10 Original Cosmic Guardians (+ 4-Player Mix),
+// 10 Original 3D Human Champions (+ 4-Player Mix), and 10 Articulated 3D Wild Animals (+ Wild Animal Mix).
 import { mix, shade } from './draw';
 import {
     createRig3D,
@@ -107,17 +107,17 @@ const ANIMAL_MIX_ROSTER: [AnimalTokenKind, AnimalTokenKind, AnimalTokenKind, Ani
 
 export const TOKEN_STYLE_LIST: TokenStyleMeta[] = [
     { id: 'default', name: 'Default (Classic)', icon: '♟️', category: 'classic' },
-    { id: 'hero_mix', name: '4-Player Marvel Heroes', icon: '🦸', category: 'marvel' },
-    { id: 'hero_iron', name: 'Iron Man', icon: '🦾', category: 'marvel' },
-    { id: 'hero_cap', name: 'Captain America', icon: '🛡️', category: 'marvel' },
-    { id: 'hero_thor', name: 'Thor', icon: '⚡', category: 'marvel' },
-    { id: 'hero_hulk', name: 'Hulk', icon: '💚', category: 'marvel' },
-    { id: 'hero_spidey', name: 'Spider-Man', icon: '🕸️', category: 'marvel' },
-    { id: 'hero_panther', name: 'Black Panther', icon: '🐾', category: 'marvel' },
-    { id: 'hero_widow', name: 'Black Widow', icon: '🕷️', category: 'marvel' },
-    { id: 'hero_strange', name: 'Doctor Strange', icon: '🔮', category: 'marvel' },
-    { id: 'hero_scarlet', name: 'Scarlet Witch', icon: '✨', category: 'marvel' },
-    { id: 'hero_wolverine', name: 'Wolverine', icon: '⚔️', category: 'marvel' },
+    { id: 'hero_mix', name: '4-Player Cosmic Guardians', icon: '🛡️', category: 'marvel' },
+    { id: 'hero_iron', name: 'Sky Blazer', icon: '🚀', category: 'marvel' },
+    { id: 'hero_cap', name: 'Aegis Knight', icon: '🛡️', category: 'marvel' },
+    { id: 'hero_thor', name: 'Storm Titan', icon: '⚡', category: 'marvel' },
+    { id: 'hero_hulk', name: 'Jade Colossus', icon: '💚', category: 'marvel' },
+    { id: 'hero_spidey', name: 'Neon Acrobat', icon: '🌀', category: 'marvel' },
+    { id: 'hero_panther', name: 'Night Jaguar', icon: '🐆', category: 'marvel' },
+    { id: 'hero_widow', name: 'Crimson Agent', icon: '🗡️', category: 'marvel' },
+    { id: 'hero_strange', name: 'Astral Sage', icon: '🔮', category: 'marvel' },
+    { id: 'hero_scarlet', name: 'Starlight Mystic', icon: '✨', category: 'marvel' },
+    { id: 'hero_wolverine', name: 'Cyber Fang', icon: '⚔️', category: 'marvel' },
     { id: 'human_mix', name: '4-Player Mix Roster', icon: '🎭', category: 'human' },
     { id: 'belly_dancer', name: 'Belly Dancer', icon: '💃', category: 'human' },
     { id: 'sprinter', name: '100m Sprinter', icon: '🏃', category: 'human' },
@@ -265,11 +265,11 @@ export function getTokenLocomotion(kind: ResolvedTokenKind, fromBase = false): L
         };
     }
     if (kind === 'hero_spidey') {
-        // Acrobatic web-swing arc across the move (never bounces up and down when idle)
+        // Acrobatic grapple-swing arc across the move (never bounces up and down when idle)
         return { mode: 'swing', hop: 0.92, stepMs: 210, movableBounce: 0 };
     }
     if (kind === 'hero_hulk') {
-        // Heavy grounded stomp on 1-square moves, towering single Gamma Smash leap across longer paths
+        // Heavy grounded stomp on 1-square moves, towering single seismic leap across longer paths
         return { mode: 'leap', hop: 1.18, stepMs: 265, movableBounce: 0 };
     }
     if (kind === 'frog') {
@@ -285,7 +285,7 @@ export function getTokenLocomotion(kind: ResolvedTokenKind, fromBase = false): L
         // Classic tokens stay grounded on the track and skid smoothly between squares
         return { mode: 'skid', hop: 0, stepMs: 210, movableBounce: 0 };
     }
-    // Grounded Marvel combat chargers (Cap, Panther, Widow, Wolverine) sprint fast with ZERO jumping
+    // Grounded Guardian chargers (Aegis Knight, Night Jaguar, Crimson Agent, Cyber Fang) sprint fast with ZERO jumping
     if (
         kind === 'hero_cap' ||
         kind === 'hero_panther' ||
@@ -1050,15 +1050,208 @@ function drawAnimalToken(g: GraphicsLike, kind: AnimalTokenKind, seatColor: numb
     rig.flush();
 }
 
+export interface CrowdedSquareTokenInput {
+    seat: number;
+    tok: number;
+    movable: boolean;
+}
+
+export interface CrowdedSquareSlotResult {
+    collapsed: boolean;
+    badgeCount: number;
+    dxScreen: number;
+    dyScreen: number;
+    worldOffX: number;
+    worldOffY: number;
+    scale: number;
+    slotIdx: number;
+}
+
 /**
- * Draws an articulated seat-colored square pad + 360° directional path chevron pointer
- * anchored on the board square for Human & Animal tokens.
+ * Resolves screen-aligned staggered X/Y offsets, scales, and overcrowded multi-seat
+ * `"×N"` badge collapsing so front tokens never column-occlude back tokens at any camera yaw.
+ */
+export function computeCrowdedSquareSlots(
+    items: readonly CrowdedSquareTokenInput[],
+    activeSeat: number,
+    yawDeg: number,
+): CrowdedSquareSlotResult[] {
+    const n = items.length;
+    if (n === 0) return [];
+    if (n === 1) {
+        return [{
+            collapsed: false,
+            badgeCount: 1,
+            dxScreen: 0,
+            dyScreen: 0,
+            worldOffX: 0,
+            worldOffY: 0,
+            scale: 1,
+            slotIdx: 0,
+        }];
+    }
+
+    const distinctSeats = new Set<number>();
+    const seatIndices = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+        const s = items[i].seat;
+        distinctSeats.add(s);
+        const list = seatIndices.get(s) || [];
+        list.push(i);
+        seatIndices.set(s, list);
+    }
+
+    // Overcrowded multi-seat tile (>= 4 total settled pawns across >= 2 seats):
+    // collapse each seat's settled pawns into 1 representative + "×N" badge (preferring movable pawn).
+    const overcrowdCollapse = n >= 4 && distinctSeats.size >= 2;
+    const collapsed = new Array<boolean>(n).fill(false);
+    const badgeCount = new Array<number>(n).fill(1);
+    const visibleIndices: number[] = [];
+
+    if (overcrowdCollapse) {
+        for (const [, idxs] of seatIndices.entries()) {
+            let rep = idxs[0];
+            for (const idx of idxs) {
+                const curBest = items[rep];
+                const cand = items[idx];
+                const curMov = curBest.seat === activeSeat && curBest.movable ? 1 : 0;
+                const candMov = cand.seat === activeSeat && cand.movable ? 1 : 0;
+                if (candMov > curMov || (candMov === curMov && cand.tok < curBest.tok)) {
+                    rep = idx;
+                }
+            }
+            badgeCount[rep] = idxs.length;
+            visibleIndices.push(rep);
+            for (const idx of idxs) {
+                if (idx !== rep) {
+                    collapsed[idx] = true;
+                    badgeCount[idx] = 0;
+                }
+            }
+        }
+    } else {
+        for (let i = 0; i < n; i++) visibleIndices.push(i);
+    }
+
+    // Current active turn's movable token gets frontmost Slot 0 priority;
+    // inactive seats keep deterministic seat/token ordering (zero per-turn jitter).
+    visibleIndices.sort((ia, ib) => {
+        const a = items[ia];
+        const b = items[ib];
+        const aPri = a.seat === activeSeat && a.movable ? 0 : 1;
+        const bPri = b.seat === activeSeat && b.movable ? 0 : 1;
+        if (aPri !== bPri) return aPri - bPri;
+        if (a.seat !== b.seat) return a.seat - b.seat;
+        return a.tok - b.tok;
+    });
+
+    const m = visibleIndices.length;
+    const scale =
+        m <= 1 ? 1.0 :
+        m === 2 ? 0.88 :
+        m === 3 ? 0.80 :
+        m === 4 ? 0.76 :
+        m === 5 ? 0.71 : 0.66;
+
+    const screenSlots: [number, number][] = [];
+    if (m === 1) {
+        screenSlots.push([0, 0]);
+    } else if (m === 2) {
+        screenSlots.push([-0.24, 0.09], [0.24, -0.09]);
+    } else if (m === 3) {
+        screenSlots.push([0.0, 0.17], [-0.29, -0.15], [0.29, -0.15]);
+    } else if (m === 4) {
+        screenSlots.push([-0.11, 0.20], [0.27, 0.07], [-0.30, -0.09], [0.09, -0.21]);
+    } else {
+        // 5+ tokens: Slot 0 frontmost center, remaining spread in staggered upper/side arc with distinct X lanes
+        screenSlots.push([0.0, 0.23]);
+        const backCount = m - 1;
+        for (let k = 0; k < backCount; k++) {
+            const frac = backCount === 1 ? 0.5 : k / (backCount - 1);
+            const ang = Math.PI * (0.94 - frac * 0.88);
+            const dx = Math.cos(ang) * 0.34;
+            const dy = 0.04 - Math.sin(ang) * 0.26;
+            screenSlots.push([dx, dy]);
+        }
+    }
+
+    const yawRad = (yawDeg * Math.PI) / 180;
+    const ca = Math.cos(yawRad);
+    const sa = Math.sin(yawRad);
+
+    const out: CrowdedSquareSlotResult[] = items.map((_, i) => ({
+        collapsed: collapsed[i],
+        badgeCount: badgeCount[i],
+        dxScreen: 0,
+        dyScreen: 0,
+        worldOffX: 0,
+        worldOffY: 0,
+        scale: collapsed[i] ? scale : 1,
+        slotIdx: 0,
+    }));
+
+    for (let sIdx = 0; sIdx < m; sIdx++) {
+        const origIdx = visibleIndices[sIdx];
+        const [dx, dy] = screenSlots[sIdx] || [0, 0];
+        out[origIdx].dxScreen = dx;
+        out[origIdx].dyScreen = dy;
+        out[origIdx].worldOffX = dx * ca + dy * sa;
+        out[origIdx].worldOffY = -dx * sa + dy * ca;
+        out[origIdx].scale = scale;
+        out[origIdx].slotIdx = sIdx;
+    }
+
+    return out;
+}
+
+/**
+ * Returns automatic vertical head clearance (in board units) so the 3D floating movable pointer arrow
+ * hovers cleanly above each token style's tallest silhouette point.
+ */
+export function getTokenHeadClearance(kind: ResolvedTokenKind): number {
+    if (kind === 'default') return 1.18;
+    if (isMarvelHeroKind(kind)) {
+        if (
+            kind === 'hero_iron' ||
+            kind === 'hero_thor' ||
+            kind === 'hero_strange' ||
+            kind === 'hero_scarlet' ||
+            kind === 'hero_hulk'
+        ) {
+            return 1.36;
+        }
+        return 1.24;
+    }
+    if (isHumanTokenKind(kind)) {
+        if (kind === 'gymnast' || kind === 'weightlifter') return 1.34;
+        if (kind === 'skateboarder' || kind === 'climber') return 1.28;
+        return 1.22;
+    }
+    if (kind === 'frog') return 0.94;
+    if (kind === 'cobra') return 1.06;
+    if (kind === 'rooster') return 1.16;
+    if (kind === 'eagle' || kind === 'horse' || kind === 'kangaroo') return 1.24;
+    return 1.18;
+}
+
+/** Visual vertical center offset (in unscaled token body local units, negative = upward). */
+export function getTokenVisualCenterNorm(kind: ResolvedTokenKind): number {
+    if (kind === 'default') return -0.48;
+    if (kind === 'frog' || kind === 'cobra') return -0.42;
+    if (isAnimalTokenKind(kind)) return -0.54;
+    return -0.60;
+}
+
+/**
+ * Draws an articulated seat-colored square pad + optional circular pedestal ring + 360° directional
+ * path chevron pointer anchored on the board square for Human & Animal tokens.
  */
 export function drawAnimalGroundAura(
     g: GraphicsLike,
     seatColor: number,
     facingRad: number,
     movable: boolean,
+    includePedestalRing = false,
 ): void {
     g.clear();
     const bright = mix(seatColor, 0xffffff, 0.38);
@@ -1068,7 +1261,163 @@ export function drawAnimalGroundAura(
     g.poly([-rx * 0.84, 0, 0, -ry * 0.84, rx * 0.84, 0, 0, ry * 0.84])
         .fill({ color: seatColor, alpha: movable ? 0.42 : 0.30 })
         .stroke({ width: movable ? 0.08 : 0.055, color: bright, alpha: movable ? 0.98 : 0.86 });
+
+    if (includePedestalRing) {
+        const ringRx = movable ? 0.56 : 0.49;
+        const ringRy = ringRx * 0.42;
+        g.ellipse(0, 0, ringRx, ringRy)
+            .fill({ color: seatColor, alpha: movable ? 0.36 : 0.28 })
+            .stroke({ width: movable ? 0.068 : 0.052, color: mix(seatColor, 0xffffff, 0.46), alpha: 0.96 });
+        g.ellipse(0, 0, ringRx * 0.72, ringRy * 0.72)
+            .stroke({ width: 0.028, color: shade(seatColor, 0.45), alpha: 0.75 });
+    }
+
     drawGroundChevron(g, facingRad, seatColor, rx * 0.94, movable);
+}
+
+/**
+ * Renders a watertight extruded studio-lit 3D beveled downward-pointing pointer arrow in `seatColor`
+ * with camera-matched `-0.22 rad` top-down pitch, smooth `±0.48 rad` yaw sway, directional facet
+ * shading + dark extruded sides, crisp front-ridge highlight, and subtle ground glow below tip.
+ */
+export function drawMovableArrow3D(
+    g: GraphicsLike,
+    seatColor: number,
+    timeSec: number,
+    phase = 0,
+): void {
+    g.clear();
+
+    const yaw = Math.sin(timeSec * 2.5 + phase) * 0.48;
+    const pitch = -0.22;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+
+    const pivotY = -0.22;
+    const rot = (x: number, y: number, z: number): [number, number, number] => {
+        const x1 = x * cy + z * sy;
+        const z1 = -x * sy + z * cy;
+        const dy = y - pivotY;
+        const y2 = pivotY + dy * cp - z1 * sp;
+        const z2 = dy * sp + z1 * cp;
+        return [x1, y2, z2];
+    };
+
+    const FZ = 0.042;
+    const BZ = -0.068;
+    const sil: [number, number][] = [
+        [0.0, 0.0],
+        [-0.22, -0.22],
+        [-0.095, -0.22],
+        [-0.095, -0.45],
+        [0.095, -0.45],
+        [0.095, -0.22],
+        [0.22, -0.22],
+    ];
+
+    const fPts = sil.map(([x, y]) => rot(x, y, FZ));
+    const bPts = sil.map(([x, y]) => rot(x, y, BZ));
+    const rTop = rot(0, -0.45, 0.102);
+    const rMid = rot(0, -0.22, 0.112);
+    const rTip = rot(0, -0.01, 0.056);
+
+    // Subtle soft glow halo just below tip
+    const tip2 = rTip;
+    g.ellipse(tip2[0], tip2[1] + 0.055, 0.18, 0.062).fill({ color: seatColor, alpha: 0.34 });
+    g.ellipse(tip2[0], tip2[1] + 0.05, 0.095, 0.032).fill({ color: mix(seatColor, 0xffffff, 0.55), alpha: 0.52 });
+
+    interface ArrowFace {
+        pts: [number, number, number][];
+        avgZ: number;
+        color: number;
+        strokeCol?: number;
+        strokeW?: number;
+    }
+
+    const faces: ArrowFace[] = [];
+    const lx = -0.48;
+    const ly = -0.68;
+    const lz = 0.55;
+    const addFace = (pts: [number, number, number][], baseColor: number, biasShade = 0, strokeW = 0.02) => {
+        let sumZ = 0;
+        for (const p of pts) sumZ += p[2];
+        const a = pts[0];
+        const b = pts[1];
+        const c = pts[2];
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        let nx = uy * vz - uz * vy;
+        let ny = uz * vx - ux * vz;
+        let nz = ux * vy - uy * vx;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen;
+        ny /= nLen;
+        nz /= nLen;
+        if (nz < 0) {
+            nx = -nx;
+            ny = -ny;
+            nz = -nz;
+        }
+        const dot = Math.max(-1, Math.min(1, nx * lx + ny * ly + nz * lz));
+        const lit = 0.52 + 0.48 * Math.max(0, dot) + biasShade;
+        const shaded =
+            lit >= 1
+                ? mix(baseColor, 0xffffff, Math.min(0.45, lit - 1))
+                : shade(baseColor, Math.max(0.36, lit));
+        faces.push({
+            pts,
+            avgZ: sumZ / pts.length,
+            color: shaded,
+            strokeCol: 0x0f172a,
+            strokeW,
+        });
+    };
+
+    // 1. Back cap
+    faces.push({
+        pts: bPts,
+        avgZ: bPts.reduce((acc, p) => acc + p[2], 0) / bPts.length - 0.02,
+        color: shade(seatColor, 0.36),
+        strokeCol: 0x0f172a,
+        strokeW: 0.02,
+    });
+
+    // 2. Watertight extruded side walls around full perimeter
+    for (let i = 0; i < sil.length; i++) {
+        const next = (i + 1) % sil.length;
+        addFace([fPts[i], fPts[next], bPts[next], bPts[i]], shade(seatColor, 0.62), -0.18, 0.018);
+    }
+
+    // 3. Front beveled studio-lit facets split along central 3D spine ridge
+    addFace([rTop, fPts[3], fPts[2], rMid], seatColor, 0.24, 0.016); // Left shaft bevel
+    addFace([rMid, fPts[2], fPts[1], rTip], seatColor, 0.28, 0.016); // Left barb bevel
+    addFace([rTop, rMid, fPts[5], fPts[4]], seatColor, 0.02, 0.016); // Right shaft bevel
+    addFace([rMid, rTip, fPts[6], fPts[5]], seatColor, -0.02, 0.016); // Right barb bevel
+
+    faces.sort((a, b) => a.avgZ - b.avgZ);
+    for (const face of faces) {
+        const flat: number[] = [];
+        for (const p of face.pts) flat.push(p[0], p[1]);
+        g.poly(flat).fill({ color: face.color, alpha: 1 });
+        if (face.strokeCol !== undefined) {
+            g.stroke({ width: face.strokeW ?? 0.018, color: face.strokeCol, alpha: 0.92 });
+        }
+    }
+
+    // 4. Crisp specular front-ridge + left shoulder highlight
+    const specCol = mix(seatColor, 0xffffff, 0.78);
+    g.moveTo(rTop[0], rTop[1])
+        .lineTo(rMid[0], rMid[1])
+        .lineTo(rTip[0], rTip[1])
+        .stroke({ width: 0.028, color: specCol, alpha: 0.94, cap: 'round' });
+    g.moveTo(rTop[0], rTop[1])
+        .lineTo(rMid[0], rMid[1])
+        .stroke({ width: 0.014, color: 0xffffff, alpha: 0.85, cap: 'round' });
+    g.moveTo(fPts[3][0], fPts[3][1])
+        .lineTo(fPts[4][0], fPts[4][1])
+        .stroke({ width: 0.02, color: 0xffffff, alpha: 0.55, cap: 'round' });
 }
 
 // ---------------------------------------------------------------- Public Draw API

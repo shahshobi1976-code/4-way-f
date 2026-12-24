@@ -1,13 +1,15 @@
 import { io, Socket } from 'socket.io-client';
 import type { ClientRoomState, RoomPlayer } from '../../server/roomManager';
 import type { AIPersonality, RivalryCalloutKind } from '../game/banter';
-import { createEmptyGrudges } from '../game/rules';
+import { createEmptyGrudges, type AbandonedPairCapture } from '../game/rules';
 import { DEFAULT_PLAYERS, store } from '../state/store';
 import { recordCompletedMatch } from '../state/matchHistory';
 import { recordMissionEvent, recordMissionMatchCompleted } from '../sdk/progression';
 import { bus } from '../game/bus';
 import { safeStorage, safeSessionStorage } from '../state/storage';
 import * as sfx from '../game/sfx';
+import { tr } from '../i18n';
+import { isDemo } from '../game/demoMode';
 
 export interface ChatBubble {
     p: number;
@@ -101,6 +103,7 @@ class MultiplayerClient {
     public activeVoiceSeat: number | null = null;
     public activeWhisperBadge: WhisperBadgeState | null = null;
     public mutedSeats = new Set<number>();
+    public blockedSeats = new Set<number>();
     public blockedAutoplayClip: { id: string; payload: unknown; mimeType?: string; label: string; seatIndex: number } | null = null;
     public toastNotice: ToastNotice | null = null;
 
@@ -130,7 +133,7 @@ class MultiplayerClient {
         }
         this.initSocket();
         this.startTimerTicker();
-        sfx.registerSeatMuteChecker((seatIdx) => this.isSeatMuted(seatIdx));
+        sfx.registerSeatMuteChecker((seatIdx) => this.isSeatMuted(seatIdx) || this.isSeatBlocked(seatIdx));
     }
 
     private clearRoomSessionCredentials() {
@@ -201,6 +204,7 @@ class MultiplayerClient {
     }
 
     private emitReconnect(roomCode: string): Promise<{ ok: boolean; roomState?: ClientRoomState; error?: string }> {
+        if (isDemo()) return Promise.resolve({ ok: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket) return resolve({ ok: false, error: 'Socket not initialized' });
             const clean = String(roomCode || '').trim().toUpperCase();
@@ -244,6 +248,7 @@ class MultiplayerClient {
     }
 
     public async handleStartupInviteOrReconnect(): Promise<void> {
+        if (isDemo()) return;
         if (this.startupHandled) return;
         this.startupHandled = true;
 
@@ -283,6 +288,7 @@ class MultiplayerClient {
     }
 
     private initSocket() {
+        if (isDemo()) return;
         const url = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
         this.socket = io(url, {
             reconnection: true,
@@ -306,7 +312,7 @@ class MultiplayerClient {
         this.socket.on('disconnect', () => {
             this.isConnected = false;
             if (this.roomCode) {
-                this.offlineNotice = 'Connection lost. Reconnecting... (60s grace period)';
+                this.offlineNotice = tr(store.get().settings.lang || 'en', 'offlineNoticeText');
             }
             this.notify();
         });
@@ -404,6 +410,21 @@ class MultiplayerClient {
 
             if (bus.onRemotePenaltyApplied) {
                 bus.onRemotePenaltyApplied(data.p, list, data.penalties);
+            }
+        });
+
+        this.socket.on('abandoned_pair_captured', (data: { p: number; captures: AbandonedPairCapture[] }) => {
+            if (this.roomState && this.roomState.tokens[data.p]) {
+                for (const c of data.captures || []) {
+                    if (c.tok >= 0 && c.tok < 4) {
+                        this.roomState.tokens[data.p][c.tok] = -1;
+                    }
+                }
+            }
+            this.notify();
+
+            if (bus.onRemoteAbandonedPairCaptured) {
+                bus.onRemoteAbandonedPairCaptured(data.p, data.captures || []);
             }
         });
 
@@ -563,7 +584,7 @@ class MultiplayerClient {
         );
 
         this.socket.on('chat_received', (chat: ChatBubble) => {
-            if (this.mutedSeats.has(chat.p)) return;
+            if (this.isSeatMuted(chat.p) || this.isSeatBlocked(chat.p)) return;
             this.recentChat = { ...chat, time: Date.now(), kind: 'chat' };
             this.pushLogEntry({
                 id: `c_${chat.p}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -585,7 +606,7 @@ class MultiplayerClient {
         this.socket.on(
             'ludo:chat',
             (data: { sender: string; avatar?: string; text: string; emoji?: string; seatIndex: number; timestamp: number; messageCount: number }) => {
-                if (this.isSeatMuted(data.seatIndex)) return;
+                if (this.isSeatMuted(data.seatIndex) || this.isSeatBlocked(data.seatIndex)) return;
                 const avatar = data.avatar || this.roomState?.players[data.seatIndex]?.avatar || '💬';
                 const display = data.emoji ? (data.text ? `${data.emoji} ${data.text}` : data.emoji) : data.text;
                 this.recentChat = {
@@ -620,7 +641,7 @@ class MultiplayerClient {
         );
 
         this.socket.on('ludo:reaction', (data: { seatIndex: number; emoji: string; sender?: string; timestamp?: number }) => {
-            if (this.isSeatMuted(data.seatIndex)) return;
+            if (this.isSeatMuted(data.seatIndex) || this.isSeatBlocked(data.seatIndex)) return;
             const until = Date.now() + 2500;
             this.activeReactions = {
                 ...this.activeReactions,
@@ -639,7 +660,7 @@ class MultiplayerClient {
         this.socket.on(
             'ludo:voice',
             (data: { sender: string; avatar?: string; seatIndex: number; audio: unknown; mimeType: string; duration: number; timestamp: number; messageCount: number }) => {
-                if (this.mutedSeats.has(data.seatIndex)) return;
+                if (this.isSeatMuted(data.seatIndex) || this.isSeatBlocked(data.seatIndex)) return;
                 const clipId = `voice_${data.seatIndex}_${data.timestamp}_${data.messageCount}`;
                 const avatar = data.avatar || this.roomState?.players[data.seatIndex]?.avatar || '🎤';
                 void sfx.cacheAudioClip(clipId, data.audio);
@@ -701,7 +722,7 @@ class MultiplayerClient {
         this.socket.on(
             'voice:whisper',
             (data: { id: string; fromSeat: number; senderName: string; senderAvatar?: string; toSeat: number; toSeats?: number[]; clip: unknown; mimeType: string; duration: number; timestamp: number }) => {
-                if (this.mutedSeats.has(data.fromSeat)) return;
+                if (this.isSeatMuted(data.fromSeat) || this.isSeatBlocked(data.fromSeat)) return;
                 const clipId = data.id || `wh_${data.fromSeat}_${data.timestamp}`;
                 const avatar = data.senderAvatar || this.roomState?.players[data.fromSeat]?.avatar || '🤫';
                 void sfx.cacheAudioClip(clipId, data.clip);
@@ -736,7 +757,7 @@ class MultiplayerClient {
                             id: clipId,
                             payload: data.clip,
                             mimeType: data.mimeType,
-                            label: `🤫 Secret whisper from ${data.senderName} (${data.duration}s)`,
+                            label: `🤫 Private whisper from ${data.senderName} (${data.duration}s)`,
                             seatIndex: data.fromSeat,
                         };
                         this.notify();
@@ -749,7 +770,7 @@ class MultiplayerClient {
         this.socket.on(
             'ludo:whisper_notice',
             (data: { fromSeat: number; senderName: string; toSeats: number[]; targetNames: string[]; timestamp: number }) => {
-                if (this.mutedSeats.has(data.fromSeat)) return;
+                if (this.isSeatMuted(data.fromSeat) || this.isSeatBlocked(data.fromSeat)) return;
                 const avatar = this.roomState?.players[data.fromSeat]?.avatar || '🤫';
                 const targetLabel = (data.targetNames || []).join(', ') || 'player';
                 this.pushLogEntry({
@@ -933,6 +954,7 @@ class MultiplayerClient {
     }
 
     public createRoom(name: string, avatar: string, turnTimeSec = 90, maxPlayers = 4): Promise<{ ok: boolean; roomCode?: string; error?: string }> {
+        if (isDemo()) return Promise.resolve({ ok: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket) return resolve({ ok: false, error: 'Socket not initialized' });
             this.socket.emit('create_room', { name, avatar, sessionToken: this.sessionToken, turnTimeSec, maxPlayers: 4 }, (res: any) => {
@@ -952,16 +974,17 @@ class MultiplayerClient {
     }
 
     public setTurnTime(turnTimeSec: number) {
-        if (!this.socket || !this.roomCode) return;
+        if (isDemo() || !this.socket || !this.roomCode) return;
         this.socket.emit('set_turn_time', { roomCode: this.roomCode, sessionToken: this.sessionToken, turnTimeSec });
     }
 
     public setWish(wish: [number, number] | null) {
-        if (!this.socket || !this.roomCode) return;
+        if (isDemo() || !this.socket || !this.roomCode) return;
         this.socket.emit('set_wish', { roomCode: this.roomCode, sessionToken: this.sessionToken, wish });
     }
 
     public joinRoom(roomCode: string, name: string, avatar: string): Promise<{ ok: boolean; error?: string }> {
+        if (isDemo()) return Promise.resolve({ ok: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket) return resolve({ ok: false, error: 'Socket not initialized' });
             const clean = String(roomCode || '').trim().toUpperCase();
@@ -988,6 +1011,7 @@ class MultiplayerClient {
     }
 
     public endMatch(): Promise<{ ok: boolean; matchId?: string; error?: string }> {
+        if (isDemo()) return Promise.resolve({ ok: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ ok: false, error: 'Not in a room' });
             this.socket.emit('ludo:match_ended', { roomCode: this.roomCode, token: this.sessionToken }, (res: any) => {
@@ -997,21 +1021,22 @@ class MultiplayerClient {
     }
 
     public toggleReady() {
-        if (!this.socket || !this.roomCode) return;
+        if (isDemo() || !this.socket || !this.roomCode) return;
         this.socket.emit('toggle_ready', { roomCode: this.roomCode, sessionToken: this.sessionToken });
     }
 
     public toggleFillBots(fillBots: boolean) {
-        if (!this.socket || !this.roomCode) return;
+        if (isDemo() || !this.socket || !this.roomCode) return;
         this.socket.emit('toggle_fill_bots', { roomCode: this.roomCode, sessionToken: this.sessionToken, fillBots });
     }
 
     public setSeatPersonality(seatIndex: number, personality: AIPersonality) {
-        if (!this.socket || !this.roomCode) return;
+        if (isDemo() || !this.socket || !this.roomCode) return;
         this.socket.emit('set_seat_personality', { roomCode: this.roomCode, sessionToken: this.sessionToken, seatIndex, personality });
     }
 
     public startGame(): Promise<{ ok: boolean; error?: string }> {
+        if (isDemo()) return Promise.resolve({ ok: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ ok: false, error: 'No room' });
             this.socket.emit('start_game', { roomCode: this.roomCode, sessionToken: this.sessionToken }, (res: any) => {
@@ -1021,6 +1046,7 @@ class MultiplayerClient {
     }
 
     public rollDice(useWish = false): Promise<{ ok: boolean; dice?: [number, number]; lucky?: boolean; error?: string }> {
+        if (isDemo()) return Promise.resolve({ ok: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ ok: false, error: 'No room' });
             let timer: any = setTimeout(() => {
@@ -1044,6 +1070,7 @@ class MultiplayerClient {
     }
 
     public movePawn(dieIndex: number | 'combined', tokenIndex: number, action: 'gul' | 'pass' = 'gul'): Promise<{ ok: boolean; error?: string }> {
+        if (isDemo()) return Promise.resolve({ ok: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ ok: false, error: 'No room' });
             let timer: any = setTimeout(() => {
@@ -1062,6 +1089,7 @@ class MultiplayerClient {
     }
 
     public syncState(): Promise<{ ok: boolean; roomState?: ClientRoomState; error?: string }> {
+        if (isDemo()) return Promise.resolve({ ok: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ ok: false, error: 'No room' });
             let timer: any = setTimeout(() => {
@@ -1132,7 +1160,12 @@ class MultiplayerClient {
         return this.mutedSeats.has(seatIndex) || store.get().mutedSeats.includes(seatIndex);
     }
 
+    public isSeatBlocked(seatIndex: number): boolean {
+        return this.blockedSeats.has(seatIndex) || store.get().blockedSeats.includes(seatIndex);
+    }
+
     public toggleSeatMute(seatIndex: number) {
+        if (isDemo()) return;
         if (this.roomCode && seatIndex === this.myPlayerIndex) return;
         const next = new Set(this.mutedSeats);
         const nowMuted = !next.has(seatIndex);
@@ -1141,6 +1174,82 @@ class MultiplayerClient {
         this.mutedSeats = next;
         store.setSeatMuted(seatIndex, nowMuted);
         this.notify();
+    }
+
+    public async toggleSeatBlock(seatIndex: number, forceBlock?: boolean): Promise<{ success: boolean; blocked: boolean; error?: string }> {
+        if (isDemo()) return { success: false, blocked: false, error: 'Disabled in demo mode' };
+        if (this.roomCode && seatIndex === this.myPlayerIndex) {
+            return { success: false, blocked: false, error: 'Cannot block yourself' };
+        }
+        const next = new Set(this.blockedSeats);
+        const nowBlocked = typeof forceBlock === 'boolean' ? forceBlock : !next.has(seatIndex);
+        if (nowBlocked) {
+            next.add(seatIndex);
+            this.mutedSeats.add(seatIndex);
+            this.chatLog = this.chatLog.filter((c) => c.seatIndex !== seatIndex);
+            if (this.blockedAutoplayClip?.seatIndex === seatIndex) {
+                this.blockedAutoplayClip = null;
+            }
+            if (this.activeVoiceSeat === seatIndex) {
+                this.activeVoiceSeat = null;
+            }
+            delete this.activeReactions[seatIndex];
+        } else {
+            next.delete(seatIndex);
+        }
+        this.blockedSeats = next;
+        store.setSeatBlocked(seatIndex, nowBlocked);
+        this.notify();
+
+        const targetName = this.roomState?.players[seatIndex]?.name || `Seat ${seatIndex + 1}`;
+        this.showToast(nowBlocked ? `🚫 Blocked ${targetName}` : `Unblocked ${targetName}`, 'info');
+
+        if (!this.socket || !this.roomCode) {
+            return { success: true, blocked: nowBlocked };
+        }
+        return new Promise((resolve) => {
+            this.socket!.emit(
+                'ludo:block_player',
+                { roomCode: this.roomCode, sessionToken: this.sessionToken, targetSeat: seatIndex, blocked: nowBlocked },
+                (res: any) => {
+                    resolve({
+                        success: res?.success !== false,
+                        blocked: nowBlocked,
+                        error: res?.error,
+                    });
+                },
+            );
+        });
+    }
+
+    public reportPlayer(
+        targetSeat: number,
+        reason: string,
+        details?: string,
+        alsoBlock = true,
+    ): Promise<{ success: boolean; reportId?: string; error?: string }> {
+        if (isDemo()) return Promise.resolve({ success: false, error: 'Disabled in demo mode' });
+        if (alsoBlock) {
+            void this.toggleSeatBlock(targetSeat, true);
+        }
+        if (!this.socket || !this.roomCode) {
+            this.showToast('🚩 Player report saved locally', 'info');
+            return Promise.resolve({ success: true });
+        }
+        return new Promise((resolve) => {
+            this.socket!.emit(
+                'ludo:report_player',
+                { roomCode: this.roomCode, sessionToken: this.sessionToken, targetSeat, reason, details },
+                (res: any) => {
+                    if (res?.success) {
+                        this.showToast('🚩 Report submitted. Thank you for helping keep the game family-safe.', 'info');
+                    } else if (res?.error) {
+                        this.showToast(res.error, 'warn');
+                    }
+                    resolve(res || { success: false, error: 'Failed to submit report' });
+                },
+            );
+        });
     }
 
     public playClipById(clipId: string) {
@@ -1183,6 +1292,7 @@ class MultiplayerClient {
     }
 
     public sendLudoChat(text: string, emoji?: string): Promise<{ success: boolean; error?: string }> {
+        if (isDemo()) return Promise.resolve({ success: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ success: false, error: 'Not in a room' });
             this.socket.emit(
@@ -1199,6 +1309,7 @@ class MultiplayerClient {
     }
 
     public sendReaction(emoji: string): Promise<{ success: boolean; error?: string }> {
+        if (isDemo()) return Promise.resolve({ success: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ success: false, error: 'Not in a room' });
             this.socket.emit(
@@ -1215,6 +1326,7 @@ class MultiplayerClient {
     }
 
     public sendVoiceNote(bytes: Uint8Array, mimeType: string): Promise<{ success: boolean; duration?: number; error?: string }> {
+        if (isDemo()) return Promise.resolve({ success: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ success: false, error: 'Not in a room' });
             const bufferCopy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -1236,6 +1348,7 @@ class MultiplayerClient {
         bytes: Uint8Array,
         mimeType: string,
     ): Promise<{ success: boolean; duration?: number; error?: string }> {
+        if (isDemo()) return Promise.resolve({ success: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ success: false, error: 'Not in a room' });
             const bufferCopy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -1274,6 +1387,7 @@ class MultiplayerClient {
     }
 
     public toggleSecretWhispers(secretWhispers?: boolean): Promise<{ success: boolean; secretWhispers?: boolean; error?: string }> {
+        if (isDemo()) return Promise.resolve({ success: false, error: 'Disabled in demo mode' });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ success: false, error: 'Not in a room' });
             this.socket.emit(
@@ -1290,6 +1404,7 @@ class MultiplayerClient {
     }
 
     public voteRematch(): Promise<{ ok: boolean }> {
+        if (isDemo()) return Promise.resolve({ ok: false });
         return new Promise((resolve) => {
             if (!this.socket || !this.roomCode) return resolve({ ok: false });
             this.socket.emit('vote_rematch', { roomCode: this.roomCode, sessionToken: this.sessionToken }, (res: any) => {
@@ -1299,6 +1414,7 @@ class MultiplayerClient {
     }
 
     public leaveRoom() {
+        if (isDemo()) return;
         if (this.socket && this.roomCode) {
             this.socket.emit('leave_room', { roomCode: this.roomCode, sessionToken: this.sessionToken });
         }
@@ -1311,6 +1427,7 @@ class MultiplayerClient {
         this.activeVoiceSeat = null;
         this.activeWhisperBadge = null;
         this.mutedSeats.clear();
+        this.blockedSeats.clear();
         this.blockedAutoplayClip = null;
         if (typeof window !== 'undefined' && (window.location.search.includes('room=') || window.location.search.includes('invite='))) {
             try {
@@ -1329,6 +1446,7 @@ class MultiplayerClient {
             rivalryBanner: null,
             localReactions: {},
             mutedSeats: [],
+            blockedSeats: [],
             speakingSeat: null,
         });
     }

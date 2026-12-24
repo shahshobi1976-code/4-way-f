@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { store, useStore } from '../state/store';
 import { bus } from '../game/bus';
 import { tr, colorName } from '../i18n';
@@ -7,11 +7,12 @@ import { U } from './kit';
 import { multiplayerClient } from '../network/multiplayerClient';
 import { VictoryCelebrationModal } from './VictoryCelebrationModal';
 import * as sfx from '../game/sfx';
-import { UniversalAudioCapture, type AudioCaptureResult } from '../game/audioCapture';
+import { UniversalAudioCapture, requestMicrophonePermission, type AudioCaptureResult } from '../game/audioCapture';
 import {
-    getActiveAdSession,
-    preloadInterstitialAd,
-    preloadRewardedAd,
+    isBannerAdLoaded,
+    mountBannerAd,
+    subscribeAdService,
+    unmountBannerAd,
 } from '../sdk/adService';
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
@@ -496,9 +497,11 @@ function WhisperComposerModal({
     const mySeat = multiplayerClient.myPlayerIndex ?? 0;
     const opponentSeats = [0, 1, 2, 3].filter((s) => s !== mySeat);
 
+    const micPermission = useStore((s) => s.micPermission);
+    const blockedSeats = useStore((s) => s.blockedSeats);
     const isEligible = (s: number) => {
         const p = roomState?.players[s];
-        return !!p && !p.isAI && p.connected;
+        return !!p && !p.isAI && p.connected && !blockedSeats.includes(s) && !multiplayerClient.isSeatBlocked(s);
     };
 
     const [selectedSeats, setSelectedSeats] = useState<number[]>([]);
@@ -619,7 +622,9 @@ function WhisperComposerModal({
                         <div>
                             <div className="text-sm font-black text-[#f8fafc] tracking-wide">Private Voice Whisper</div>
                             <div className="text-[10px] text-slate-300">
-                                {secretMode ? '🕶️ Hidden Mode (Room cannot see whispers)' : '👁️ Transparent Mode (Room sees who whispered)'}
+                                {secretMode
+                                    ? '🕶️ Hidden Mode (Host enabled • Room cannot see whispers)'
+                                    : '👁️ Transparent Mode (Default • Room sees who whispered)'}
                             </div>
                         </div>
                     </div>
@@ -629,6 +634,22 @@ function WhisperComposerModal({
                         className="text-slate-300 hover:text-white font-black text-sm cursor-pointer px-1"
                     >
                         ✕
+                    </button>
+                </div>
+
+                <div className="px-2.5 py-1.5 rounded-xl bg-[#05121d] border border-[#0297DE]/30 text-[10px] text-slate-300 flex items-center justify-between gap-2">
+                    <span className="leading-snug">
+                        🔒 Recorded voice notes &amp; whispers relay in room RAM only (never stored). Tap any player to Mute, Block, or Report.
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            onClose();
+                            store.patch({ modal: 'privacy' });
+                        }}
+                        className="shrink-0 text-[#38bdf8] hover:text-white font-black underline cursor-pointer"
+                    >
+                        Rules
                     </button>
                 </div>
 
@@ -671,6 +692,8 @@ function WhisperComposerModal({
                                                 <div className={`text-[10px] font-bold ${st.text}`}>
                                                     {!p
                                                         ? 'Empty seat'
+                                                        : multiplayerClient.isSeatBlocked(s) || blockedSeats.includes(s)
+                                                        ? '🚫 Blocked by you'
                                                         : p.isAI
                                                         ? '🤖 AI Bot (Disabled)'
                                                         : p.connected
@@ -726,18 +749,33 @@ function WhisperComposerModal({
                     <button
                         type="button"
                         disabled={eligibleCount === 0 || selectedSeats.length === 0 || sending}
+                        onClick={() => {
+                            if (micPermission === 'granted') return;
+                            setLocalErr(null);
+                            void requestMicrophonePermission().then((res) => {
+                                if (res.ok) {
+                                    multiplayerClient.showToast('🎤 Microphone connected • Tap or hold to send whisper', 'info');
+                                } else if (res.error) {
+                                    setLocalErr(res.error);
+                                }
+                            });
+                        }}
                         onPointerDown={(e) => {
+                            if (micPermission !== 'granted') return;
                             e.preventDefault();
                             pressAtRef.current = Date.now();
                             if (recording) stopWhisperRec(false);
                             else startWhisperRec();
                         }}
                         onPointerUp={() => {
-                            if (recording && Date.now() - pressAtRef.current > 380) {
+                            if (micPermission !== 'granted') return;
+                            if (recording && capRef.current?.isActive() && Date.now() - pressAtRef.current > 380) {
                                 stopWhisperRec(false);
                             }
                         }}
-                        onPointerCancel={() => stopWhisperRec(true)}
+                        onPointerCancel={() => {
+                            if (capRef.current?.isActive()) stopWhisperRec(true);
+                        }}
                         className={`flex-1 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                             recording
                                 ? 'bg-[#ff1e42] text-white ring-2 ring-[#ff8866] animate-pulse'
@@ -766,59 +804,37 @@ export function Hud() {
     const current = useStore((s) => s.current);
     const landscape = useStore((s) => s.landscape);
     const isWaitingRoll = useStore((s) => s.isWaitingRoll);
-    const gulPrompt = useStore((s) => s.gulPrompt);
     const activeSpeechBalloon = useStore((s) => s.activeSpeechBalloon);
-    const captureNotice = useStore((s) => s.captureNotice);
-    const skipCapturePrompt = useStore((s) => s.skipCapturePrompt);
-    const saveTokenPrompt = useStore((s) => s.saveTokenPrompt);
-    const paused = useStore((s) => s.paused);
-    const pauseReason = useStore((s) => s.pauseReason);
-    const rivalryBanner = useStore((s) => s.rivalryBanner);
     const adBannerBound = useStore((s) => s.adBannerBound);
 
     const [, setNetTick] = useState(0);
-    const [saveSecLeft, setSaveSecLeft] = useState(12);
     const chatOpen = useStore((s) => s.chatOpen);
     const [copiedCode, setCopiedCode] = useState(false);
     const [customChat, setCustomChat] = useState('');
     const [whisperOpen, setWhisperOpen] = useState(false);
     const [whisperPreselect, setWhisperPreselect] = useState<number[]>([]);
+    const bannerMountRef = useRef<HTMLDivElement | null>(null);
+    const bannerAdLoaded = useSyncExternalStore(
+        subscribeAdService,
+        () => isBannerAdLoaded('hud_banner'),
+        () => false,
+    );
+    const showAdBanner = Boolean(adBannerBound && adBannerBound.visible && bannerAdLoaded && !modal);
 
     useEffect(() => {
-        if (skipCapturePrompt?.requireAd) {
-            void preloadRewardedAd('penalty_save');
+        if (!showAdBanner || !adBannerBound || !bannerMountRef.current) {
+            unmountBannerAd();
+            return;
         }
-    }, [skipCapturePrompt?.requireAd]);
-
-    useEffect(() => {
-        if (paused && pauseReason === 'manual') {
-            void preloadInterstitialAd('timer_resume');
-        }
-    }, [paused, pauseReason]);
-
-    useEffect(() => {
-        if (!saveTokenPrompt) return;
-        void preloadRewardedAd('save_token');
-        let leftMs = Math.max(1000, saveTokenPrompt.expiresAt - Date.now());
-        let lastTs = Date.now();
-        setSaveSecLeft(Math.ceil(leftMs / 1000));
-        const id = window.setInterval(() => {
-            const nowTs = Date.now();
-            if (getActiveAdSession()) {
-                lastTs = nowTs;
-                return;
-            }
-            leftMs = Math.max(0, leftMs - Math.max(0, nowTs - lastTs));
-            lastTs = nowTs;
-            const sec = Math.ceil(leftMs / 1000);
-            setSaveSecLeft(sec);
-            if (leftMs <= 0) {
-                window.clearInterval(id);
-                store.resolveSaveToken('capture');
-            }
-        }, 250);
-        return () => window.clearInterval(id);
-    }, [saveTokenPrompt]);
+        mountBannerAd(bannerMountRef.current, {
+            placement: 'hud_banner',
+            width: adBannerBound.w,
+            height: adBannerBound.h,
+        });
+        return () => {
+            unmountBannerAd();
+        };
+    }, [showAdBanner, adBannerBound?.w, adBannerBound?.h]);
 
     useEffect(() => {
         const unsub = multiplayerClient.subscribe(() => setNetTick((t) => t + 1));
@@ -841,8 +857,7 @@ export function Hud() {
     const isMyTurn = isMultiplayer ? multiplayerClient.myPlayerIndex === current : !players[current]?.ai;
     const secondsLeft = multiplayerClient.turnSecondsLeft;
     const recentChat = multiplayerClient.recentChat;
-    const offlineNotice = multiplayerClient.offlineNotice;
-    const toastNotice = multiplayerClient.toastNotice;
+    const blockedSeats = useStore((s) => s.blockedSeats);
     const blockedAutoplayClip = multiplayerClient.blockedAutoplayClip;
     const activeVoiceSeat = multiplayerClient.activeVoiceSeat;
     const chatLog = multiplayerClient.chatLog;
@@ -947,13 +962,13 @@ export function Hud() {
                 </>
             )}
 
-            {/* Policy-Compliant Ad Banner (#ad-banner) with >=160px Portrait / >=150px Landscape separation */}
-            {adBannerBound && adBannerBound.visible && !modal && (
+            {/* Ad Banner (#ad-banner): rendered strictly when a real ad has loaded */}
+            {showAdBanner && adBannerBound && (
                 <div
                     id="ad-banner"
                     role="region"
-                    aria-label="Sponsored advertisement"
-                    className={`pointer-events-none absolute z-20 flex flex-col items-center justify-center border-[#0297DE]/45 bg-[#02070A]/90 backdrop-blur-sm shadow-[0_0_24px_rgba(2,151,222,0.18)] overflow-hidden select-none ${
+                    aria-label="Advertisements"
+                    className={`pointer-events-auto absolute z-20 flex flex-col items-center justify-center border-[#0297DE]/45 bg-[#02070A]/90 backdrop-blur-sm shadow-[0_0_24px_rgba(2,151,222,0.18)] overflow-hidden select-none ${
                         adBannerBound.w > adBannerBound.h ? 'border-b rounded-none' : 'border rounded-xl'
                     }`}
                     style={{
@@ -962,57 +977,25 @@ export function Hud() {
                         top: `${adBannerBound.y}px`,
                         width: adBannerBound.w > adBannerBound.h ? '100%' : `${adBannerBound.w}px`,
                         height: `${adBannerBound.h}px`,
-                        padding: adBannerBound.w > adBannerBound.h ? '6px 0' : '4px',
+                        padding: adBannerBound.w > adBannerBound.h ? '4px 8px' : '4px',
                     }}
                 >
-                    <div
-                        className={`w-full h-full border-[#0297DE]/25 bg-[#05121d]/85 flex items-center justify-between overflow-hidden ${
-                            adBannerBound.w > adBannerBound.h ? 'border-y px-4 py-2 rounded-none' : 'rounded-lg border px-2.5 py-1.5'
-                        }`}
-                    >
-                        {adBannerBound.w > adBannerBound.h ? (
-                            <div className="flex items-center justify-between w-full gap-3">
-                                <span className="dice-silver-badge px-2 py-0.5 rounded text-[10px] tracking-wider uppercase shrink-0">
-                                    SPONSORED
-                                </span>
-                                <div className="flex flex-col items-center text-center min-w-0">
-                                    <span className="text-xs sm:text-sm font-extrabold text-[#f8fafc] tracking-wide truncate">
-                                        Partner Placement
-                                    </span>
-                                    <span className="text-[10px] text-slate-300 leading-tight truncate">
-                                        Safe Display Zone
-                                    </span>
-                                </div>
-                                <span className="text-[10px] font-semibold text-[#38bdf8]/75 uppercase tracking-widest shrink-0">
-                                    AD
-                                </span>
-                            </div>
-                        ) : (
-                            <div className="flex flex-col items-center justify-between w-full h-full py-1.5 text-center">
-                                <span className="dice-silver-badge px-2 py-0.5 rounded text-[9px] tracking-wider uppercase">
-                                    SPONSORED
-                                </span>
-                                <div className="flex flex-col items-center gap-1 px-2">
-                                    <span className="text-xs font-extrabold text-[#f8fafc] tracking-wide">
-                                        Sponsored Space
-                                    </span>
-                                    <span className="text-[10px] text-slate-300 leading-tight">
-                                        Safe Display Zone
-                                    </span>
-                                </div>
-                                <span className="text-[9px] font-semibold text-[#38bdf8]/75 uppercase tracking-widest">
-                                    AD
-                                </span>
-                            </div>
-                        )}
+                    <div className="w-full flex items-center justify-between px-1 pb-0.5 shrink-0">
+                        <span className="text-[9px] font-bold tracking-wider uppercase text-slate-300">
+                            Advertisements
+                        </span>
                     </div>
+                    <div
+                        ref={bannerMountRef}
+                        className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden"
+                    />
                 </div>
             )}
 
             {/* Projected 4-Corner Nameplate Hit Overlays, Profile/Mute/Whisper Interactions, Reactions & Voice Badges */}
             <NameplateOverlays />
 
-            {/* Live Voice HUD: shifted left of #ai-judge-bar in Landscape so zero overlap with bar or timer */}
+            {/* Voice Note Playback HUD: shifted left of #ai-judge-bar in Landscape so zero overlap with bar or timer */}
             {isMultiplayer && activeVoiceSeat !== null && (
                 <div
                     id="live-voice-hud"
@@ -1021,7 +1004,7 @@ export function Hud() {
                         landscape
                             ? { top: '20px', right: 'min(508px, 47vw)' }
                             : {
-                                  top: adBannerBound && adBannerBound.visible ? `${adBannerBound.y + adBannerBound.h + 88}px` : '88px',
+                                  top: showAdBanner && adBannerBound ? `${adBannerBound.y + adBannerBound.h + 88}px` : '88px',
                                   left: '50%',
                                   transform: 'translateX(-50%)',
                               }
@@ -1054,51 +1037,6 @@ export function Hud() {
                         <span>🔊</span>
                         <span>Tap to hear: {blockedAutoplayClip.label}</span>
                     </button>
-                </div>
-            )}
-
-            {/* Toast Notification (Mic silence / cooldown / whisper errors) */}
-            {toastNotice && (
-                <div
-                    className="absolute left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4"
-                    style={{
-                        top: landscape
-                            ? '56px'
-                            : adBannerBound && adBannerBound.visible
-                            ? `${adBannerBound.y + adBannerBound.h + 88}px`
-                            : '88px',
-                    }}
-                >
-                    <div
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-black shadow-xl border backdrop-blur-md flex items-center gap-1.5 ${
-                            toastNotice.kind === 'error'
-                                ? 'bg-[#02070A]/95 border-[#ff1e42]/80 text-[#ff8866]'
-                                : toastNotice.kind === 'warn'
-                                ? 'bg-[#02070A]/95 border-[#FC734D]/80 text-[#FC734D]'
-                                : 'bg-[#02070A]/95 border-[#0297DE]/75 text-[#38bdf8]'
-                        }`}
-                    >
-                        <span>{toastNotice.kind === 'error' ? '⚠️' : toastNotice.kind === 'warn' ? '🔔' : '💬'}</span>
-                        <span>{toastNotice.message}</span>
-                    </div>
-                </div>
-            )}
-
-            {/* Offline / Reconnecting notice in multiplayer */}
-            {isMultiplayer && offlineNotice && (
-                <div
-                    className="absolute left-0 right-0 z-20 flex flex-col items-center pointer-events-none px-4"
-                    style={{
-                        top: landscape
-                            ? '64px'
-                            : adBannerBound && adBannerBound.visible
-                            ? `${adBannerBound.y + adBannerBound.h + 88}px`
-                            : '88px',
-                    }}
-                >
-                    <div className="pointer-events-none mb-2 px-4 py-1.5 rounded-full bg-[#ff1e42]/90 text-white font-extrabold text-xs sm:text-sm shadow-lg animate-pulse flex items-center gap-2">
-                        <span>⚠️</span> <span>{offlineNotice}</span>
-                    </div>
                 </div>
             )}
 
@@ -1174,44 +1112,80 @@ export function Hud() {
                     {/* Live Chat & Voice Feed (Online Mode) */}
                     {isMultiplayer && chatLog.length > 0 && (
                         <div className="max-h-32 overflow-y-auto flex flex-col gap-1 pr-1 border-y border-[#0297DE]/25 py-1.5">
-                            {chatLog.slice(-20).map((entry) => {
-                                const hasClip =
-                                    (entry.kind === 'voice' || entry.kind === 'whisper_in' || entry.kind === 'whisper_out') &&
-                                    !!entry.payload;
-                                const isWhisperRow = entry.kind === 'whisper_in' || entry.kind === 'whisper_out' || entry.kind === 'whisper_notice';
-                                const isSystemRow = entry.kind === 'system';
-                                return (
-                                    <div
-                                        key={entry.id}
-                                        className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg text-[11px] ${
-                                            isSystemRow
-                                                ? 'bg-[#05121d] border border-[#FC734D]/45 text-[#ff8866] italic'
-                                                : isWhisperRow
-                                                ? 'bg-[#05121d] border border-[#c026ff]/45 text-[#f8fafc]'
-                                                : 'bg-[#05121d] text-slate-200 border border-[#0297DE]/20'
-                                        }`}
-                                    >
-                                        <div className="min-w-0 truncate">
-                                            <span className={`font-black mr-1 ${isSystemRow ? 'text-[#FC734D]' : 'text-[#38bdf8]'}`}>
-                                                {isSystemRow ? '🎯' : `${cleanPlayerName(entry.sender)}:`}
-                                            </span>
-                                            <span>
-                                                {entry.emoji ? `${entry.emoji} ` : ''}
-                                                {entry.text}
-                                            </span>
+                            {chatLog
+                                .filter(
+                                    (entry) =>
+                                        entry.kind === 'system' ||
+                                        (!blockedSeats.includes(entry.seatIndex) &&
+                                            !multiplayerClient.isSeatBlocked(entry.seatIndex)),
+                                )
+                                .slice(-20)
+                                .map((entry) => {
+                                    const hasClip =
+                                        (entry.kind === 'voice' || entry.kind === 'whisper_in' || entry.kind === 'whisper_out') &&
+                                        !!entry.payload;
+                                    const isWhisperRow = entry.kind === 'whisper_in' || entry.kind === 'whisper_out' || entry.kind === 'whisper_notice';
+                                    const isSystemRow = entry.kind === 'system';
+                                    const canModerate = !isSystemRow && entry.seatIndex !== myIdx && entry.seatIndex >= 0 && entry.seatIndex <= 3;
+                                    return (
+                                        <div
+                                            key={entry.id}
+                                            className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg text-[11px] ${
+                                                isSystemRow
+                                                    ? 'bg-[#05121d] border border-[#FC734D]/45 text-[#ff8866] italic'
+                                                    : isWhisperRow
+                                                    ? 'bg-[#05121d] border border-[#c026ff]/45 text-[#f8fafc]'
+                                                    : 'bg-[#05121d] text-slate-200 border border-[#0297DE]/20'
+                                            }`}
+                                        >
+                                            <div className="min-w-0 truncate">
+                                                <span className={`font-black mr-1 ${isSystemRow ? 'text-[#FC734D]' : 'text-[#38bdf8]'}`}>
+                                                    {isSystemRow ? '🎯' : `${cleanPlayerName(entry.sender)}:`}
+                                                </span>
+                                                <span>
+                                                    {entry.emoji ? `${entry.emoji} ` : ''}
+                                                    {entry.text}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                {hasClip && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => multiplayerClient.playClipById(entry.id)}
+                                                        className="px-1.5 py-0.5 rounded bg-[#00ff66]/20 hover:bg-[#00ff66]/35 border border-[#00ff66]/55 text-[#00ff66] text-[10px] font-black cursor-pointer"
+                                                    >
+                                                        ▶ {entry.duration || 1}s
+                                                    </button>
+                                                )}
+                                                {canModerate && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void multiplayerClient.toggleSeatBlock(entry.seatIndex, true)}
+                                                            title={`Block ${cleanPlayerName(entry.sender)}`}
+                                                            className="px-1 py-0.5 rounded bg-[#02070A] border border-[#ff1e42]/45 text-[#ff8866] text-[9px] font-black hover:bg-[#ff1e42]/20 cursor-pointer"
+                                                        >
+                                                            🚫
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                store.patch({
+                                                                    chatOpen: false,
+                                                                    modal: `profile:${entry.seatIndex}` as const,
+                                                                })
+                                                            }
+                                                            title={`Report ${cleanPlayerName(entry.sender)}`}
+                                                            className="px-1 py-0.5 rounded bg-[#02070A] border border-[#FC734D]/45 text-[#FC734D] text-[9px] font-black hover:bg-[#FC734D]/20 cursor-pointer"
+                                                        >
+                                                            🚩
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
                                         </div>
-                                        {hasClip && (
-                                            <button
-                                                type="button"
-                                                onClick={() => multiplayerClient.playClipById(entry.id)}
-                                                className="shrink-0 px-1.5 py-0.5 rounded bg-[#00ff66]/20 hover:bg-[#00ff66]/35 border border-[#00ff66]/55 text-[#00ff66] text-[10px] font-black cursor-pointer"
-                                            >
-                                                ▶ {entry.duration || 1}s
-                                            </button>
-                                        )}
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
                         </div>
                     )}
 
@@ -1291,7 +1265,7 @@ export function Hud() {
                                 {popup.sub}
                             </div>
                             <div className="inline-block rounded-full bg-[#ff1e42]/20 border border-[#ff1e42]/55 text-[#ff8866] font-bold px-3 py-1" style={{ fontSize: U(14), marginTop: U(8) }}>
-                                ⚠️ Missed mandatory capture! Token sent back to Base!
+                                ⚠️ Missed mandatory capture! Token(s) sent back to Base!
                             </div>
                             <div className="flex justify-center" style={{ marginTop: U(12) }}>
                                 <button
@@ -1342,259 +1316,6 @@ export function Hud() {
                         </div>
                     </div>
                 )
-            )}
-
-            {/* Rivalry Drama Banner (Dethrone Alert / Leader Hit / Grudge Payback) */}
-            {rivalryBanner && !modal && !captureNotice && !skipCapturePrompt && (
-                <div
-                    className="pointer-events-none absolute z-35 flex items-center justify-center transition-all"
-                    style={{
-                        top: landscape
-                            ? U(36)
-                            : (adBannerBound && adBannerBound.visible ? `${adBannerBound.y + adBannerBound.h + 72}px` : U(50)),
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        width: 'max-content',
-                        maxWidth: '92vw',
-                    }}
-                >
-                    <div
-                        className={`flex flex-col items-center px-4 py-1.5 rounded-2xl border backdrop-blur-md shadow-xl select-none text-center bg-[#02070A]/92 ${
-                            rivalryBanner.kind === 'dethrone_alert'
-                                ? 'border-[#ff1e42]/80 text-[#ff8866] shadow-[0_0_22px_rgba(255,30,66,0.45)]'
-                                : rivalryBanner.kind === 'leader_hit'
-                                ? 'border-[#FC734D]/80 text-[#ffb703] shadow-[0_0_20px_rgba(252,115,77,0.35)]'
-                                : 'border-[#c026ff]/80 text-[#f8fafc] shadow-[0_0_20px_rgba(192,38,255,0.35)]'
-                        }`}
-                    >
-                        <div className="flex items-center gap-1.5 text-[11px] font-black tracking-wider uppercase">
-                            <span>{rivalryBanner.icon}</span>
-                            <span>{rivalryBanner.title}</span>
-                        </div>
-                        <div className="text-xs font-semibold text-[#f8fafc]/90 max-w-[340px] truncate">
-                            {rivalryBanner.message}
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Short Note: Capture available (First 3 matches only) */}
-            {captureNotice && !modal && !skipCapturePrompt && (
-                <div
-                    className="pointer-events-none absolute z-35 flex items-center justify-center transition-all animate-fadeIn"
-                    style={{
-                        top: landscape
-                            ? U(36)
-                            : (adBannerBound && adBannerBound.visible ? `${adBannerBound.y + adBannerBound.h + 72}px` : U(50)),
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        width: 'max-content',
-                        maxWidth: '92vw',
-                    }}
-                >
-                    <div
-                        className="flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#FC734D]/85 bg-[#02070A]/92 shadow-[0_0_20px_rgba(252,115,77,0.38)] backdrop-blur-md text-[#FC734D] select-none text-center"
-                    >
-                        <span className="text-base animate-pulse">⚠️</span>
-                        <span className="text-xs sm:text-sm font-extrabold text-[#f8fafc] tracking-wide">
-                            {captureNotice}
-                        </span>
-                    </div>
-                </div>
-            )}
-
-            {/* Confirmation: Move skips capture (Free for first 3 matches; Watch Ad to Save 2x/match afterward) */}
-            {skipCapturePrompt && !modal && (
-                <div className="fixed inset-0 z-45 flex items-center justify-center bg-[#02070A]/78 backdrop-blur-sm p-4 select-none">
-                    <div
-                        className={`frost-box pop relative z-10 w-full rounded-3xl border-3 text-center select-none ${
-                            skipCapturePrompt.requireAd
-                                ? '!border-[#00ff66]/75 shadow-[0_0_55px_rgba(0,255,102,0.28)]'
-                                : '!border-[#FC734D]/85 shadow-[0_0_55px_rgba(252,115,77,0.4)]'
-                        }`}
-                        style={{
-                            maxWidth: U(500),
-                            padding: `${U(20)} ${U(24)}`,
-                        }}
-                    >
-                        <div className="flex items-center justify-center gap-2 font-black text-[#FC734D] drop-shadow-[0_0_12px_rgba(252,115,77,0.7)]" style={{ fontSize: U(24) }}>
-                            <span>{skipCapturePrompt.requireAd ? '🛡️' : '⚠️'}</span>
-                            <span>{skipCapturePrompt.requireAd ? 'SAVE FROM PENALTY!' : 'MISSED CAPTURE WARNING'}</span>
-                            <span>{skipCapturePrompt.requireAd ? '🛡️' : '⚠️'}</span>
-                        </div>
-
-                        {skipCapturePrompt.requireAd && typeof skipCapturePrompt.usesRemaining === 'number' && (
-                            <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#05121d] border border-[#00ff66]/50 text-[#00ff66] font-black text-xs">
-                                <span>Saves Left This Match: {skipCapturePrompt.usesRemaining} / 2</span>
-                            </div>
-                        )}
-
-                        <div className="text-[#f8fafc] font-extrabold tracking-wide" style={{ fontSize: U(17), marginTop: U(10), lineHeight: 1.4 }}>
-                            {skipCapturePrompt.message || "This move skips a capture. The token that could have captured will go back to base. Continue anyway?"}
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row gap-3 justify-center items-stretch" style={{ marginTop: U(20) }}>
-                            {skipCapturePrompt.requireAd ? (
-                                <button
-                                    type="button"
-                                    onClick={() => store.resolvePenaltySave('save_ad')}
-                                    className="btn-cta-orange flex-1 rounded-2xl cursor-pointer flex items-center justify-center transition-all"
-                                    style={{ padding: `${U(12)} ${U(18)}`, fontSize: U(16) }}
-                                >
-                                    🎬 Watch Ad &amp; Save Yourself
-                                </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => store.resolvePenaltySave('back')}
-                                    className="btn-sec-blue flex-1 rounded-2xl cursor-pointer flex items-center justify-center transition-all"
-                                    style={{ padding: `${U(12)} ${U(20)}`, fontSize: U(18) }}
-                                >
-                                    ↩️ Go back
-                                </button>
-                            )}
-
-                            <button
-                                type="button"
-                                onClick={() => store.resolvePenaltySave('continue')}
-                                className="flex-1 rounded-2xl bg-gradient-to-r from-[#ff1e42] to-[#FC734D] hover:brightness-110 active:scale-95 text-white font-black shadow-[0_0_20px_rgba(255,30,66,0.4)] cursor-pointer flex items-center justify-center transition-all"
-                                style={{ padding: `${U(12)} ${U(18)}`, fontSize: U(16) }}
-                            >
-                                {skipCapturePrompt.requireAd ? '⚠️ Accept Penalty' : '⚠️ Continue'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* "Gul or Pass?" Prompt */}
-            {gulPrompt && !modal && (
-                <div
-                    className="fixed inset-0 z-45 flex items-center justify-center bg-[#02070A]/78 backdrop-blur-sm p-4 select-none"
-                >
-                    <div
-                        className="frost-box pop relative z-10 w-full rounded-3xl border-4 text-center shadow-[0_0_65px_rgba(255,183,3,0.45)] select-none"
-                        style={{
-                            maxWidth: U(540),
-                            padding: `${U(22)} ${U(26)}`,
-                            borderColor: '#ffb703',
-                        }}
-                    >
-                        <div className="flex items-center justify-center gap-2 font-black text-[#ffb703] drop-shadow-[0_0_12px_rgba(255,183,3,0.75)]" style={{ fontSize: U(32) }}>
-                            <span>🏰</span>
-                            <span>GUL OR PASS?</span>
-                            <span>🏰</span>
-                        </div>
-                        
-                        <div className="text-[#f8fafc] font-extrabold tracking-wide" style={{ fontSize: U(20), marginTop: U(10) }}>
-                            Exact roll to enter the Centre (Gul)!
-                        </div>
-
-                        <div className="text-slate-300 font-medium" style={{ fontSize: U(15), marginTop: U(6) }}>
-                            Enter the centre to complete this pawn and earn an extra turn, or pass to stay on the path.
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row gap-3 justify-center items-stretch" style={{ marginTop: U(18) }}>
-                            <button
-                                onClick={() => store.confirmGulChoice('gul')}
-                                className="btn-cta-orange flex-1 rounded-2xl cursor-pointer flex flex-col items-center justify-center transition-all"
-                                style={{ padding: `${U(12)} ${U(20)}` }}
-                            >
-                                <span className="flex items-center gap-1.5" style={{ fontSize: U(20) }}>
-                                    <span>🏆</span> GUL (ENTER)
-                                </span>
-                                <span className="text-xs font-bold text-[#02070A] tracking-normal opacity-90">
-                                    +1 Extra Turn & Home
-                                </span>
-                            </button>
-
-                            <button
-                                onClick={() => store.confirmGulChoice('pass')}
-                                className="btn-sec-blue flex-1 rounded-2xl border-2 border-[#0297DE]/60 cursor-pointer flex flex-col items-center justify-center transition-all"
-                                style={{ padding: `${U(12)} ${U(20)}` }}
-                            >
-                                <span className="flex items-center gap-1.5" style={{ fontSize: U(20) }}>
-                                    <span>🛑</span> PASS
-                                </span>
-                                <span className="text-xs font-semibold text-slate-300 tracking-normal opacity-85">
-                                    Pass turn (stay on path)
-                                </span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* 1x per-Match Save Token Prompt (Local / VS Bot Only) */}
-            {!isMultiplayer && saveTokenPrompt && !modal && (
-                <div className="fixed inset-0 z-55 flex items-center justify-center bg-[#02070A]/80 backdrop-blur-sm p-4 select-none">
-                    <div
-                        className="frost-box pop relative z-10 w-full rounded-3xl border-3 !border-[#00ff66]/75 text-center shadow-[0_0_55px_rgba(0,255,102,0.3)]"
-                        style={{ maxWidth: U(480), padding: `${U(20)} ${U(22)}` }}
-                    >
-                        <div className="text-3xl mb-1">🛡️</div>
-                        <div className="font-black text-[#00ff66] text-lg sm:text-xl tracking-wide">
-                            SAVE YOUR TOKEN!
-                        </div>
-                        <p className="text-[#f8fafc] text-xs sm:text-sm font-semibold mt-1.5 leading-relaxed">
-                            <span className="font-black text-[#FC734D]">{nm(saveTokenPrompt.attackerSeat)}</span> is about to capture{' '}
-                            <span className="font-black text-[#38bdf8]">{nm(saveTokenPrompt.seat)}</span>&apos;s token! Watch a Rewarded Ad to save it once this match.
-                        </p>
-                        <div className="mt-2 text-[11px] font-mono font-bold text-[#ffb703]">
-                            Auto-capture in {saveSecLeft}s
-                        </div>
-                        <div className="flex flex-col sm:flex-row gap-2.5 mt-4">
-                            <button
-                                type="button"
-                                onClick={() => store.watchSaveTokenAd()}
-                                className="btn-cta-orange flex-1 rounded-2xl cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
-                            >
-                                🎬 Save Token (Watch Ad)
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => store.resolveSaveToken('capture')}
-                                className="btn-sec-blue flex-1 rounded-2xl cursor-pointer py-2.5 px-4 text-xs sm:text-sm"
-                            >
-                                Accept Capture
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Local / VS Bot Pause Overlay (Resume plays Interstitial Ad respecting 35s grace period) */}
-            {!isMultiplayer && paused && pauseReason === 'manual' && !modal && (
-                <div className="fixed inset-0 z-55 flex items-center justify-center bg-[#02070A]/85 backdrop-blur-md p-4 select-none">
-                    <div
-                        className="frost-box pop relative z-10 w-full rounded-3xl text-center"
-                        style={{ maxWidth: U(420), padding: `${U(24)} ${U(24)}` }}
-                    >
-                        <div className="text-4xl mb-2">⏸️</div>
-                        <div className="font-black text-[#f8fafc] text-xl sm:text-2xl tracking-wide">
-                            GAME <span className="text-[#FC734D]">PAUSED</span>
-                        </div>
-                        <p className="text-slate-300 text-xs sm:text-sm mt-1.5">
-                            Turn timer and board animations are paused.
-                        </p>
-                        <div className="flex flex-col gap-2.5 mt-5">
-                            <button
-                                type="button"
-                                onClick={() => store.resumeLocalMatch()}
-                                className="btn-cta-orange w-full rounded-2xl py-3 px-4 text-sm cursor-pointer"
-                            >
-                                ▶ Resume Match
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => store.patch({ modal: 'settings' })}
-                                className="btn-sec-blue w-full rounded-2xl py-2.5 px-4 text-xs cursor-pointer"
-                            >
-                                ⚙️ Settings
-                            </button>
-                        </div>
-                    </div>
-                </div>
             )}
 
             {/* Dedicated Winner Celebration & All-4-Players Percentage Overlay */}

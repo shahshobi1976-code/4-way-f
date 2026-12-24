@@ -9,28 +9,40 @@ export function Modal({
     children,
     wide,
     slim,
+    zClassName = 'z-40',
+    maxWidthOverride,
+    titleFontPx,
+    closeSizePx,
 }: {
     title: string;
     onClose: () => void;
     children: ReactNode;
     wide?: boolean;
     slim?: boolean;
+    zClassName?: string;
+    maxWidthOverride?: string;
+    titleFontPx?: number;
+    closeSizePx?: number;
 }) {
     return (
         <div
-            className="absolute inset-0 z-40 flex items-center justify-center bg-[#02070A]/85 p-1.5 sm:p-3 overflow-hidden backdrop-blur-sm"
+            className={`absolute inset-0 ${zClassName} flex items-center justify-center bg-[#02070A]/85 p-1.5 sm:p-3 overflow-hidden backdrop-blur-sm`}
             onPointerDown={(e) => {
                 if (e.target === e.currentTarget) onClose();
             }}
         >
             <div
-                className="pop frost-box flex max-h-[96vh] max-h-[96dvh] w-full flex-col overflow-hidden rounded-2xl border border-[#0297DE]/55 shadow-[0_0_36px_rgba(2,151,222,0.25)]"
+                className={`pop frost-box flex w-full flex-col overflow-hidden rounded-2xl border border-[#0297DE]/55 shadow-[0_0_36px_rgba(2,151,222,0.25)] ${
+                    maxWidthOverride ? 'max-h-[92vh] max-h-[92dvh]' : 'max-h-[96vh] max-h-[96dvh]'
+                }`}
                 style={{
-                    maxWidth: slim
-                        ? 'min(96vw, 480px)'
-                        : wide
-                        ? 'min(98vw, 760px)'
-                        : 'min(96vw, 580px)',
+                    maxWidth:
+                        maxWidthOverride ??
+                        (slim
+                            ? 'min(96vw, 480px)'
+                            : wide
+                            ? 'min(98vw, 760px)'
+                            : 'min(96vw, 580px)'),
                 }}
             >
                 {/* Slim Header Bar with explicit Back Button + Title + Close Button */}
@@ -38,18 +50,31 @@ export function Modal({
                     <button
                         onClick={onClose}
                         className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#081f30] hover:bg-[#0297DE]/25 border border-[#0297DE]/40 text-[#38bdf8] hover:text-[#f8fafc] font-extrabold text-xs transition-colors shrink-0 cursor-pointer"
+                        style={
+                            closeSizePx
+                                ? { minHeight: `${closeSizePx}px`, fontSize: `${Math.max(12, Math.round((titleFontPx ?? 14) * 0.8))}px` }
+                                : undefined
+                        }
                         title="Return to Main Menu"
                         aria-label="Back to Main Menu"
                     >
                         <span>←</span>
                         <span className="hidden xs:inline sm:inline">Main Menu</span>
                     </button>
-                    <h2 className="font-extrabold tracking-wide text-[#f8fafc] text-center truncate text-xs sm:text-sm flex-1">
+                    <h2
+                        className="font-extrabold tracking-wide text-[#f8fafc] text-center truncate text-xs sm:text-sm flex-1"
+                        style={titleFontPx ? { fontSize: `${titleFontPx}px`, lineHeight: 1.25 } : undefined}
+                    >
                         {title}
                     </h2>
                     <button
                         onClick={onClose}
                         className="rounded-full bg-[#081f30] hover:bg-[#FC734D] hover:text-[#02070A] border border-[#0297DE]/40 font-bold text-[#f8fafc] transition-colors flex items-center justify-center shrink-0 cursor-pointer w-7 h-7 text-xs"
+                        style={
+                            closeSizePx
+                                ? { width: `${closeSizePx}px`, height: `${closeSizePx}px`, fontSize: `${Math.max(12, Math.round((titleFontPx ?? 14) * 0.85))}px` }
+                                : undefined
+                        }
                         aria-label="Close"
                     >
                         ✕

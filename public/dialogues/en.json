@@ -54,7 +54,7 @@
     { "text": "Nothing personal, {n}, the board demanded a clip." },
     { "text": "Clean snipe! Enjoy the free trip home, {n}." },
     { "text": "Should have parked on a star, just saying." },
-    { "text": "Boom! Knocked that pawn straight into orbit." },
+    { "text": "Boom! Knocked that token straight into orbit." },
     { "text": "Sorry not sorry, I needed that capture bonus." },
     { "text": "You left the door wide open—easy takedown." },
     { "text": "Sent straight back to spawn! Better luck next lap." }
@@ -138,7 +138,7 @@
     { "text": "This board is pure chaos right now, grab the popcorn." },
     { "text": "Wait, are we seriously letting the leader walk free?" },
     { "text": "Zero truce on this table—everybody is a target." },
-    { "text": "Keep leaving pawns exposed and watch what happens." },
+    { "text": "Keep leaving tokens exposed and watch what happens." },
     { "text": "The tension in this match is actually insane right now." },
     { "text": "One lucky roll and this whole board flips upside down." },
     { "text": "Somebody stop the leader before it is too late!" }

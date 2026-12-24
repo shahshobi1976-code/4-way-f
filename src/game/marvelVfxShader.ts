@@ -1,4 +1,4 @@
-// Custom WebGL GLSL shader engine & 3D-cinematic Canvas2D fallback for Marvel Hero Victory Celebrations.
+// Custom WebGL GLSL shader engine & 3D-cinematic Canvas2D fallback for Cosmic Guardian Victory Celebrations.
 import { MARVEL_HERO_KINDS, type MarvelHeroKind } from './marvelTokens';
 
 export interface MarvelCameraShake {
@@ -14,9 +14,9 @@ export function getMarvelHeroShaderIndex(kind: MarvelHeroKind): number {
 }
 
 /**
- * Computes synchronized 3D cinematic camera shake & impact pulse for Marvel hero victories.
- * Hulk triggers heavy periodic seismic ground slams; Thor triggers Bifrost lightning thunderclaps;
- * Iron Man / others pulse on initial superhero burst and periodic shockwaves.
+ * Computes synchronized 3D cinematic camera shake & impact pulse for Cosmic Guardian victories.
+ * Jade Colossus triggers heavy periodic seismic ground slams; Storm Titan triggers lightning thunderclaps;
+ * Sky Blazer / Cyber Fang / Aegis Knight pulse on initial guardian burst and periodic shockwaves.
  */
 export function computeMarvelVictoryCameraShake(
     kind: MarvelHeroKind,
@@ -200,10 +200,10 @@ void main() {
     int hid = int(floor(u_heroIdx + 0.5));
 
     if (hid == 0) {
-        // IRON MAN: Thruster Repulsor Flares & Stark 3D Hologram Rings
+        // SKY BLAZER: Thruster Ion Flares & 3D Hologram Rings
         float anamorphic = exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 1.8) * (0.65 + 0.35 * sin(u_time * 16.0));
         float flareCore = exp(-r * 5.5);
-        // Twin repulsor plasma cones shooting from left & right hands
+        // Twin plasma cones shooting from left & right hands
         vec2 pL = p - vec2(-0.32, 0.02);
         vec2 pR = p - vec2(0.32, 0.02);
         float coneL = exp(-abs(pL.y) * 18.0 / max(0.08, -pL.x + 0.1)) * step(pL.x, 0.05) * (0.6 + 0.4 * fbm(pL * 12.0 + u_time * 9.0));
@@ -219,10 +219,10 @@ void main() {
         col += gold * (hudRing2 * 0.65 + flareCore * 0.25);
         col += vec3(1.0) * (exp(-r * 11.0) * 0.65 + anamorphic * 0.55);
     } else if (hid == 2) {
-        // THOR: Mjolnir Arc Lightning & Bifrost Storm
+        // STORM TITAN: Hammer Arc Lightning & Skybridge Storm
         float storm = fbm(p * 3.2 + vec2(u_time * 0.9, -u_time * 0.6));
         col += vec3(0.05, 0.22, 0.42) * storm * exp(-r * 0.8) * 0.7;
-        // 5 high-voltage branching electric arcs radiating from Mjolnir
+        // 5 high-voltage branching electric arcs radiating from Storm Hammer
         for (int b = 0; b < 5; b++) {
             float fb = float(b);
             float baseAng = fb * 1.2566 + floor(u_time * 8.0 + fb) * 0.75;
@@ -235,13 +235,13 @@ void main() {
             col += vec3(0.35, 0.92, 1.0) * bolt * (0.9 + u_impact * 0.8);
             col += vec3(1.0) * exp(-abs(distSide - zig) * 140.0) * smoothstep(0.0, 0.06, proj) * exp(-proj * 1.4);
         }
-        // 3D Bifrost Rune Ring on ground plane
+        // 3D Celestial Rune Ring on ground plane
         float fR = length(floorUV - vec2(0.0, 1.35));
         float bifrost = smoothstep(0.08, 0.0, abs(fR - 0.95)) * floorFade;
         vec3 rainbow = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + atan(floorUV.y - 1.35, floorUV.x) * 2.0 + u_time * 3.0);
         col += mix(vec3(0.4, 0.95, 1.0), rainbow, 0.45) * bifrost * 1.15;
     } else if (hid == 3) {
-        // HULK: Screen-Shaking Seismic Impact Crater Waves & Molten Gamma Fissures
+        // JADE COLOSSUS: Screen-Shaking Seismic Impact Crater Waves & Molten Energy Fissures
         vec2 craterUV = (floorUV - vec2(0.0, 1.25)) * 2.1;
         float vEdge = voronoiEdge(craterUV);
         float cR = length(floorUV - vec2(0.0, 1.25));
@@ -251,7 +251,7 @@ void main() {
         float wave2 = fract(u_time * 0.8 + 0.5);
         float ring1 = exp(-abs(r - wave1 * 1.1) * 26.0) * (1.0 - wave1);
         float ring2 = exp(-abs(cR - wave2 * 2.4) * 10.0) * (1.0 - wave2) * floorFade;
-        // Rising gamma dust & energy particles
+        // Rising emerald dust & energy particles
         float dust = pow(fbm(vec2(p.x * 5.0, p.y * 5.0 - u_time * 2.2)), 3.0) * exp(-r * 1.1);
 
         vec3 gammaGreen = vec3(0.22, 1.0, 0.42);
@@ -259,7 +259,7 @@ void main() {
         col += gammaGreen * (crackGlow * (1.25 + u_impact * 1.1) + (ring1 + ring2) * 0.95 + dust * 0.85);
         col += hotCore * exp(-vEdge * 42.0) * exp(-cR * 0.6) * floorFade * (0.9 + u_impact);
     } else if (hid == 4) {
-        // SPIDER-MAN: 3D Multiverse Web-Portal & Chromatic Halftone Pulse
+        // NEON ACROBAT: 3D Dimensional Grapple-Portal & Chromatic Halftone Pulse
         float spinAng = ang + u_time * 0.65;
         float spokes = exp(-abs(sin(spinAng * 6.0)) * 22.0) * exp(-r * 0.9);
         float spiral = exp(-abs(sin(r * 22.0 - u_time * 5.0 + sin(spinAng * 6.0) * 0.4)) * 9.0) * exp(-r * 1.1);
@@ -267,7 +267,7 @@ void main() {
         col += vec3(1.0, 0.22, 0.28) * (portal * 0.95 + spiral * 0.55);
         col += vec3(0.25, 0.85, 1.0) * (spokes * 0.8 + exp(-abs(r - 0.56) * 24.0) * 0.65);
     } else if (hid == 7 || hid == 8) {
-        // DOCTOR STRANGE (7) / SCARLET WITCH (8): Rotating Eldritch Mandala / Chaos Reality Hex
+        // ASTRAL SAGE (7) / STARLIGHT MYSTIC (8): Rotating Arcane Mandala / Starlight Hex
         bool isStrange = (hid == 7);
         vec3 mainCol = isStrange ? vec3(1.0, 0.75, 0.18) : vec3(0.98, 0.16, 0.38);
         vec3 secCol = isStrange ? vec3(0.25, 0.95, 0.52) : vec3(1.0, 0.52, 0.72);
@@ -282,7 +282,7 @@ void main() {
         col += mainCol * (sq1 + sq2 + ring * 0.85 + chaosWarp * exp(-r * 1.2) * (isStrange ? 0.35 : 0.9));
         col += secCol * (exp(-r * 6.0) * 0.55);
     } else if (hid == 5 || hid == 9) {
-        // BLACK PANTHER (5) / WOLVERINE (9): Kinetic Hex Wave & Triple Claw Slash Beams
+        // NIGHT JAGUAR (5) / CYBER FANG (9): Kinetic Hex Wave & Triple Slash Beams
         bool isPanther = (hid == 5);
         vec3 slashCol = isPanther ? vec3(0.75, 0.45, 1.0) : vec3(1.0, 0.82, 0.22);
         float hex = smoothstep(0.04, 0.0, abs(hexLattice(p * 4.5) - 0.45)) * exp(-abs(r - fract(u_time * 0.7) * 1.2) * 8.0);
@@ -293,7 +293,7 @@ void main() {
             col += mix(slashCol, vec3(1.0), 0.55) * slash * (0.85 + u_impact * 0.6);
         }
     } else {
-        // CAPTAIN AMERICA (1) / BLACK WIDOW (6): Concentric Kinetic Shockwaves & Stinger Flares
+        // AEGIS KNIGHT (1) / CRIMSON AGENT (6): Concentric Kinetic Shockwaves & Energy Flares
         float w1 = fract(u_time * 0.9);
         float w2 = fract(u_time * 0.9 + 0.45);
         float r1 = exp(-abs(r - w1 * 1.15) * 24.0) * (1.0 - w1);

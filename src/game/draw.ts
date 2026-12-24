@@ -484,7 +484,7 @@ export const BG_NAMES = [
     'Neon',
     'Desert',
     'Ice',
-    // 5-Way Ludo (Ludo Emperor) Table Arenas
+    // 4-Way Ludo (Ludo Dethroned 3D) Table Arenas
     'Classic Dark',
     'LED Display Arena',
     'Luxury Wood Table',
@@ -504,7 +504,7 @@ export const BG_BASE = [
     0x07040f,
     0xb98c4e,
     0xa9cde3,
-    // 5-Way Ludo (Ludo Emperor) base tones
+    // 4-Way Ludo (Ludo Dethroned 3D) base tones
     0x11151d,
     0x0a1226,
     0x1f120b,

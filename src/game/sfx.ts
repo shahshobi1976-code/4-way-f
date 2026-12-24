@@ -2,11 +2,20 @@ import { store } from '../state/store';
 import { bus } from './bus';
 import { removeHahahaOnly } from './banter';
 import { binaryPayloadToAudioUrl, binaryPayloadToUint8Array, revokeAudioUrl } from './audioCapture';
+import { isDemo, isDemoTtsAllowed } from './demoMode';
+import {
+    playPreRecordedAiDialogue,
+    registerCoachAudioGraphProvider,
+    type CoachVoiceSlot,
+} from './coachVoice';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let voiceCompressor: DynamicsCompressorNode | null = null;
 let voiceGain: GainNode | null = null;
+let recordDest: MediaStreamAudioDestinationNode | null = null;
+let recordKeepaliveCleanup: (() => void) | null = null;
+const attachedMediaEls = new WeakSet<HTMLMediaElement>();
 
 export function audio(): { c: AudioContext; out: GainNode } | null {
     try {
@@ -25,6 +34,153 @@ export function audio(): { c: AudioContext; out: GainNode } | null {
         return { c: ctx, out: master! };
     } catch {
         return null;
+    }
+}
+
+registerCoachAudioGraphProvider(audio);
+
+/**
+ * Returns a MediaStream carrying SFX, WebAudio/media music, and /api/tts audio from `master`,
+ * leaving speaker playback untouched and excluding human voice notes/whispers.
+ */
+export function getRecordingAudioStream(): MediaStream | null {
+    const a = audio();
+    if (!a) return null;
+    try {
+        if (typeof a.c.createMediaStreamDestination !== 'function') return null;
+        if (!recordDest) {
+            recordDest = a.c.createMediaStreamDestination();
+            a.out.connect(recordDest);
+        }
+        return recordDest.stream;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Ensures the shared AudioContext is resumed before MediaRecorder starts.
+ */
+export async function ensureAudioContextRunning(timeoutMs = 200): Promise<void> {
+    const a = audio();
+    if (!a) return;
+    if (a.c.state === 'running') return;
+    try {
+        await Promise.race([
+            a.c.resume().catch(() => {}),
+            new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
+        ]);
+    } catch {
+        // ignore
+    }
+}
+
+/**
+ * Connects a silent (gain 0) source directly to `recordDest` (never to speakers/`master`)
+ * and keeps `AudioContext` resumed while recording so `MediaStreamAudioDestinationNode`
+ * outputs continuous audio frames with no timestamp gaps during silent intervals.
+ * Returns a cleanup callback that stops and disconnects the keepalive nodes.
+ */
+export function startRecordingAudioKeepalive(): (() => void) | null {
+    stopRecordingAudioKeepalive();
+    const stream = getRecordingAudioStream();
+    if (!stream || !ctx || !recordDest) return null;
+
+    const c = ctx;
+    const dest = recordDest;
+
+    const onStateChange = () => {
+        const st = c.state as string;
+        if (st === 'suspended' || st === 'interrupted') {
+            void c.resume().catch(() => {});
+        }
+    };
+    if (typeof c.addEventListener === 'function') {
+        c.addEventListener('statechange', onStateChange);
+    }
+    onStateChange();
+
+    let osc: OscillatorNode | null = null;
+    let silentGain: GainNode | null = null;
+    let constSrc: AudioScheduledSourceNode | null = null;
+
+    try {
+        if (typeof c.createOscillator === 'function' && typeof c.createGain === 'function') {
+            osc = c.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.value = 1;
+            silentGain = c.createGain();
+            silentGain.gain.value = 0;
+            osc.connect(silentGain);
+            silentGain.connect(dest);
+            osc.start();
+        } else if (typeof (c as any).createConstantSource === 'function') {
+            const cs = (c as any).createConstantSource();
+            cs.offset.value = 0;
+            cs.connect(dest);
+            cs.start();
+            constSrc = cs;
+        }
+    } catch {
+        // Keep the statechange resume guard active even if keepalive node creation throws
+    }
+
+    const resumeTimer = window.setInterval(onStateChange, 400);
+
+    let cleaned = false;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        window.clearInterval(resumeTimer);
+        if (recordKeepaliveCleanup === cleanup) {
+            recordKeepaliveCleanup = null;
+        }
+        if (typeof c.removeEventListener === 'function') {
+            c.removeEventListener('statechange', onStateChange);
+        }
+        if (osc) {
+            try { osc.stop(); } catch {}
+            try { osc.disconnect(); } catch {}
+            osc = null;
+        }
+        if (silentGain) {
+            try { silentGain.disconnect(); } catch {}
+            silentGain = null;
+        }
+        if (constSrc) {
+            try { constSrc.stop(); } catch {}
+            try { constSrc.disconnect(); } catch {}
+            constSrc = null;
+        }
+    };
+
+    recordKeepaliveCleanup = cleanup;
+    return cleanup;
+}
+
+export function stopRecordingAudioKeepalive(): void {
+    if (recordKeepaliveCleanup) {
+        recordKeepaliveCleanup();
+        recordKeepaliveCleanup = null;
+    }
+}
+
+/**
+ * Safely routes a same-origin/blob HTMLMediaElement through `master` once so players hear it
+ * normally via `ctx.destination` and recordings capture it via `recordDest`.
+ */
+export function connectMediaElementToMaster(el: HTMLMediaElement | null | undefined): boolean {
+    if (!el) return false;
+    if (attachedMediaEls.has(el)) return true;
+    const a = audio();
+    if (!a || typeof a.c.createMediaElementSource !== 'function') return false;
+    try {
+        const src = a.c.createMediaElementSource(el);
+        src.connect(a.out);
+        attachedMediaEls.add(el);
+        return true;
+    } catch {
+        return false;
     }
 }
 
@@ -863,6 +1019,10 @@ export interface SpeakOpts {
     gender?: 'male' | 'female';
     slow?: boolean;
     cancelCurrent?: boolean;
+    /** Optional stable line ID for pre-recorded /coach-audio/<lang>/<voice>/<clipId>.mp3 lookup. */
+    clipId?: string;
+    /** Optional explicit voice slot override (defaults to AI_PERSONA_VOICE_MAP[player]). */
+    voiceOverride?: CoachVoiceSlot;
 }
 
 function clean(text: string, lang: string): string {
@@ -878,12 +1038,18 @@ const TTS_LANG: Record<string, string> = {
 
 let activeNeuralAbort: AbortController | null = null;
 let activeNeuralAudio: HTMLAudioElement | null = null;
+let activeNeuralBufferSrc: AudioBufferSourceNode | null = null;
 let activeNeuralResolve: (() => void) | null = null;
 
 function stopActiveNeuralTts() {
     if (activeNeuralAbort) {
         try { activeNeuralAbort.abort(); } catch {}
         activeNeuralAbort = null;
+    }
+    if (activeNeuralBufferSrc) {
+        try { activeNeuralBufferSrc.stop(); } catch {}
+        try { activeNeuralBufferSrc.disconnect(); } catch {}
+        activeNeuralBufferSrc = null;
     }
     if (activeNeuralAudio) {
         try {
@@ -906,7 +1072,7 @@ async function playNeuralApiTts(
     player: number,
     slow?: boolean,
 ): Promise<boolean> {
-    if (typeof window === 'undefined' || typeof Audio === 'undefined' || typeof fetch === 'undefined') {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') {
         return false;
     }
     stopActiveNeuralTts();
@@ -921,17 +1087,17 @@ async function playNeuralApiTts(
         try { abortCtrl?.abort(); } catch {}
     }, 9000);
 
-    let objUrl = '';
+    let audioBytes: ArrayBuffer;
+    let contentType = 'audio/mpeg';
     try {
         const resp = await fetch(url, abortCtrl ? { signal: abortCtrl.signal } : undefined);
         window.clearTimeout(fetchTimer);
         if (!resp.ok) return false;
         const ct = (resp.headers.get('content-type') || '').toLowerCase();
         if (!ct.includes('audio/')) return false;
-        const blob = await resp.blob();
-        if (!blob || blob.size < 64) return false;
-        if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
-        objUrl = URL.createObjectURL(blob);
+        contentType = ct;
+        audioBytes = await resp.arrayBuffer();
+        if (!audioBytes || audioBytes.byteLength < 64) return false;
     } catch {
         window.clearTimeout(fetchTimer);
         return false;
@@ -939,10 +1105,55 @@ async function playNeuralApiTts(
         if (activeNeuralAbort === abortCtrl) activeNeuralAbort = null;
     }
 
+    // Primary WebAudio path: routes through `master` -> speakers AND recording MediaStreamAudioDestinationNode
+    const a = audio();
+    if (a) {
+        try {
+            if (a.c.state === 'suspended' || (a.c.state as string) === 'interrupted') {
+                await a.c.resume().catch(() => {});
+            }
+            const decoded = await a.c.decodeAudioData(audioBytes.slice(0));
+            return await new Promise<boolean>((resolve) => {
+                const src = a.c.createBufferSource();
+                src.buffer = decoded;
+                src.playbackRate.value = slow ? 0.92 : 1.0;
+                const g = a.c.createGain();
+                g.gain.value = 1;
+                src.connect(g).connect(a.out);
+                activeNeuralBufferSrc = src;
+
+                let settled = false;
+                const finish = (ok: boolean) => {
+                    if (settled) return;
+                    settled = true;
+                    window.clearTimeout(guard);
+                    if (activeNeuralBufferSrc === src) activeNeuralBufferSrc = null;
+                    if (activeNeuralResolve) activeNeuralResolve = null;
+                    try { src.disconnect(); } catch {}
+                    try { g.disconnect(); } catch {}
+                    resolve(ok);
+                };
+                activeNeuralResolve = () => finish(false);
+                const maxMs = Math.min(18000, Math.max(4000, Math.ceil((decoded.duration * 1000) / src.playbackRate.value) + 1500));
+                const guard = window.setTimeout(() => finish(true), maxMs);
+                src.onended = () => finish(true);
+                src.start(0);
+            });
+        } catch {
+            // Fall through to HTMLAudioElement path if decodeAudioData fails
+        }
+    }
+
+    if (typeof Audio === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+        return false;
+    }
+    const objUrl = URL.createObjectURL(new Blob([audioBytes], { type: contentType }));
+
     return new Promise<boolean>((resolve) => {
         const au = new Audio(objUrl);
         au.playbackRate = slow ? 0.92 : 1.0;
         au.volume = 1;
+        connectMediaElementToMaster(au);
         activeNeuralAudio = au;
         let settled = false;
         const finish = (ok: boolean) => {
@@ -951,9 +1162,7 @@ async function playNeuralApiTts(
             window.clearTimeout(guard);
             if (activeNeuralAudio === au) activeNeuralAudio = null;
             if (activeNeuralResolve) activeNeuralResolve = null;
-            if (objUrl) {
-                try { URL.revokeObjectURL(objUrl); } catch {}
-            }
+            try { URL.revokeObjectURL(objUrl); } catch {}
             resolve(ok);
         };
         activeNeuralResolve = () => finish(false);
@@ -1015,6 +1224,20 @@ async function rawSpeak(o: SpeakOpts): Promise<void> {
     if (o.cancelCurrent) {
         stopActiveNeuralTts();
         try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+    }
+
+    // 0. Pre-recorded static AI dialogue file (/coach-audio/<lang>/<voice>/<lineId>.mp3) if present & hash matches.
+    // Falls through silently to existing behavior when missing or stale.
+    if (o.clipId && (!isDemo() || isDemoTtsAllowed())) {
+        const prePlayed = await playPreRecordedAiDialogue({
+            lang: o.lang,
+            seatIdx: o.player,
+            lineId: o.clipId,
+            expectedText: primaryText,
+            voiceOverride: o.voiceOverride,
+            slow: o.slow,
+        });
+        if (prePlayed) return;
     }
 
     // 1. Primary path: Human Neural Male & Female voices via /api/tts
@@ -1206,7 +1429,7 @@ function setHumanPlayingDelta(delta: number) {
     }
 }
 
-function ensureVoiceBus(c: AudioContext, out: GainNode): GainNode {
+function ensureVoiceBus(c: AudioContext, _out: GainNode): GainNode {
     if (!voiceCompressor || !voiceGain) {
         voiceCompressor = c.createDynamicsCompressor();
         voiceCompressor.threshold.value = -18;
@@ -1218,7 +1441,8 @@ function ensureVoiceBus(c: AudioContext, out: GainNode): GainNode {
         voiceGain = c.createGain();
         voiceGain.gain.value = 1.25;
         voiceCompressor.connect(voiceGain);
-        voiceGain.connect(out);
+        // Connect straight to hardware destination (bypassing `master`) so voice notes/whispers are never recorded
+        voiceGain.connect(c.destination);
     }
     return voiceCompressor as unknown as GainNode;
 }
@@ -1375,6 +1599,7 @@ export function registerSeatMuteChecker(fn: ((seatIdx: number) => boolean) | nul
 export function speak(o: SpeakOpts): Promise<void> {
     return new Promise<void>((resolve) => {
         if (
+            (isDemo() && !isDemoTtsAllowed()) ||
             typeof window === 'undefined' ||
             store.get().settings.aiMute ||
             store.get().mutedSeats.includes(o.player) ||
@@ -1893,7 +2118,7 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebr
 
     switch (kind) {
         case 'hero_iron':
-            // Low repulsor thruster hum (weighty turbine glide during flight, big fanfare on hero actions)
+            // Low thruster hum (weighty turbine glide during flight, big fanfare on guardian actions)
             tone(mode === 'step' ? 195 : 280, mode === 'step' ? 320 : 1240, 0, mode === 'step' ? 0.11 : 0.26, 'sawtooth', 0.16);
             playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.09 : 0.24, 'bandpass', 900, 2200, 2.2, 0.18 * v);
             if (isBig) {
@@ -1905,7 +2130,7 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebr
             }
             break;
         case 'hero_cap':
-            // Vibranium shield air-whoosh + metallic clang
+            // Aegis shield air-whoosh + metallic clang
             playFilteredNoiseBurst(c, out, t0, 0.08, 'bandpass', 1200, 2400, 2.0, 0.2 * v);
             clack(c, out, t0 + 0.015, 0.26 * v, 1450);
             if (isBig) {
@@ -1918,7 +2143,7 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebr
             }
             break;
         case 'hero_thor':
-            // Deep Bifrost thunder rumble + storm crackle
+            // Deep storm thunder rumble + arc crackle
             tone(96, 32, 0, mode === 'step' ? 0.13 : 0.42, 'sawtooth', 0.26);
             playFilteredNoiseBurst(c, out, t0 + 0.02, mode === 'step' ? 0.09 : 0.32, 'lowpass', 1800, 240, 1.4, 0.3 * v);
             if (isBig) {
@@ -1942,7 +2167,7 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebr
             }
             break;
         case 'hero_spidey':
-            // Crisp THWIP web-shoot snap
+            // Crisp grapple-line snap
             playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.06 : 0.12, 'bandpass', 2200, 4800, 3.4, 0.28 * v);
             tone(380, 920, 0, 0.07, 'triangle', 0.15);
             if (isBig) {
@@ -1954,7 +2179,7 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebr
             }
             break;
         case 'hero_panther':
-            // Kinetic Vibranium claw swipe + Wakandan talking drum
+            // Kinetic claw swipe + tribal drum
             playFilteredNoiseBurst(c, out, t0, mode === 'step' ? 0.07 : 0.15, 'highpass', 2600, 5800, 2.5, 0.22 * v);
             tone(175, 115, 0.01, 0.11, 'sine', 0.22);
             if (isBig) {
@@ -1967,7 +2192,7 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebr
             }
             break;
         case 'hero_widow':
-            // Tight Widow's Bite electric snap + boot step
+            // Tight electric pulse snap + boot step
             playFilteredNoiseBurst(c, out, t0, 0.055, 'bandpass', 2600, 4400, 3.2, 0.22 * v);
             clack(c, out, t0 + 0.01, 0.18 * v, 1900);
             if (isBig) {
@@ -1980,7 +2205,7 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebr
             }
             break;
         case 'hero_strange':
-            // Warm deep Eldritch mystic resonance
+            // Warm deep astral mystic resonance
             tone(261.63, 258, 0, mode === 'step' ? 0.14 : 0.24, 'sine', 0.2);
             if (isBig) {
                 tone(392.0, 392.0, 0.06, 0.26, 'triangle', 0.16);
@@ -1993,7 +2218,7 @@ function playMarvelHeroSfx(kind: MarvelHeroKind, mode: 'full' | 'step' | 'celebr
             }
             break;
         case 'hero_scarlet':
-            // Dark crimson Chaos hex sub-swell
+            // Crimson starlight magic sub-swell
             tone(145, 195, 0, mode === 'step' ? 0.12 : 0.34, 'sine', 0.28);
             if (isBig) {
                 tone(290, 210, 0.06, 0.32, 'triangle', 0.18);

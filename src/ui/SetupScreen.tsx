@@ -1,6 +1,6 @@
-import { store, useStore, DEFAULT_PLAYERS } from '../state/store';
+import { store, updatePrefs, useStore, DEFAULT_PLAYERS } from '../state/store';
 import { createEmptyGrudges } from '../game/rules';
-import { LANGS, tr, colorName } from '../i18n';
+import { LANGUAGE_OPTIONS, tr, colorName } from '../i18n';
 import { U } from './kit';
 import { multiplayerClient } from '../network/multiplayerClient';
 import { requestMicrophonePermission } from '../game/audioCapture';
@@ -101,9 +101,9 @@ export function SetupScreen() {
 
                     <div className="flex items-center gap-2">
                         <img
-                            src="/assets/aistudio/image_745468f3_92e66563.jpg"
+                            src="/assets/aistudio/image_2573a872.png"
                             alt="Logo"
-                            className="w-10 h-6 rounded-md object-cover border border-[#0297DE]/60 shadow"
+                            className="w-14 h-6 rounded-md object-cover object-center bg-[#02070A]/70 border border-[#0297DE]/55 px-1 shadow"
                         />
                         <h1 className="glow-title font-black text-[#f8fafc] text-xs sm:text-sm tracking-wide">
                             {T('setupTitle')} <span className="text-[#FC734D]">(Pass &amp; Play)</span>
@@ -204,12 +204,13 @@ export function SetupScreen() {
                                 <div className="flex items-center justify-between gap-1 bg-[#05121d] p-1.5 rounded-lg border border-[#0297DE]/25">
                                     <span className="text-[11px] font-bold text-[#94a3b8]">🌐 {T('language')}:</span>
                                     <select
+                                        aria-label={T('language')}
                                         value={lang}
-                                        onChange={(e) => store.patchSettings({ lang: e.target.value })}
+                                        onChange={(e) => updatePrefs({ language: e.target.value })}
                                         className="rounded border border-[#0297DE]/55 bg-[#02070A] text-[#f8fafc] px-1.5 py-0.5 text-[11px] font-bold outline-none cursor-pointer"
                                     >
-                                        {LANGS.map((l) => (
-                                            <option key={l.code} value={l.code}>
+                                        {LANGUAGE_OPTIONS.map((l) => (
+                                            <option key={l.code} value={l.code} className="bg-[#05121d] text-[#f8fafc]">
                                                 {l.label}
                                             </option>
                                         ))}
@@ -384,9 +385,9 @@ export function SetupScreen() {
             <div className="frost-box flex items-center justify-between w-full shrink-0 px-2 py-2 rounded-xl">
                 <div className="flex items-center gap-2.5">
                     <img
-                        src="/assets/aistudio/image_745468f3_92e66563.jpg"
+                        src="/assets/aistudio/image_2573a872.png"
                         alt="Logo"
-                        className="w-14 h-8 rounded-lg object-cover border-2 border-[#0297DE]/65 shadow"
+                        className="w-20 h-8 rounded-lg object-cover object-center bg-[#02070A]/70 border border-[#0297DE]/60 px-1 shadow"
                     />
                     <div className="flex flex-col justify-center">
                         <h1 className="glow-title font-black text-[#f8fafc] text-base sm:text-xl tracking-tight leading-tight">
@@ -457,12 +458,13 @@ export function SetupScreen() {
                 <div className="flex items-center justify-center gap-1 bg-[#05121d]/90 p-1 rounded-lg border border-[#0297DE]/30">
                     <span className="text-[10px] text-[#38bdf8] font-bold shrink-0">🌐</span>
                     <select
+                        aria-label={T('language')}
                         value={lang}
-                        onChange={(e) => store.patchSettings({ lang: e.target.value })}
+                        onChange={(e) => updatePrefs({ language: e.target.value })}
                         className="w-full bg-[#02070A] border border-[#0297DE]/40 text-[#f8fafc] rounded px-1 py-0.5 text-[10px] sm:text-xs font-bold outline-none cursor-pointer"
                     >
-                        {LANGS.map((l) => (
-                            <option key={l.code} value={l.code}>
+                        {LANGUAGE_OPTIONS.map((l) => (
+                            <option key={l.code} value={l.code} className="bg-[#05121d] text-[#f8fafc]">
                                 {l.label}
                             </option>
                         ))}

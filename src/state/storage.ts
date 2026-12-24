@@ -1,3 +1,5 @@
+import { isDemo } from '../game/demoMode';
+
 // Safe browser storage wrapper that never throws DOMException (SecurityError)
 // in sandboxed iframes or opaque origins, falling back seamlessly to in-memory storage.
 
@@ -17,6 +19,7 @@ export const safeStorage = {
         return memStorage.get(key) ?? null;
     },
     setItem(key: string, value: string): void {
+        if (isDemo()) return;
         try {
             if (typeof window !== 'undefined' && window.localStorage) {
                 window.localStorage.setItem(key, value);
@@ -27,6 +30,7 @@ export const safeStorage = {
         memStorage.set(key, value);
     },
     removeItem(key: string): void {
+        if (isDemo()) return;
         try {
             if (typeof window !== 'undefined' && window.localStorage) {
                 window.localStorage.removeItem(key);
@@ -52,6 +56,7 @@ export const safeSessionStorage = {
         return memSessionStorage.get(key) ?? null;
     },
     setItem(key: string, value: string): void {
+        if (isDemo()) return;
         try {
             if (typeof window !== 'undefined' && window.sessionStorage) {
                 window.sessionStorage.setItem(key, value);
@@ -62,6 +67,7 @@ export const safeSessionStorage = {
         memSessionStorage.set(key, value);
     },
     removeItem(key: string): void {
+        if (isDemo()) return;
         try {
             if (typeof window !== 'undefined' && window.sessionStorage) {
                 window.sessionStorage.removeItem(key);
