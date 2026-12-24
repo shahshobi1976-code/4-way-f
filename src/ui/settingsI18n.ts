@@ -505,7 +505,7 @@ const SETTINGS_PART1_TRANSLATIONS: Record<string, Dict> = {
         settingsTurnTimer: 'باری کا ٹائمر',
         settingsTimerOff: 'بند',
         settingsTimerSec: '{s}س',
-        settingsCaptureWarning: 'گوٹی مارنے کا انتباہ (لازمی اصول)',
+        settingsCaptureWarning: 'گوٹی پیٹنے کا انتباہ (لازمی اصول)',
         settingsCapWarnFirst3: 'نئے کھلاڑی (پہلے 3 میچ)',
         settingsCapWarnAlways: 'ہمیشہ چالو',
         settingsCapWarnOff: 'بند',
@@ -538,7 +538,7 @@ const SETTINGS_PART1_TRANSLATIONS: Record<string, Dict> = {
         settingsClearFeedbackKept:
             'ایپ، ہسٹری اور سیشن کا غیر AI ڈیٹا صاف کر دیا گیا۔ آپ کا تربیت یافتہ AI پروفائل اس آلے پر محفوظ ہے!',
         settingsTempPanelTitle: 'عارضی پینل (حصہ 2 میں Pixi میں منتقل ہوگا)',
-        settingsTempPanelSub: 'پس منظر، بورڈ ڈیزائن، گوٹی انداز، ڈائس اور موسیقی',
+        settingsTempPanelSub: 'پس منظر، بورڈ ڈیزائن، گوٹی انداز، دانے اور موسیقی',
         settingsTempShow: 'دکھائیں',
         settingsTempHide: 'سکیڑیں',
     },

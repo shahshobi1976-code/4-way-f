@@ -999,7 +999,7 @@ export const SETTINGS_PART2_TRANSLATIONS: Record<string, Dict> = {
         settingsToken_model: 'رن وے ماڈل',
         settingsToken_gymnast: 'جمنسٹ',
         settingsToken_wrestler: 'پہلوان',
-        settingsToken_climber: '3D کوہ پیما و جمپر',
+        settingsToken_climber: '3D کوہ پیما اور جمپر',
         settingsToken_ninja: 'ننجا فائٹر',
         settingsToken_skateboarder: '3D اسکیٹ بورڈر',
         settingsToken_breakdancer: 'بریک ڈانسر',
